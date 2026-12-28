@@ -72,7 +72,7 @@ Raw fish and meat fill people a little but can cause food poisoning; raw eggs an
 
 Point at any resource or animal on the map to see what it is, its known uses and how much is left. Trees, plants, fish and herds grow back, but anything mined is gone for good. When every deposit of something is empty, only stores and trade are left.
 
-Everyone also has a comfort level. Sleeping in the open, being cold or soaked and sharing with strangers lower it. A home and a proper bed raise it, more so in better houses. Uncomfortable people work slower and have less fun, and an uncomfortable village sees to roofs and beds sooner.
+Everyone also has a comfort level. Sleeping in the open, being cold or soaked and sharing with strangers lower it. A home raises it, more so in better houses, and so do proper beds. Like a chimney, beds are fitted to a home, for everyone who lives there, and are swapped for better ones as those are made. Uncomfortable people work slower and have less fun, and an uncomfortable village sees to roofs and beds sooner.
 
 Every household claims its own home: a couple or single adult, with their children. People dislike sharing with strangers or rivals, so they move when somewhere better comes free and builders put up more homes. Buildings nobody needs, such as empty homes beyond two spares, are taken down and their materials carried back into store. People inside a building are out of sight, and a tag above it counts them. Point at a home to see its places, who lives there and who is in.
 
@@ -93,6 +93,8 @@ The Influence tab lets you step in yourself: set anyone's needs, health and skil
 People don't always get along. Somebody with an empty larder or a grasping nature may steal, and rivals may come to blows, though nobody dies in a village fight. If they are seen, the leader decides what becomes of them: forgiveness, making amends, two days of work, a day of being shunned, or for repeat offenders being sent to the other island. With no leader nothing is done, and grudges grow.
 
 Once there has been trouble, a village of ten or more grown-ups can spare guards and soldiers. A guard on watch puts thieves off, often catches them in the act and pulls fights apart. Soldiers train, and are the first to go on a raid. Both wear the best the village can make: leather, bronze, plate and at last modern armour, wooden, bronze and iron shields, and spears, bows, swords, muskets and rifles. Bows need arrows and guns need bullets. Good arms win battles, and shields and armour mean fewer wounds and deaths. Healers bind cuts, bruises and battle wounds with bandages, so they do less harm and heal sooner, and keep medicine for the ill.
+
+Everyone has slots for what they equip: something in hand, a weapon, a shield, armour, clothes, a basket, a water carrier and something for fun. They fill these themselves with the best the stores hold and take up the tool each job needs, and the map shows what they really have. Tools wear out with use. If there is trouble, people who aren't fighters may arm themselves too. Press Change beside a slot in somebody's profile to choose for them. They keep to your choice until it wears out or you let them decide again.
 
 People can move between the islands for love or for work nobody over there can do. Everyone carries the flag of the island they were born on, and settlers take a surname that says so, such as Embersmith or Tideweaver, until they go home. Misunderstandings, unpaid debts and hunger make the islands angry with each other. A leader may then declare war, which stops trade and brings raids, until somebody offers peace or both sides are worn out. The Sea tab shows how things stand.
 
@@ -155,6 +157,7 @@ The game reports to the address in `"heartbeat"` in `package.json`, which ends i
 | `src/leader.js` | Choosing a leader, and what they ask for |
 | `src/crime.js` | Theft, fights and punishments |
 | `src/saves.js` | Save slots, exported files and opening them again |
+| `src/gear.js` | What everybody has equipped, and choosing it |
 | `src/arms.js` | Soldiers, guards, weapons, shields and armour |
 | `src/moving.js` | Which island people are from, love across the sea, and moving |
 | `src/war.js` | Anger between the islands, war, raids and peace |

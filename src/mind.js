@@ -1,4 +1,6 @@
 // The villagers' minds: turns island state into prompts, and model replies into safe actions.
+import { uneasy } from './arms.js';
+import { outfit, defences } from './gear.js';
 import { temperature } from './climate.js';
 import { at as goodsAt } from './stores.js';
 import { called, fullName, familyTrades } from './family.js';
@@ -170,6 +172,9 @@ export class Mind {
       else if (v.age < 14) t += ' A child: may LEARN and only do simple gathering jobs, no tools or building.';
       if (v.plan?.length && !whole) t += ` Already going to: ${v.plan.map(a => a.text).join(', ')}.`;
       if (!v.goal && !whole) t += ' Give a "goal".';
+      if (!whole && outfit(s, v)) t += ` Equipped with: ${outfit(s, v)}.`;
+      const arms = !whole && uneasy(s) || heard(s, v) ? defences(s, v) : [];
+      if (arms.length) t += ` If they feel in danger${heard(s, v) ? ' or are told to' : ''}, they could arm themselves: ${arms.map(i => `EQUIP ${i}`).join(', ')}.`;
       const could = deeds(s, v); if (could.length) t += ` Only if it fits their character and feelings, they could also ${could.map(d => `${d.code} (${d.text})`).join(', or ')}.`;
       if (penance(s, v)) t += ' They are working off a punishment, so by day they only work.';
       if (shunned(s, v)) t += ' Nobody but family will speak to them today.';
@@ -418,6 +423,7 @@ export function parseAction(code, jobs, sim) {
   if (j) { const job = jobs[+j[1] - 1]; return job ? { kind: 'job', job: job.key, def: { ...job, busy: 0 }, text: job.text } : null; }
   if (k === 'talk') { const n = c.slice(4).replace(/[<>:"]/g, ' ').trim().replace(/^(to|with)\s+/i, '').toLowerCase(), o = sim.villagers.filter(v => n === called(sim, v).toLowerCase() || n.startsWith(`${called(sim, v).toLowerCase()} `) || n.startsWith(`${called(sim, v).toLowerCase()},`)).sort((a, b) => called(sim, b).length - called(sim, a).length)[0]; return o ? { kind: 'talk', who: o.id, text: `talk to ${o.name}` } : null; }
   if (k === 'fight') { const o = parseAction(`talk ${c.slice(5)}`, jobs, sim); return o && { kind: 'fight', who: o.who, text: `fight ${sim.v(o.who).name}` }; }
+  if (k === 'equip') { const n = c.slice(5).replace(/[<>"]/g, ' ').trim().toLowerCase(), r = sim.knownRecipes().find(r => r.id.toLowerCase() === n); return r ? { kind: 'equip', item: r.id, text: `equip the ${r.id}` } : null; }
   if (k === 'steal') return { kind: 'steal', text: 'take something that isn\'t theirs' };
   if (k === 'move') return sim.peer ? { kind: 'move', text: `move to ${sim.peer.name}` } : null;
   return ['eat', 'drink', 'sleep', 'rest', 'play', 'home', 'learn'].includes(k) ? { kind: k, text: k } : null;

@@ -1,3 +1,5 @@
+import { fitBeds, bedless } from '../src/originals.js';
+import { holding, defences, rack } from '../src/gear.js';
 import { treat, drain, passes } from '../src/illness.js';
 import { might, through, shoot } from '../src/arms.js';
 import { steal, loot, brawl, foe, deeds, hearing, sentence, penalties, usual, shunned, penance } from '../src/crime.js';
@@ -667,9 +669,9 @@ test('people in the river stop at the bank to drink, and shelter is the first wo
 
 test('sleeping in the open is uncomfortable, a home and a bed are not', () => {
   const s = new Sim({ seed: 9 }), v = s.villagers[0]; v.age = 30; s.tickNo = 144 * 4; s.known.push('lean-to', 'reed bed', 'stone house');
-  const night = (setup) => { s.structures = []; v.house = null; delete v.gear.bed; setup(); v.needs.comfort = 50; v.needs.warmth = 80; const h = s.structures[0]; if (h) { v.house = h.id; v.x = h.x; v.y = h.y; } else { v.x = s.home.x; v.y = s.home.y; } v.steps = [{ do: 'sleep', t: 50, bed: h?.id }]; for (let i = 0; i < 48; i++) ease(s, v, true); return v.needs.comfort; };
-  const open = night(() => {}), mat = night(() => { v.gear.bed = 'reed bed'; }), roof = night(() => s.place('lean-to')), both = night(() => { s.place('lean-to'); v.gear.bed = 'reed bed'; }), house = night(() => s.place('stone house'));
-  assert.ok(open < 30 && open < mat && mat < 50 && roof > 60 && both > roof && house > roof, [open, mat, roof, both, house].join());
+  const night = (setup) => { s.structures = []; v.house = null; setup(); v.needs.comfort = 50; v.needs.warmth = 80; const h = s.structures[0]; if (h) { v.house = h.id; v.x = h.x; v.y = h.y; } else { v.x = s.home.x; v.y = s.home.y; } v.steps = [{ do: 'sleep', t: 50, bed: h?.id }]; for (let i = 0; i < 48; i++) ease(s, v, true); return v.needs.comfort; };
+  const open = night(() => {}), roof = night(() => s.place('lean-to')), both = night(() => { s.place('lean-to'); s.structures[0].bed = 'reed bed'; }), house = night(() => s.place('stone house'));
+  assert.ok(open < 30 && roof > 60 && both > roof && house > roof, [open, roof, both, house].join());
   v.needs.comfort = 80; const quick = s.speed(v, 'builder'); v.needs.comfort = 10; assert.ok(s.speed(v, 'builder') < quick);
   assert.ok(s.snapshot().villagers[0].needs.comfort === 10); const old = JSON.parse(JSON.stringify(s)); delete old.villagers[0].needs.comfort; assert.equal(Sim.load(old).villagers[0].needs.comfort, 60);
 });
@@ -1281,9 +1283,9 @@ test('love across the sea or a vacant trade gives a reason to move, and a whole 
 
 test('thieves who are seen answer to the leader, and repeat offenders fare worse', () => {
   const { a: s } = neighbours(35), [thief, owner, chief, ...rest] = s.villagers; chief.trade = 'leader'; for (const v of s.villagers) { v.x = thief.x; v.y = thief.y; }
-  s.rand = () => 1; const real = s.r; owner.gear.bed = 'reed bed'; thief.traits = ['proud']; const l = loot(s, thief); assert.ok(l && l.gear); s.r = () => 0;
-  steal(s, thief, { gear: 'bed', item: 'reed bed', n: 1, owner: owner.id }); s.r = real; assert.equal(thief.gear.bed, 'reed bed'); const c = s.crimes[0]; assert.ok(c.seen); assert.equal(usual(s, c), 'amends'); assert.ok(!penalties(s, c).includes('exile'));
-  hearing(s); assert.equal(c.penalty, 'amends'); assert.equal(owner.gear.bed, 'reed bed'); assert.ok(!thief.gear.bed); assert.equal(loot(s, thief), null, 'they have learned their lesson for now');
+  s.rand = () => 1; const real = s.r; owner.gear.fun = 'bone flute'; thief.traits = ['proud']; const l = loot(s, thief); assert.ok(l && l.gear); s.r = () => 0;
+  steal(s, thief, { gear: 'fun', item: 'bone flute', n: 1, owner: owner.id }); s.r = real; assert.equal(thief.gear.fun, 'bone flute'); const c = s.crimes[0]; assert.ok(c.seen); assert.equal(usual(s, c), 'amends'); assert.ok(!penalties(s, c).includes('exile'));
+  hearing(s); assert.equal(c.penalty, 'amends'); assert.equal(owner.gear.fun, 'bone flute'); assert.ok(!thief.gear.fun); assert.equal(loot(s, thief), null, 'they have learned their lesson for now');
   s.crimes.push({ ...c, id: 900, status: 'open', penalty: null }); hearing(s); assert.equal(s.crimes[1].penalty, 'labour'); assert.ok(penance(s, thief));
   s.crimes.push({ ...c, id: 901, status: 'open', penalty: null }); assert.ok(penalties(s, s.crimes[2]).includes('exile')); sentence(s, s.crimes[2], 'shun'); assert.ok(shunned(s, thief) && s.coldShoulder(rest[0], thief)); assert.ok(!s.act(rest[0], { kind: 'talk', who: thief.id }));
   s.crimes.push({ ...c, id: 902, status: 'open', penalty: null }); sentence(s, s.crimes[3], 'exile'); for (let i = 0; i < 200 && s.villagers.includes(thief); i++) s.tick(); assert.ok(s.peer.villagers.includes(thief));
@@ -1350,4 +1352,35 @@ test('bandages are for wounds and medicine for the ill', () => {
   s.buildBoard(); s.r = () => 0.99; h.steps = []; assert.ok(s.startJob(h, s.board.find(j => j.kind === 'heal'))); assert.match(h.doing, /Bandaging/); s.runStep(h, h.steps.find(x => x.do === 'heal')); const st = h.steps.find(x => x.do === 'heal'); st.t = 0; h.steps = [st]; h.x = b.x; h.y = b.y; s.endStep?.(h, st);
   for (let i = 0; i < 12 && !b.sick?.dressed; i++) s.tick(); assert.ok(b.sick.dressed); assert.ok(drain(b) < open && passes(b) > sleep); assert.equal(s.stock.bandages, 2); assert.notEqual(treat(s)?.m.id, 'bandages', 'one is enough');
   b.sick = false; b.health = 60; b.hurt = s.tickNo; a.sick = false; assert.equal(treat(s).m.id, 'bandages', 'and for somebody knocked about in a fight'); assert.ok(effects(s, 'bandages').some(e => /Health/.test(e)));
+});
+
+test('people equip what they use, and a choice of the player is kept', () => {
+  const s = new Sim({ seed: 41 }), [w, h, k] = s.adults(); const put = (o) => { for (const [i, n] of Object.entries(o)) { if (!s.knows(i)) s.known.push(i); s.stock[i] = n; } };
+  for (const v of s.villagers) { v.inv = {}; v.gear = {}; v.trade = null; } w.trade = 'woodcutter'; h.trade = 'hunter'; k.trade = 'cook';
+  const you = (who, slot, item) => influence(s, { kind: 'equip', who: who.id, slot, item }), left = i => s.stock[i] || 0;
+  put({ 'stone axe': 2, bow: 2, 'hide clothes': 1, 'woven clothes': 1, basket: 1, 'wooden shield': 1, 'leather armour': 1 });
+  assert.equal(holding(s, w), null); assert.ok(s.takeTool(w, 'chop')); assert.equal(holding(s, w), 'stone axe'); s.finish(w); assert.equal(holding(s, w), 'stone axe', 'the tool of their trade stays in hand');
+  assert.ok(s.takeTool(k, 'chop')); assert.equal(holding(s, k), 'stone axe'); s.finish(k); assert.equal(holding(s, k), null, 'and one for another job is put away');
+  s.equip(k); assert.equal(k.gear.clothing, 'woven clothes'); you(k, 'clothing', 'hide clothes'); assert.equal(left('woven clothes'), 1); s.equip(k); assert.equal(k.gear.clothing, 'hide clothes', 'not swapped back for a better one');
+  you(k, 'clothing', 'auto'); assert.equal(k.gear.clothing, 'woven clothes'); you(k, 'clothing', 'none'); s.equip(k); assert.ok(!k.gear.clothing); assert.equal(left('woven clothes'), 1);
+  you(h, 'weapon', 'bow'); s.equip(h); assert.equal(h.gear.weapon, 'bow', 'nobody has to be a soldier to carry one'); assert.equal(s.holdsCap(h, 'hunt').lvl, 2); assert.equal(holding(s, h), 'bow'); assert.ok(!h.inv.bow);
+  for (let i = 0; i < 60; i++) s.useTool(h, 'hunt', 2); assert.ok(!h.gear.weapon, 'it wears out like any tool'); s.equip(h); assert.ok(!h.picked.weapon);
+  assert.throws(() => you(k, 'shield', 'bow'), /cannot go there/); assert.throws(() => you(k, 'hat', 'bow'), /no such place/); s.stock['wooden shield'] = 0; assert.throws(() => you(k, 'shield', 'wooden shield'), /no wooden shield left/); s.stock['wooden shield'] = 1;
+  const child = s.addVillager({ sex: 'f', age: 8 }); assert.throws(() => you(child, 'armour', 'leather armour'), /too young/); assert.ok(!child.gear.armour && left('leather armour') === 1);
+  assert.deepEqual(defences(s, k).sort(), ['leather armour', 'wooden shield']); const a = parseAction('EQUIP wooden shield', [], s); assert.ok(s.act(k, a)); s.equip(k); assert.equal(k.gear.shield, 'wooden shield'); assert.equal(parseAction('EQUIP moonbeam', [], s), null);
+  s.tickNo += DAY * 3; s.equip(k); assert.ok(!k.gear.shield, 'the fright passes and it goes back'); assert.equal(left('wooden shield'), 1);
+  const seen = JSON.parse(JSON.stringify(s.snapshot())); assert.equal(seen.villagers.find(v => v.id === w.id).hand, 'stone axe'); assert.ok(seen.rack.shield.includes('wooden shield'));
+});
+
+test('beds are fitted to homes, for everyone who lives there', () => {
+  const s = new Sim({ seed: 43 }), [a, b, c] = s.adults(); s.known.push('lean-to', 'reed bed'); s.structures = []; s.place('lean-to'); s.place('lean-to'); const [one, two] = s.structures; for (const v of s.villagers) v.house = null;
+  const lie = (v, h) => { v.house = h.id; v.x = h.x; v.y = h.y; v.steps = [{ do: 'sleep', t: 50, bed: h.id }]; }; lie(a, one); lie(b, one); lie(c, two);
+  const cold = feels(s, a, 0, []); assert.equal(bedless(s).length, 2); s.stock['reed bed'] = 1; fitBeds(s); assert.equal(one.bed, 'reed bed', 'the fullest home comes first'); assert.ok(!two.bed && !s.stock['reed bed']);
+  assert.equal(feels(s, a, 0, []), cold + 3); const e = [a, b, c].map(v => { v.needs.energy = 10; s.runStep(v, v.steps[0]); return v.needs.energy; }); assert.ok(e[0] === e[1] && e[0] > e[2], e.join());
+  s.custom['feather bed'] = { id: 'feather bed', custom: true, kind: 'bed', value: 40, needs: [{ any: ['plant fibre'], qty: 2 }], process: 'weave', desc: 'soft', words: '', trade: 'crafter', era: 0, qty: 1 }; s.known.push('feather bed'); s.stock['feather bed'] = 2;
+  fitBeds(s); assert.equal(one.bed, 'feather bed'); assert.equal(two.bed, 'feather bed'); assert.equal(s.stock['reed bed'], 1, 'the old one goes back to the stores'); fitBeds(s); assert.equal(one.bed, 'feather bed');
+  assert.ok(!rack(s).bed); assert.throws(() => influence(s, { kind: 'equip', who: a.id, slot: 'bed', item: 'reed bed' }), /no such place/);
+  // Beds people carried about in an older save go into their homes, and spare ones back to what they were made of.
+  const old = JSON.parse(JSON.stringify(s)); for (const h of old.structures) delete h.bed; old.stock['plant fibre'] = 0; for (const v of old.villagers.slice(0, 5)) v.gear.bed = 'reed bed';
+  const now = Sim.load(old); assert.ok(now.structures.every(h => h.bed === 'reed bed')); assert.ok(now.villagers.every(v => !v.gear.bed)); assert.equal(now.stock['plant fibre'], 15); assert.ok(now.snapshot().goods['reed bed']);
 });

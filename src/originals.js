@@ -47,6 +47,27 @@ export function fitVents(sim) {
     sim.add(id, -1); s.vent = id;
   }
 }
+// Beds are fitted to a home as well, one kind for everybody who lives there. The fullest homes come first, and a better kind takes the place of a poorer one.
+const quality = (sim, id) => sim.recipe(id)?.value || 0;
+export const bedOf = (sim, home) => home?.bed ? quality(sim, home.bed) || 20 : 0;
+export const bedless = sim => homes(sim).filter(s => !s.bed && sim.villagers.some(v => v.house === s.id));
+export function fitBeds(sim) {
+  const lived = s => sim.villagers.filter(v => v.house === s.id).length, all = homes(sim).filter(lived).sort((a, b) => lived(b) - lived(a));
+  for (const s of [...all.filter(s => !s.bed), ...all.filter(s => s.bed)]) {
+    const id = sim.knownRecipes().filter(r => r.kind === 'bed' && sim.stock[r.id] > 0).sort((a, b) => b.value - a.value)[0]?.id; if (!id) return;
+    if (s.bed && quality(sim, id) <= quality(sim, s.bed)) continue;
+    sim.add(id, -1); if (s.bed) sim.add(s.bed, 1); s.bed = id;
+  }
+}
+// People used to carry their own beds about. Those go into their homes, and any left over are taken apart for what they were made of.
+export function houseBeds(sim) {
+  const spare = [];
+  for (const v of sim.villagers) {
+    const id = v.gear?.bed; if (!id) continue; delete v.gear.bed; if (v.picked) delete v.picked.bed;
+    const h = homes(sim).find(s => s.id === v.house); if (h && !h.bed) h.bed = id; else spare.push(id);
+  }
+  for (const id of spare) { const h = homes(sim).find(s => !s.bed), n = sim.recipe(id)?.needs?.[0]; if (h) h.bed = id; else if (n) sim.add(n.any[0], n.qty); }
+}
 // How much nicer the village's own household inventions make a home: what is fitted to it, and other things once there is one for each home.
 export function cosy(sim, home) {
   let n = sim.custom[home?.vent]?.value || 0; const all = homes(sim).length;
@@ -78,7 +99,7 @@ export function effects(sim, id) {
   if (r?.kind === 'fun') out.push(`${per(v)} Fun each time someone plays`);
   if (r?.kind === 'medicine') out.push(`${per(v)} Health for each patient`);
   if (r?.kind === 'bandage') out.push(`${per(v)} Health for each wounded person`, 'A bandaged wound does 65% less harm and heals sooner');
-  if (r?.kind === 'bed') out.push(`${per(v / 40 * 6)} Sleep and ${per(v / 60 * 6)} Comfort an hour in bed, and ${warmth(3)}`);
+  if (r?.kind === 'bed') out.push(`${per(v / 40 * 6)} Sleep and ${per(v / 60 * 6)} Comfort an hour asleep, and ${warmth(3)}, for everyone in the home it is fitted to`);
   if (r?.kind === 'clothing') out.push(`${warmth(4 + 3 * v)} when worn`);
   if (r?.kind === 'carry') out.push(`${per(2 * v)} Carrying for whoever has it`);
   if (r?.arms) out.push(`${per(20 * r.arms)}% Strength in battle${r.ammo ? `, with ${r.ammo} to shoot` : ''}`);
@@ -121,6 +142,7 @@ function replace(sim, old, now) {
     for (const bag of [v.inv, v.bag, v.load]) if (bag?.[old]) { n += +bag[old] || 1; delete bag[old]; }
     for (const k of Object.keys(v.gear)) if (v.gear[k] === old) { n++; delete v.gear[k]; }
   }
+  for (const s of sim.structures) if (s.bed === old && sim.recipe(now)?.kind !== 'bed') { n++; delete s.bed; } else if (s.bed === old) s.bed = now;
   if (old !== now && sim.stock[old]) { n += sim.stock[old]; sim.add(old, -sim.stock[old]); }
   if (n) sim.add(now, n);
 }

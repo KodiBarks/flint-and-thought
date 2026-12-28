@@ -5,6 +5,7 @@ import { raise } from './river.js';
 import { notice } from './problems.js';
 import { speak } from './voice.js';
 import { NAMES } from './sim.js';
+import { SLOTS, wield, fits } from './gear.js';
 import { fullName } from './family.js';
 
 export const STATS = ['food', 'water', 'warmth', 'comfort', 'energy', 'social', 'fun'];
@@ -23,6 +24,14 @@ export function influence(sim, b) {
     if (typeof b.item !== 'string' || !gifts(sim).includes(b.item)) refuse('The village has no such item');
     const n = whole(b.n, 1, 500); sim.add(b.item, n); sim.note('gift', `You give the village ${n} ${b.item}.`); sim.buildBoard();
     return `Added ${n} ${b.item} to the village stores.`;
+  }
+  if (b.kind === 'equip') {
+    const v = sim.villagers.find(v => v.id === b.who), s = SLOTS.find(s => s.key === b.slot), r = typeof b.item === 'string' && sim.recipe(b.item);
+    if (!v) refuse('Nobody by that name is here'); if (!s) refuse('There is no such place to put it');
+    if (v.away) refuse(`${v.name} is away from the village`);
+    if (!['auto', 'none'].includes(b.item)) { if (!r || !fits(r, s.key)) refuse('That cannot go there'); if (v.age < s.age) refuse(`${v.name} is too young for that`); }
+    if (!wield(sim, v, s.key, b.item)) refuse(`The stores have no ${b.item} left`);
+    return b.item === 'auto' ? `${v.name} will see to it.` : b.item === 'none' ? `${v.name} has put it away.` : `${v.name} now has the ${b.item}.`;
   }
   if (b.kind === 'unlock') return unlock(sim, b.id);
   if (b.kind === 'newcomer') return newcomer(sim, b);

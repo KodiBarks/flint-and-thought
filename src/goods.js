@@ -10,7 +10,7 @@ import { BURNS } from './fire.js';
 import { effects } from './originals.js';
 
 const DOES = { cut: 'cutting', chop: 'felling trees', dig: 'digging', mine: 'breaking rock', fish: 'catching fish', hunt: 'hunting', hold: 'carrying water', boil: 'boiling water', light: 'lighting fires', sew: 'sewing', saw: 'sawing timber', tame: 'catching animals alive', ride: 'riding horses' };
-const KIND = { clothing: 'wearing, to keep warm', carry: 'carrying more at once', container: 'carrying water', bed: 'sleeping more soundly', fun: 'enjoyment', medicine: 'treating the ill', bandage: 'binding cuts, bruises and battle wounds', lore: 'keeping knowledge', money: 'paying for goods', weapon: 'fighting', shield: 'stopping blows in a fight', armour: 'staying unhurt in a fight', ammo: 'loading weapons' };
+const KIND = { clothing: 'wearing, to keep warm', carry: 'carrying more at once', container: 'carrying water', bed: 'fitting to a home, so everyone there sleeps more soundly', fun: 'enjoyment', medicine: 'treating the ill', bandage: 'binding cuts, bruises and battle wounds', lore: 'keeping knowledge', money: 'paying for goods', weapon: 'fighting', shield: 'stopping blows in a fight', armour: 'staying unhurt in a fight', ammo: 'loading weapons' };
 const PLACE = { tree: 'trees', rock: 'loose stones', bush: 'berry bushes', palm: 'coconut palms', reeds: 'reeds', herb: 'herb patches', grain: 'wild grain', latex: 'rubber trees', clay: 'clay banks', sand: 'the sand', salt: 'the shore', shoal: 'the shallows', game: 'wild animals', spring: 'the spring', dairy: 'penned goats', nest: 'penned fowl', fleece: 'penned sheep', oil: 'the oil seep', flint: 'flint on the ground', chunk: 'lumps of iron on the ground' };
 const list = l => l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} and ${l.at(-1)}`;
 
@@ -55,7 +55,7 @@ export function about(sim, id) {
 }
 // Everything anybody could point at: stores, belongings and buildings.
 export function catalogue(sim) {
-  const ids = new Set([...Object.keys(sim.stock), ...sim.structures.map(s => s.type)]);
+  const ids = new Set([...Object.keys(sim.stock), ...sim.structures.flatMap(s => [s.type, s.bed, s.vent].filter(Boolean))]);
   for (const v of sim.villagers) for (const i of [...Object.keys(v.inv), ...Object.keys(v.bag || {}), ...Object.keys(v.load || {}), ...Object.values(v.gear)]) if (typeof i === 'string') ids.add(i);
   return Object.fromEntries([...ids].map(i => [i, about(sim, i)]));
 }

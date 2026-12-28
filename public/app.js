@@ -6,9 +6,16 @@ let island = 0, es, world, S, selected = null, tab = 'village', filter = 'story'
 const beasts = new Map(), seen = new Map();   // smoothed villager positions
 const SKIN = ['#f1c9a5', '#dba577', '#b97a50', '#8f5a3a', '#6d4029', '#e6b48d'], HAIR = ['#2a1c17', '#5a3520', '#8c5526', '#c98f3c', '#3b3330', '#a33f22'];
 const COAT = { forager: '#5b9a3c', fisher: '#2c7fa3', hunter: '#8c4a2f', farmer: '#c99a1e', cook: '#d8653a', herder: '#8a7a2e', trader: '#1f5f8b', woodcutter: '#3d6b45', miner: '#6b6f78', toolmaker: '#4a4f8a', crafter: '#a3558f', builder: '#a5793f', healer: '#e8efe9', storyteller: '#b0375a', thinker: '#6a4fb0', leader: '#a8322c', soldier: '#8f3b36', guard: '#4d7396' };
-// Arms go over the clothes of somebody's trade: a helmet in place of the hat, a weapon in place of the tool.
-const FITS = { body: ['armour'], hat: ['armour'], tool: ['weapon'] };
-const layers = (v, part) => { const on = FITS[part].map(k => v.gear?.[k]).filter(Boolean); if (v.sick?.dressed && part !== 'tool') return part === 'body' ? [v.trade, ...on, 'dressing'] : on.length ? on : ['dressing']; return part === 'body' ? [v.trade, ...on] : [...(on.length ? on : [v.trade]), ...(part === 'tool' && v.gear?.shield ? [v.gear.shield] : [])]; };
+// What people really wear and hold: a coat over the marks of their trade, armour over that, a helmet in place of the hat, and only what is truly in their hands.
+// Visitors and the dead, whose gear isn't known, are shown with their trade's own.
+const ARMED = ['soldier', 'guard'];
+function layers(v, part) {
+  const g = v.gear, armour = g?.armour && worn(g.armour, 'armour'), dressing = v.sick?.dressed ? ['dressing'] : [];
+  if (part === 'body') return [v.trade, g?.clothing && worn(g.clothing, 'clothing'), armour, g?.carry && !g.shield && worn(g.carry, 'carry'), ...dressing].filter(Boolean);
+  if (part === 'hat') return [armour || dressing[0] || v.trade];
+  const weapon = g?.weapon && worn(g.weapon, 'weapon'), hand = v.hand && worn(v.hand, 'tool');
+  return [weapon && (ARMED.includes(v.trade) || !hand) ? weapon : hand || !g && v.trade, g?.shield && worn(g.shield, 'shield')].filter(Boolean);
+}
 // How big each resource is drawn on the map.
 const SIZES = { tree: 32, palm: 32, latex: 32, bush: 25, reeds: 25, herb: 23, grain: 25, spring: 25, oil: 30 };
 
@@ -64,7 +71,7 @@ function onState() {
   $('era').textContent = `${S.era}, ${String(S.temp).replace('-', '\u2212')}°C`;
   const h = Math.floor(S.hour), m = Math.floor((S.hour % 1) * 60);
   $('date').textContent = `Year ${S.year}, ${S.season}, day ${S.day}, ${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
-  $('facts').innerHTML = `<span><b>${S.known.length}</b> discoveries</span><span><b>${S.foodDays.toFixed(1)}</b> days of food</span>`;
+  showPeeks();
   for (const b of $('speeds').children) b.setAttribute('aria-pressed', +b.dataset.speed === S.speed);
   const w = S.waiting, off = !S.ai.ready, stopped = S.speed === 0;
   $('wait').hidden = !(stopped || w && (off || w.ms > 1500));
@@ -105,16 +112,27 @@ function veilAll(el) {
 function setHTML(el, html) {
   const dark = unlit(); if (el._html === html && el._dark === dark) return;
   const key = el.contains(document.activeElement) && document.activeElement.dataset?.k;
-  const open = [...el.querySelectorAll('details[open]')].map(d => d.dataset.k);
+  const open = [...el.querySelectorAll('details[open]')].map(d => d.dataset.k), rolled = [...el.querySelectorAll('[data-scroll]')].filter(b => b.scrollTop).map(b => [b.dataset.scroll, b.scrollTop]), top = el.scrollTop;
   el._html = html; el._dark = dark; el.innerHTML = html; if (el !== $('ai')) veilAll(el);
   for (const d of el.querySelectorAll('details')) if (open.includes(d.dataset.k)) d.open = true;
+  for (const [k, y] of rolled) { const b = el.querySelector(`[data-scroll="${CSS.escape(k)}"]`); if (b) b.scrollTop = y; }
+  if (el.dataset.scroll && top) el.scrollTop = top;
   if (key) el.querySelector(`[data-k="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
 }
 
 // ── side panel
-let lastRender = 0;
+let lastRender = 0, rolling = 0;   // lists hold still while somebody is scrolling them
+document.addEventListener('wheel', e => { if (e.target.closest?.('#panel,.peek')) rolling = Date.now() + 350; }, { passive: true });
+// The counts at the top, and the lists that open under them.
+function showPeeks() {
+  $('techCount').textContent = S.known.length; $('foodCount').textContent = S.foodDays.toFixed(1);
+  if (!world || Date.now() < rolling) return;
+  const eras = world.eras.map((e, i) => [e, S.known.filter(k => k.era === i)]).filter(([, l]) => l.length).reverse();
+  setHTML($('techPeek'), eras.length ? eras.map(([e, l]) => `<h4>${esc(e)} <span class="soft">${l.length}</span></h4><div class="tags">${l.slice().sort((a, b) => a.id.localeCompare(b.id)).map(k => `<span class="tag" data-item="${esc(k.id)}">${icon(k.id)}${esc(cap(k.id))}</span>`).join('')}</div>`).join('') : '<p class="empty">Nothing discovered yet.</p>');
+  setHTML($('foodPeek'), S.larder.length ? `<h4>What there is to eat</h4><ul class="rows">${S.larder.map(([i, n, d]) => `<li data-item="${esc(i)}"><span>${icon(i)}${esc(cap(goodsName(i)))} <b>${n}</b></span><span class="soft">${d < 0.05 ? 'under 0.1' : d.toFixed(1)} days</span></li>`).join('')}</ul>` : '<p class="empty">There is nothing to eat.</p>');
+}
 function render(force) {
-  if (!S || downOnPanel || (!force && Date.now() - lastRender < 400)) return;
+  if (!S || downOnPanel || (!force && Date.now() < rolling) || (!force && Date.now() - lastRender < 400)) return;
   lastRender = Date.now();
   for (const b of $('tabs').children) b.setAttribute('aria-selected', b.dataset.tab === tab);
   setHTML($('people'), S.villagers.map(v => `<button class="chip" data-who="${v.id}" data-k="c${v.id}" aria-pressed="${v.id === selected}">${face(v, 30)}<span><b>${esc(v.name)}${v.moved != null ? ` ${flag(v.origin)}` : ''}</b><small>${v.trade ? world.trades[v.trade].label : v.age < 14 ? `Child, ${v.age}` : 'No trade yet'}</small></span></button>`).join(''));
@@ -230,19 +248,37 @@ function familyTree(v) {
   const middle = `<div class="gen">${siblings.map(o => card(o, sexed(o, 'brother', 'sister'))).join('')}${card(v, 'selected')}${partners.map(o => card(o, o.id === v.partner ? 'partner' : o.dead && !(o.away && !o.died) ? 'late partner' : 'former partner')).join('')}</div>`;
   return `<div class="tree">${row(grand, o => sexed(o, 'grandfather', 'grandmother'))}${row(parents, o => sexed(o, 'father', 'mother'))}${middle}${row(kids, o => sexed(o, 'son', 'daughter'))}${row(grandkids, o => sexed(o, 'grandson', 'granddaughter'))}</div>`;
 }
+// What fills each slot, how worn it is, and a way for the player to change it.
+const inSlot = (v, k) => k === 'hand' ? v.hand : v.gear[k];
+const wearOf = (v, i) => v.life[i] == null ? '' : `<span class="life" role="img" aria-label="${Math.round(v.life[i] * 100)}% of its use left" title="${Math.round(v.life[i] * 100)}% of its use left"><i class="${v.life[i] < .25 ? 'low' : ''}" style="width:${v.life[i] * 100}%"></i></span>`;
+const thing = i => `<span class="tag" data-item="${esc(i)}" tabindex="0">${icon(i)}${esc(i)}</span>`;
+function equipment(v) {
+  const spare = Object.keys(v.inv).filter(i => i !== v.hand);
+  return `<ul class="slotlist">${S.slots.filter(s => v.age >= s.age).map(s => { const i = inSlot(v, s.key); return `<li><span class="soft">${s.name}${v.picked[s.key] === 'you' ? '<small>Your choice</small>' : ''}</span><span>${i ? thing(i) + wearOf(v, i) : '<span class="soft">Nothing</span>'}</span><button class="small" data-equip="${s.key}" data-k="e-${s.key}" aria-label="Change ${s.name.toLowerCase()}">Change</button></li>`; }).join('')}</ul>${spare.length ? `<p class="soft">Other tools they own</p><div class="tags">${spare.map(thing).join('')}</div>` : ''}`;
+}
+function equipDialog(v, key) {
+  const s = S.slots.find(s => s.key === key), now = inSlot(v, key), own = key === 'hand' ? Object.keys(v.inv).filter(i => i !== now) : [], from = S.rack[key].filter(i => i !== now && !own.includes(i));
+  const pickOne = (item, title, note, img = '') => `<li><button type="button" data-wield="${esc(item)}">${img}<span><b>${esc(title)}</b>${note ? `<small>${esc(note)}</small>` : ''}</span></button></li>`;
+  const good = i => (S.goods[i]?.effects || []).filter(e => !e.includes('->')).join('. '), list = [...own.map(i => pickOne(i, cap(i), `Already theirs. ${good(i)}`, icon(i))), ...from.map(i => pickOne(i, cap(i), `${S.stock[i]} in the stores. ${good(i)}`, icon(i)))];
+  dialog(`<h2>${esc(v.name)}: ${s.name.toLowerCase()}</h2><p>${now ? `Now: ${esc(now)}.` : 'Nothing there now.'}${list.length ? '' : ' The stores hold nothing else that would go here.'}</p><ul class="choices">${list.join('')}${now ? pickOne('none', 'Nothing', 'Put it back in the stores') : ''}${pickOne('auto', `Let ${v.name} decide`, key === 'hand' ? 'They take whatever their work needs' : 'They pick the best there is')}</ul><p class="bad" id="equipError" role="alert"></p><div class="actions"><button type="button" data-close>Cancel</button></div>`);
+  veilAll($('dlgBody'));
+  for (const b of $('dlgBody').querySelectorAll('[data-wield]')) b.onclick = async () => { try { const { said } = await ask(`/api/influence?island=${island}`, { kind: 'equip', who: v.id, slot: key, item: b.dataset.wield }); $('dlg').close(); toast('story', said); } catch (e) { $('equipError').textContent = e.message; } };
+}
+$('panel').addEventListener('click', e => { const b = e.target.closest('[data-equip]'), v = b && S.villagers.find(v => v.id === selected); if (v) equipDialog(v, b.dataset.equip); });
 function personPanel() {
   const v = S.villagers.find(v => v.id === selected);
   if (!v) return '<p class="empty">Nobody is left on the island. Start a new one to try again.</p>';
   const rels = S.rels.filter(r => r.a === v.id || r.b === v.id).map(r => ({ id: r.a === v.id ? r.b : r.a, label: r.a === v.id ? r.label : r.back, aff: r.aff })).sort((a, b) => Math.abs(b.aff) - Math.abs(a.aff));
   const nm = id => S.villagers.find(o => o.id === id)?.name;
-  const gear = Object.fromEntries(Object.values(v.gear).map(i => [i, 1])), carry = { ...gear, ...v.inv };
+  const carry = {};
   for (const [i, n] of Object.entries(v.bag)) carry[i] = (carry[i] || 0) + n;
   return `<div class="hero">${face(v, 66)}<div><h2>${esc(full(v))} <span class="sex" role="img" aria-label="${v.sex === 'm' ? 'male' : 'female'}" title="${v.sex === 'm' ? 'Male' : 'Female'}">${pic(v.sex === 'm' ? 'male' : 'female')}</span></h2><div>${v.trade ? `${v.trade === 'herder' ? picture('goat') : tradePic(v.trade)}${world.trades[v.trade].label}${v.craft ? ` and ${world.trades[v.craft].label.toLowerCase()}` : ''}` : v.age < 14 ? 'Child' : 'No trade yet'}, age ${v.age}</div><div class="soft">${v.traits.map(cap).join(', ')}${v.pregnant ? ', expecting a child' : ''}</div><div>${flag(v.origin)} From ${esc(v.origin)}${v.moved != null ? `, moved here on day ${v.moved}` : ''}</div></div></div>
   ${v.voice ? `<p class="heard">${pic('voice')} Heard a voice say: “${names(v.voice.text)}”</p>` : ''}${v.penance ? `<p class="bad">${pic('justice')} Working off a punishment, with no play by day.</p>` : ''}${v.shunned ? `<p class="bad">${pic('justice')} Being shunned. Only family will speak to them.</p>` : ''}
   ${v.thought ? `<p class="thought">${names(v.thought)}</p>` : ''}
   ${v.sick ? `<p class="bad"><b>Ill with ${esc(v.sick.name)}</b>, ${/^caught/.test(v.sick.cause) ? '' : 'from '}${names(v.sick.cause)}, since day ${v.sick.day}.${v.sick.dressed ? ' Bandaged, and on the mend.' : ''}</p>` : ''}<p><b>Now:</b> ${names(v.doing)}</p>${queueList(v)}<p><b>Home:</b> ${homeLine(v)}</p>${v.goal ? `<p><b>Ambition:</b> ${names(v.goal)}</p>` : ''}${v.ride ? `<p><b>Travels by:</b> ${v.ride}</p>` : ''}${v.tongue != null ? `<p><b>Speaks with ${esc(S.sea.islands[1 - island].name)}:</b> ${v.tongue < 15 ? 'only gestures' : v.tongue < 45 ? 'a few words' : v.tongue < 80 ? 'gets by' : 'fluently'}</p>` : ''}
   <h3>Needs</h3><div class="bars">${bar('Health', v.health)}${bar('Food', v.needs.food)}${bar('Water', v.needs.water)}${bar('Warmth', v.needs.warmth)}${bar('Comfort', v.needs.comfort)}${bar('Sleep', v.needs.energy)}${bar('Company', v.needs.social)}${bar('Fun', v.needs.fun)}</div>
-  <h3>Carrying</h3><p class="soft">Load ${v.load} of ${v.limit}. Heavy things count double; tools and clothes are not counted.</p><div class="left"><i style="width:${Math.min(100, v.load / v.limit * 100)}%"></i></div>${items(carry) || '<p class="empty">Empty hands.</p>'}
+  <h3>Equipment</h3>${equipment(v)}
+  <h3>Carrying</h3><p class="soft">Load ${v.load} of ${v.limit}. Heavy things count double; equipment is not counted.</p><div class="left"><i style="width:${Math.min(100, v.load / v.limit * 100)}%"></i></div>${items(carry) || '<p class="empty">Nothing in their bag.</p>'}
   ${S.crimes.some(c => c.by === v.id && c.text) ? `<h3>Wrongdoing</h3><ul class="rows">${S.crimes.filter(c => c.by === v.id && c.text).map(c => `<li><span>${names(cap(c.text), [c.against])}</span><span class="soft">${fate(c)}, day&nbsp;${c.day}</span></li>`).join('')}</ul>` : ''}
   <h3>Skills</h3><div class="bars wide">${Object.entries(v.skills).sort((a, b) => b[1] - a[1]).map(([k, n]) => bar(world.trades[k].skill, n, true)).join('')}</div>
   <h3>Relationships</h3>${rels.length ? `<ul class="rows">${rels.slice(0, 12).map(r => `<li><span>${who(r.id, nm(r.id))} <span class="soft">${r.label}</span></span><span class="${r.aff < 0 ? 'bad' : 'good'}">${r.aff > 0 ? '+' : ''}${r.aff}</span></li>`).join('')}</ul>` : '<p class="empty">Still getting to know everyone.</p>'}
@@ -251,9 +287,13 @@ function personPanel() {
 }
 // Shared places one by one, then every household's larder together.
 function storage() {
-  const part = (img, name, goods) => goods && Object.keys(goods).length ? `<h4 class="kept">${img}${name}</h4>${items(goods)}` : '', homes = {};
+  // Every place keeps its box even when it is empty, and things stay in order of name, so nothing jumps about.
+  const homes = {}, part = (key, img, name, goods) => {
+    const l = Object.entries(goods || {}).filter(([, n]) => n > 0).sort((a, b) => goodsName(a[0]).localeCompare(goodsName(b[0])));
+    return `<section class="store"><h4 class="kept">${img}${name}</h4><div class="goods" data-scroll="${key}" tabindex="0" role="group" aria-label="${name}">${l.length ? l.map(([i, n]) => `<span class="tag" data-item="${esc(i)}">${icon(i)}<span>${esc(goodsName(i))}</span> <b>${n}</b></span>`).join('') : '<span class="empty">Empty</span>'}</div></section>`;
+  };
   for (const s of S.structures) if (s.home) for (const [i, n] of Object.entries(s.store || {})) homes[i] = (homes[i] || 0) + n;
-  return part(pic('pile'), 'Village pile', S.pile) + S.structures.filter(s => !s.home).map(s => part(pic(s.type, 'structure'), cap(esc(s.type)), s.store)).join('') + part(pic('hut'), 'In people\'s homes', homes);
+  return part('pile', pic('pile'), 'Village pile', S.pile) + S.structures.filter(s => !s.home && (s.store || s.works)).map(s => part(`s${s.id}`, pic(s.type, 'structure'), cap(esc(s.type)), s.store)).join('') + (S.structures.some(s => s.home) ? part('homes', pic('hut'), 'In people\'s homes', homes) : '');
 }
 // Who leads, how they were chosen, and what they have asked everyone to put first.
 function leaderBox() {
@@ -288,7 +328,7 @@ function villagePanel() {
     const p = S.villagers.filter(v => v.trade === k);
     return `<li><span>${k === 'herder' ? picture('goat') : tradePic(k)}${t.label}</span><span>${p.length ? p.map(v => who(v.id, v.name)).join(', ') : S.closed[k] ? `<span class="soft why" tabindex="0">${k === 'leader' ? 'Not chosen yet' : 'Not possible yet'}<span class="reason" role="tooltip">${esc(S.closed[k])}</span></span>` : '<span class="soft">Nobody yet; others help out</span>'}</span></li>`;
   }).join('')}</ul>
-  <h3>Where things are kept</h3>${storage() || '<p class="empty">Nothing stored yet.</p>'}
+  <h3>Where things are kept</h3>${storage()}
   <h3>Built</h3>${items(built) || '<p class="empty">No buildings yet.</p>'}
   <h3>Animals</h3>${Object.keys(S.herd).length ? `<div class="tags">${Object.entries(S.herd).map(([k, n]) => `<span class="tag">${picture(k)}${k} <b>${n}</b></span>`).join('')}</div>` : '<p class="empty">None tamed yet.</p>'}<p class="soft">${S.animals.filter(a => !a[4]).length} wild animals roam the island.</p>
   <h3>Most needed work</h3>${S.board.length ? `<ul class="rows">${S.board.slice(0, 10).map(j => `<li class="job ${j.priority.toLowerCase()}"><span class="what">${tradeMark(j.trade)}<span>${names(j.text)}</span></span><span class="level">${j.priority}</span><span class="soft why" tabindex="0">${j.on.length ? `${j.on.length} on it` : j.next.length ? 'Planned' : 'Waiting'}<span class="reason" role="tooltip">${jobWho(j)}</span></span></li>`).join('')}</ul>` : '<p class="empty">Nothing pressing.</p>'}
@@ -821,7 +861,8 @@ function aboutPlace(s) {
     families.push(g.sort((a, b) => b.age - a.age));
   }
   return `${title}<p><b>${live.length}</b> of ${s.home} places taken</p><div class="left"><i style="width:${Math.min(100, live.length / s.home * 100)}%"></i></div>` +
-    (families.length ? families.map(g => `<p>${g[0].surname ? `<b>${esc(g[0].surname)}:</b> ` : ''}${g.map(v => `${linkTo(v.id, v.name)}${v.age < 18 ? ` (${v.age})` : ''}`).join(', ')}</p>`).join('') : '<p>Nobody lives here yet</p>') + (s.vent ? `<p>Has a ${esc(s.vent)}, so the family can cook indoors</p>` : '<p>No chimney, so meals are cooked at the fire</p>') + now + kept;
+    (families.length ? families.map(g => `<p>${g[0].surname ? `<b>${esc(g[0].surname)}:</b> ` : ''}${g.map(v => `${linkTo(v.id, v.name)}${v.age < 18 ? ` (${v.age})` : ''}`).join(', ')}</p>`).join('') : '<p>Nobody lives here yet</p>') + (s.vent ? `<p>Has a ${esc(s.vent)}, so the family can cook indoors</p>` : '<p>No chimney, so meals are cooked at the fire</p>') +
+    (s.bed ? `<p>Fitted with ${esc(s.bed)}s, so everyone here sleeps better</p>` : '<p>No beds yet, so everyone sleeps on the floor</p>') + now + kept;
 }
 const waterRisk = () => S.boils ? '<p class="known">Safe: the village boils it before drinking</p>' : '<p class="new">Can give people water fever until they learn to boil it</p>';
 // Water says what kind it is. With the movement layer on, bare ground says what it costs to cross.

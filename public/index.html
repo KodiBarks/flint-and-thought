@@ -12,7 +12,10 @@
   <h1>Flint and Thought</h1>
   <div class="isles" role="group" aria-label="Island" id="isles"></div>
   <div class="when"><b id="era">Stone Age</b><span id="date"></span></div>
-  <div class="facts" id="facts"></div>
+  <div class="facts">
+    <div class="fact"><button type="button" aria-describedby="techPeek"><b id="techCount">0</b> discoveries</button><div class="peek"><div id="techPeek" class="peekIn" data-scroll="tech"></div></div></div>
+    <div class="fact"><button type="button" aria-describedby="foodPeek"><b id="foodCount">0</b> days of food</button><div class="peek"><div id="foodPeek" class="peekIn" data-scroll="food"></div></div></div>
+  </div>
   <div class="speeds" role="group" aria-label="Speed" id="speeds">
     <button data-speed="0" aria-label="Pause">Pause</button><button data-speed="1">1×</button><button data-speed="2">2×</button><button data-speed="5">5×</button><button data-speed="10">10×</button>
   </div>

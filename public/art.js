@@ -1,5 +1,5 @@
 // Every picture in the game, drawn on a 24 by 24 grid in the same outlined style as the villagers.
-const { pic, leaderHome, seasonal, stamp, outfit, wear, fire } = (() => {
+const { pic, leaderHome, seasonal, stamp, outfit, worn, wear, fire } = (() => {
 const INK = '#10302f';
 const p = (d, f = 'none', x = '') => `<path d="${d}" fill="${f}" ${x}/>`;
 const c = (x, y, r, f) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${f}"/>`;
@@ -236,7 +236,21 @@ const band = f => rod('M-5.7 -11.6Q0 -13.4 5.7 -11.6', f, 1.5);
 const apron = f => [['M-3.4 -3H3.4V1L4.6 8Q0 9.6 -4.6 8L-3.4 1Z', f]];
 const belt = f => line('M-5.6 4H5.6', f, 1.8);
 const handle = 'M8 9V-7';
+// Tools as they look in the hand, in whatever they are made of.
+const axeHeld = f => ({ tool: [...rod(handle, WOOD, 1.3), ['M7 -9Q12 -11 12.5 -6Q12 -3 7 -4Z', f]] }), pickHeld = f => ({ tool: [...rod(handle, WOOD, 1.3), ['M3 -5Q8 -12 13 -5Q8 -8 3 -5Z', f]] });
+const knifeHeld = (f, grip) => ({ tool: [['M7 1V-4.6Q7.4 -7.6 9.8 -8.4Q10.2 -3 9.6 1Z', f], ...(grip ? rod('M8.3 2V5', grip, 1.4) : [])] });
 const OUTFITS = {
+  'stone axe': axeHeld(GREY), 'flint axe': axeHeld('#5d6470'), 'bronze axe': axeHeld(BRONZE), 'iron axe': axeHeld(STEEL), 'bone pick': pickHeld(CREAM), 'bronze pick': pickHeld(BRONZE), 'iron pick': pickHeld(STEEL),
+  'sharp flake': { tool: [['M6.4 3 8 -4.6 10.6 -1.4 10 3.4Z', GREY]] }, 'flint knife': knifeHeld('#5d6470', WOOD), 'bronze knife': knifeHeld(BRONZE, DARK), 'bone needle': { tool: [...rod('M7 4 10.4 -7', CREAM, .7)] },
+  'digging stick': { tool: [...rod('M8 -9V6', WOOD, 1.4), ['M6.9 5.4H9.1L8 10Z', DARK]] }, 'fishing spear': { tool: [...rod('M8 10V-12', WOOD, 1.1), ...rod('M8 -17V-12M5.8 -15V-12.4H10.2V-15', CREAM, .7)] },
+  'fishing net': { tool: [...rod('M8 9V-3', WOOD, 1.2), ['M4 -4Q8 -16 12 -4Q8 -1.6 4 -4Z', '#eef4ee'], ...line('M5.6 -8H10.4M6.4 -3.6 9 -9.6M9.6 -3.6 7 -9.6', '#7d8f88', .7)] },
+  'iron saw': { tool: [['M6.4 -10H9.6L10.6 2 9.2 .8 9 -1.4 8.6 -3.6 8.2 -6Z', STEEL], ...rod('M8 3V6', WOOD, 1.8)] }, lasso: { tool: [...rod('M8 7Q5 0 8 -3', STRAW, 1), ...rod('M4.8 -7A3.6 4 0 1 1 12 -7A3.6 4 0 1 1 4.8 -7', STRAW, 1)] },
+  'clay pot': { tool: [['M4.6 1H11.4Q13 4 11.4 7.4H4.6Q3 4 4.6 1Z', '#c8693f'], ...rod('M4.4 .8H11.6', '#a9522d', 1)] },
+  bridle: { tool: [...rod('M6 -4H11V2H6ZM6 2 8 8', DARK, 1)] }, 'flint and iron': { tool: [['M6 2 8 -2.6 9.6 2.6Z', '#5d6470'], ['M9.4 -3 12 -4.4 12.6 .6 10.4 1.4Z', IRON]] }, hammer: { tool: [...rod('M8 8V-4', WOOD, 1.4), ['M4.5 -7.5H11.5V-3.5H4.5Z', GREY]] },
+  // warm clothes are an open coat, so the marks of their trade still show down the front
+  'hide clothes': { body: [['M-6.6 -2.4Q-5.6 -4.4 -3 -4.2Q-1.6 1 -2.2 9.8H-5.4Q-7.4 4 -6.6 -2.4Z', HIDE], ['M6.6 -2.4Q5.6 -4.4 3 -4.2Q1.6 1 2.2 9.8H5.4Q7.4 4 6.6 -2.4Z', HIDE], ...rod('M-2.7 -2.6Q-1.6 2 -2.4 9M2.7 -2.6Q1.6 2 2.4 9', CREAM, 1.3), ...rod('M-5 -3.4Q0 -.6 5 -3.4', CREAM, 2.2)] },
+  'woven clothes': { body: [['M-6.6 -2.4Q-5.6 -4.4 -3 -4.2Q-1.6 1 -2.2 9.8H-5.4Q-7.4 4 -6.6 -2.4Z', '#f3ead2'], ['M6.6 -2.4Q5.6 -4.4 3 -4.2Q1.6 1 2.2 9.8H5.4Q7.4 4 6.6 -2.4Z', '#f3ead2'], ...line('M-6.2 1.4H-2.4M2.4 1.4H6.2M-6 4H-2.4M2.4 4H6M-5.6 6.6H-2.6M2.6 6.6H5.6', '#2c7fa3', 1), ...rod('M-4.8 -3.4Q0 -.8 4.8 -3.4', RED, 2)] },
+  basket: { body: [...line('M-4.6 -3.4 -1 5', DARK, 1.2), ['M-10 .6H-3.4L-4.4 7Q-6.7 8 -9 7Z', STRAW], ...line('M-9.5 2.8H-3.9M-9.2 5H-4.2', '#a07a2c', .8)] },
   forager: { body: [...line('M-4.5 -3 5 4', DARK, 1.4), ['M2.5 3H9.5L8.5 9H3.5Z', STRAW], ['M4 3A1.3 1.3 0 0 1 6 3ZM6 3A1.3 1.3 0 0 1 8 3Z', RED]], hat: [...band(LEAF), ['M-4 -12.5Q-7 -15 -4.5 -17Q-2 -15 -4 -12.5Z', GREEN], ['M0 -13Q-2 -16.5 0 -18Q2 -16.5 0 -13Z', GREEN], ['M4 -12.5Q7 -15 4.5 -17Q2 -15 4 -12.5Z', GREEN]] },
   fisher: { body: [...line('M-5.5 0H5.5M-5.5 3.5H5.5M-5 7H5', CREAM, 1.3)], hat: brim('#e2d6ae', '#2c7fa3'), tool: [...rod('M7 9 9 -13', WOOD, 1.1), ...line('M9 -13Q12.5 -8 12 -1', '#eef4ee', .7)] },
   hunter: { body: [['M-6 -2 -2 -4 2 -4 6 -2 4 1 2 -1 0 2 -2 -1 -4 1Z', HIDE], ...line('M-5 -2 5 6', DARK, 1.5), ...belt(DARK)], hat: [['M3 -13Q3 -20 7 -20Q7.5 -15 4.5 -12Z', CREAM], ...band(RED)], tool: [...line('M7 -8V8', CREAM, .7), ...rod('M7 -8Q13 0 7 8', WOOD, 1.3)] },
@@ -284,6 +298,8 @@ function wear(g, trade, part, x, y, size) {
   }
   g.restore();
 }
+// The figure's version of a thing, or of the thing it is drawn as, for what villagers made up themselves.
+const worn = (id, kind) => Object.hasOwn(OUTFITS, id) ? id : artFor(id, kind);
 const outfit = (trade, part) => partsSvg(OUTFITS[trade]?.[part] || []);
 
 // A living flame standing on x, y: three layers that sway and leap out of step, with sparks and smoke for open fires.
@@ -309,5 +325,5 @@ function fire(g, x, y, size, now, seed = 0, open = true) {
   }
   g.restore();
 }
-return { pic, leaderHome, seasonal, stamp, outfit, wear, fire };
+return { pic, leaderHome, seasonal, stamp, outfit, worn, wear, fire };
 })();

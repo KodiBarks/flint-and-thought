@@ -1,4 +1,4 @@
-import { cosy } from './originals.js';
+import { cosy, bedOf } from './originals.js';
 // Who lives where. Couples and their children stay together, and people would rather not share a roof with strangers.
 export const room = (sim, s) => sim.recipe(s.type)?.home || 0;
 export const houses = sim => sim.structures.filter(s => room(sim, s));
@@ -95,8 +95,8 @@ export const unsettled = sim => households(sim).filter(g => g.some(v => v.house 
 // and an ordinary day wears it down a little.
 export const SORE = 25;
 export function ease(sim, v, asleep) {
-  const bed = v.gear.bed ? sim.recipe(v.gear.bed)?.value || 20 : 0, h = inside(sim, v) != null && homeOf(sim, v), n = v.needs;
-  let d = asleep ? (h ? 0.3 + room(sim, h) / 20 + bed / 60 : -0.5 + Math.min(0.3, bed / 80)) : h ? 0.3 : -0.08;
+  const h = inside(sim, v) != null && homeOf(sim, v), bed = bedOf(sim, h), n = v.needs;
+  let d = asleep ? (h ? 0.3 + room(sim, h) / 20 + bed / 60 : -0.5) : h ? 0.3 : -0.08;
   if (h) d += cosy(sim, h) / 100;
   if (n.warmth < 30 || sim.tickNo - (v.soaked ?? -1e6) < 6) d -= 0.25;
   n.comfort = Math.max(0, Math.min(100, (n.comfort ?? 60) + d));

@@ -8,7 +8,7 @@ import { heard } from './voice.js';
 // A guard on duty close by, if there is one.
 export const watched = (sim, v, ...not) => sim.villagers.find(o => o.job === 'guard' && o !== v && !not.includes(o) && !o.away && Math.hypot(o.x - v.x, o.y - v.y) < 9) || null;
 
-const REST = 144 * 3, LESSON = 144 * 5, WANTED = ['clothing', 'carry', 'bed', 'container', 'fun'];
+const REST = 144 * 3, LESSON = 144 * 5, WANTED = ['clothing', 'carry', 'container', 'fun'];
 const HONEST = ['generous', 'gentle', 'loyal', 'patient'], GRASPING = ['ambitious', 'proud', 'hot-headed'];
 const leaderOf = sim => sim.villagers.find(v => v.trade === 'leader');
 const able = v => v.age >= 16 && !v.away && !v.sick;

@@ -1,5 +1,6 @@
 // Soldiers, guards, and what they fight with. A weapon, a shield and armour are worn like clothes, and only count when people come to blows for real.
 import { spotOf } from './stores.js';
+import { chosen } from './gear.js';
 
 export const SLOTS = ['weapon', 'shield', 'armour'], CREW = 10;   // grown-ups a village needs before it can spare anybody for fighting
 export const FIGHTERS = ['soldier', 'guard'];
@@ -22,15 +23,16 @@ const held = (sim, v, slot) => { const r = v.gear[slot] && sim.recipe(v.gear[slo
 // Take up the best there is. Hunters keep the last bow or spear unless raiders are about.
 export function arm(sim, v, all = false) {
   for (const slot of SLOTS) {
+    if (chosen(sim, v, slot)) continue;
     const now = held(sim, v, slot), best = known(sim, slot).filter(r => sim.stock[r.id] >= (r.kind === 'tool' && !all ? 2 : 1) && power(sim, r) > now).sort((a, b) => power(sim, b) - power(sim, a))[0];
     if (best) { sim.add(best.id, -1); if (v.gear[slot]) sim.add(v.gear[slot], 1); v.gear[slot] = best.id; }
   }
 }
-// Soldiers and guards keep their arms. Everybody else hands them back when the raid is over.
+// Soldiers and guards keep their arms. Everybody else hands them back when the raid is over, unless they or the player chose to keep them.
 export function kit(sim, v) {
   if (FIGHTERS.includes(v.trade) && v.age >= 14) return arm(sim, v);
   if (sim.raid?.members.includes(v.id)) return;
-  for (const slot of SLOTS) if (v.gear[slot]) { sim.add(v.gear[slot], 1); delete v.gear[slot]; }
+  for (const slot of SLOTS) if (!chosen(sim, v, slot) && v.gear[slot]) { sim.add(v.gear[slot], 1); delete v.gear[slot]; }
 }
 // What to make so that everyone who fights has the best the village can manage: [item, how many, how badly].
 export function armsWanted(sim, canMake) {
@@ -50,7 +52,7 @@ export function armsWanted(sim, canMake) {
 export const prowess = v => Math.max(v.skills.soldier || 0, (v.skills.guard || 0) * 0.85, v.skills.hunter * 0.7);
 export function might(sim, v) {
   const w = v.gear.weapon && sim.recipe(v.gear.weapon), worth = slot => { const r = v.gear[slot] && sim.recipe(v.gear[slot]); return r?.value || 0; };
-  return 1 + 0.2 * Math.max(w ? power(sim, w) : 0, sim.holdsCap(v, 'hunt')?.lvl || 0) + 0.08 * (worth('shield') + worth('armour'));
+  return 1 + 0.2 * Math.max(w ? power(sim, w) : 0, sim.holdsCap(v, 'hunt', false)?.lvl || 0) + 0.08 * (worth('shield') + worth('armour'));
 }
 // The share of a blow that gets through shield and armour.
 export const through = (sim, v) => { const r = s => (v.gear[s] && sim.recipe(v.gear[s])?.value) || 0; return 1 - Math.min(0.65, 0.1 * r('armour') + 0.06 * r('shield')); };
