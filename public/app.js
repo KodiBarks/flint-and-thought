@@ -289,7 +289,7 @@ function statsPanel() {
   <h3>Average skills</h3>${adults.length ? `<div class="bars wide">${skills.map(([k, x]) => bar(world.trades[k].skill, x, true)).join('')}</div><h3>Most skilled</h3><ul class="rows">${skills.map(([k, , v]) => row(world.trades[k].skill, `${who(v.id, v.name)} ${v.skills[k]}`)).join('')}</ul>` : '<p class="empty">No adults yet.</p>'}
   <h3>People</h3><ul class="rows">${row('Women and girls', all.filter(v => v.sex === 'f').length)}${row('Men and boys', all.filter(v => v.sex === 'm').length)}${row('Children under 14', n - adults.length)}${row('Over 60', all.filter(v => v.age > 60).length)}${row('Couples', all.filter(v => v.partner && v.id < v.partner).length)}${row('Friendships', ties('friend'))}${row('Rivalries', ties('rival'))}${row('Average load carried', mean(all.map(v => v.load)).toFixed(1))}</ul>
   <h3>Since the start</h3><ul class="rows">${row('Births', S.stats.births)}${row('Deaths', S.stats.deaths)}${row('Discoveries', `${S.stats.discoveries}, one every ${(days / Math.max(1, S.stats.discoveries)).toFixed(1)} days`)}${row('Experiments', S.stats.experiments)}${row('Food gone rotten', S.stats.rotted || 0)}${row('Rotten food burned', S.stats.burned || 0)}${row('Rotten food used as bait', S.stats.bait || 0)}${row('Buildings standing', S.structures.length)}${row('Road tiles', S.roads.length)}${row('Bridges', S.bridges.length)}</ul>
-  ${sickness.length ? `<h3>Ill with</h3><ul class="rows">${sickness.map(([k, x]) => row(esc(cap(k)), x)).join('')}</ul>` : ''}${causes.length ? `<h3>Causes of death</h3><ul class="rows">${causes.map(([k, x]) => row(esc(cap(k)), x)).join('')}</ul>` : ''}`;
+  ${sickness.length ? `<h3>Ill with</h3><ul class="rows">${sickness.map(([k, x]) => row(esc(cap(k)), x)).join('')}</ul>` : ''}${causes.length ? `<h3>Causes of death</h3><ul class="rows">${causes.map(([k, x]) => row(esc(cap(k)), x)).join('')}</ul>` : ''}${sharing?.available ? `<h3>Anonymous stats</h3><ul class="rows"><li><span>Sharing is ${sharing.on ? sharing.stories ? 'on, with stories' : 'on' : 'off'}</span><button class="link" data-share data-k="share">Change</button></li></ul>` : ''}`;
 }
 const FILTERS = { story: ['Story', ['arrival', 'trade', 'discovery', 'era', 'love', 'bond', 'strife', 'birth', 'death', 'contact', 'animal', 'home']], sea: ['Sea', ['sea', 'contact', 'word']], talk: ['Conversations', ['talk']], ideas: ['Inventing', ['idea', 'fail', 'discovery']], all: ['Everything', null] };
 function logPanel() {
@@ -895,5 +895,29 @@ $('ai').onclick = async () => {
   };
   show();
 };
+// ── anonymous stats: asked once, and changed from the Stats tab
+let sharing = null;
+async function shareDialog() {
+  if ($('dlg').open) return;
+  let c; try { c = await ask('/api/heartbeat'); } catch { return; }
+  if ($('dlg').open || !c.available) return;
+  sharing = c;
+  dialog(`<h2>Share anonymous stats?</h2><p>It helps improve the game. While you play, it would report every five minutes: how long the game ran, your computer's hardware, which AI models you use and how well they answer, births, deaths, discoveries and how many of each kind of Chronicle entry, and where any errors happened in the game's code.</p>
+    <p>It never includes your name, API keys or service addresses. A random number stands for this install.</p>
+    <label class="tick"><input type="checkbox" id="shareStories" ${c.stories ? 'checked' : ''}><span><b>Also share my islands\u2019 stories</b><small>The text of new Chronicle entries. These include villagers\u2019 names and words the AI wrote.</small></span></label>
+    <details><summary>See exactly what would be sent</summary><pre class="sent" id="sent"></pre></details>
+    <p class="soft">${c.on === null ? 'Nothing is sent unless you say yes.' : `Sharing is ${c.on ? 'on' : 'off'} now.`} You can change this in the Stats tab.</p><p class="bad" id="shareError" role="alert"></p>
+    <div class="actions"><button type="button" id="shareNo">${c.on ? 'Stop sharing' : 'No thanks'}</button><button type="button" class="go save" id="shareYes">${c.on ? 'Save' : 'Share'}</button></div>`);
+  const show = () => { $('sent').textContent = JSON.stringify({ ...c.example, ...($('shareStories').checked && { stories: c.story }) }, null, 2); };
+  $('shareStories').onchange = show; show();
+  const choose = on => async () => { try { sharing = await ask('/api/heartbeat', { on, stories: on && $('shareStories').checked }); $('dlg').close(); render(true); } catch (e) { $('shareError').textContent = e.message; } };
+  $('shareNo').onclick = choose(false); $('shareYes').onclick = choose(true);
+}
+document.addEventListener('click', e => { if (e.target.closest('[data-share]')) shareDialog(); });
+ask('/api/heartbeat').then(c => { sharing = c; if (c.available && c.on === null) shareDialog(); }).catch(() => {});
+// Faults on this page go to the game's own server, which only passes them on if sharing is on.
+let faults = 0;
+const fault = e => { if (e && faults++ < 20) ask('/api/fault', { name: String(e.name), stack: String(e.stack).slice(0, 3000) }).catch(() => {}); };
+addEventListener('error', e => fault(e.error)); addEventListener('unhandledrejection', e => fault(e.reason));
 requestAnimationFrame(draw);
 connect();

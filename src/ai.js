@@ -17,7 +17,7 @@ export class ChatAI {
     this.enabled = this.hasKey;
     this.active = 0; this.sent = []; this.pauseUntil = 0; this.backoff = 0;
     this.plain = new Set();   // models that reject the thinking switch
-    this.stats = { calls: 0, ok: 0, failed: 0, tokens: 0, ms: 0 };
+    this.stats = { calls: 0, ok: 0, failed: 0, tokens: 0, ms: 0, reasons: {} };
     this.error = this.hasKey ? '' : this.model ? `No key for ${this.name} yet` : `No model chosen for ${this.name}`;
   }
   get hasKey() { return !!this.model && (this.local || !!this.key); }
@@ -38,11 +38,13 @@ export class ChatAI {
   }
   async json(system, user, { maxTokens = 400, temperature = 0.8, inventor = false } = {}) {
     const model = inventor ? this.inventor : this.model, t0 = Date.now();
+    let refused = 0;
     this.active++; this.stats.calls++;
     try {
       let res = await this.post(model, system, user, maxTokens, temperature);
       if (res.status === 400 && !this.plain.has(model)) { this.plain.add(model); res = await this.post(model, system, user, maxTokens, temperature); }
       if (!res.ok) {
+        refused = res.status;
         const body = (await res.text()).slice(0, 160);
         if (res.status === 401 || res.status === 403) { this.enabled = false; throw new Error(`${this.name} rejected the API key. Check it in the AI settings.`); }
         if (res.status === 404 || res.status === 410) { this.enabled = false; throw new Error(`Model ${model} is not available from ${this.name}. Choose another in the AI settings.`); }
@@ -62,7 +64,9 @@ export class ChatAI {
       this.stats.ok++; this.stats.ms += Date.now() - t0; this.backoff = 0; this.pace = Math.min(this.rpm, this.pace + 0.25); this.error = '';
       return out;
     } catch (e) {
-      this.stats.failed++;
+      this.stats.failed++; e.counted = true;
+      const why = refused ? `http ${refused}` : e.name === 'TimeoutError' ? 'timeout' : e.message === 'fetch failed' ? 'unreachable' : e.unusable ? 'unusable reply' : 'other';
+      this.stats.reasons[why] = (this.stats.reasons[why] || 0) + 1;
       this.pauseUntil = Math.max(this.pauseUntil, Date.now() + 1500);
       this.error = e.name === 'TimeoutError' ? `${this.name} took too long to answer` : e.message === 'fetch failed' ? `Cannot reach ${this.name}` : e.message;
       if (e.message === 'fetch failed') this.pauseUntil = Date.now() + 10000;

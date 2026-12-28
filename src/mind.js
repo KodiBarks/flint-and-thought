@@ -115,6 +115,7 @@ export class Mind {
     try { await this[ask.type](ask); }
     catch (e) {
       failed = e;
+      if (!e.counted) this.onError?.(e);   // a fault in the game, not a failed AI call
       // Nothing is decided without the AI: the question simply goes back in the queue.
       if (['lead', 'judge', 'invent', 'name'].includes(ask.type)) {
         const bad = !this.ai.cooling || e.unusable;

@@ -105,6 +105,7 @@ export class Sim {
   note(type, text, who = []) {
     this.log.push({ id: this.nextId++, tick: this.tickNo, day: this.day, type, text, who });
     if (this.log.length > 500) this.log.shift();
+    const n = this.stats.entries ||= {}; n[type] = (n[type] || 0) + 1;
   }
   remember(v, text) { v.memories.push({ day: this.day, text }); if (v.memories.length > 14) v.memories.shift(); }
 

@@ -90,6 +90,32 @@ The AI button sets keys, models, and Local and Cloud. The rest is in `.env`: req
 
 The island saves to `data/island.json` every 30 seconds and when you stop the server.
 
+## Anonymous stats
+
+If the build has a reporting address, the game asks once whether you want to share anonymous stats. Nothing is sent unless you say yes, and you can change your mind at the bottom of the Stats tab. Saying no also forgets the random number that stood for your install. `DO_NOT_TRACK=1` in `.env` rules it out altogether.
+
+While sharing is on, the game reports when it starts, every five minutes and when it closes:
+
+- how long it has run, its version, and whether it crashed
+- operating system, processor, memory and, for NVIDIA cards, the graphics card
+- AI service and model names, how many calls were made, answered and failed, tokens and average reply time. Services it doesn't recognise are sent as "other", with their models as "custom", as are names that look like file paths
+- births, deaths and their causes, discoveries, experiments, eras and how many of each kind of Chronicle entry there were
+- errors: the kind, how often, and the line of the game's code, never the message
+
+A separate tick box, off to begin with, also shares the text of new Chronicle entries, which name villagers and include words the AI wrote. API keys, prompts and service addresses are never sent. Like any web request, a report shows your network address to the server it reaches; the receiver here doesn't store it, though a hosting company may log it.
+
+### Collecting them
+
+`heartbeat/receiver.js` takes in the reports and shows the totals and stories on a password-protected page. It needs Node.js 22.13 or newer, and somewhere with https and a disk that lasts.
+
+```bash
+STATS_PASSWORD=choose-one PORT=4700 DB_FILE=heartbeat.db node heartbeat/receiver.js
+```
+
+`heartbeat/setup.sh` installs it on an Ubuntu server that already runs Apache and certbot, as the one at aisland.kodis.quest does. Copy it and `receiver.js` into one folder there and run it with sudo. Run it again to update the receiver.
+
+The game reports to the address in `"heartbeat"` in `package.json`, which ends in `/beat`. Change it there if you collect your own. While that is blank, players are never asked and nothing is sent.
+
 ## Code
 
 | File | Purpose |
@@ -111,6 +137,8 @@ The island saves to `data/island.json` every 30 seconds and when you stop the se
 | `src/world.js` | Island generation and pathfinding |
 | `src/mind.js` | AI prompts and reply checking |
 | `src/ai.js` | AI client, settings, throttling and backoff |
+| `src/heartbeat.js` | Anonymous stats, sent only if the player agrees |
+| `heartbeat/receiver.js` | Collects those stats and shows the totals |
 | `public/app.js` | The web UI, map and animals |
 | `public/art.js` | Every drawn icon |
 
