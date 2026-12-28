@@ -77,9 +77,14 @@ export function effects(sim, id) {
   const v = r?.value;
   if (r?.kind === 'fun') out.push(`${per(v)} Fun each time someone plays`);
   if (r?.kind === 'medicine') out.push(`${per(v)} Health for each patient`);
+  if (r?.kind === 'bandage') out.push(`${per(v)} Health for each wounded person`, 'A bandaged wound does 65% less harm and heals sooner');
   if (r?.kind === 'bed') out.push(`${per(v / 40 * 6)} Sleep and ${per(v / 60 * 6)} Comfort an hour in bed, and ${warmth(3)}`);
   if (r?.kind === 'clothing') out.push(`${warmth(4 + 3 * v)} when worn`);
   if (r?.kind === 'carry') out.push(`${per(2 * v)} Carrying for whoever has it`);
+  if (r?.arms) out.push(`${per(20 * r.arms)}% Strength in battle${r.ammo ? `, with ${r.ammo} to shoot` : ''}`);
+  if (r?.kind === 'shield' || r?.kind === 'armour') out.push(`${per(8 * v)}% Strength in battle`, `Stops ${(r.kind === 'armour' ? 10 : 6) * v}% of the harm from each blow`);
+  if (id === 'arrows') out.push('+20% from each hunt with a bow');
+  if (r?.kind === 'ammo') out.push('Used up in battle');
   if (r?.kind === 'container') out.push('+60 Water a drink, and carries 2');
   if (r?.kind === 'home') out.push(`${per(v / 100 * 6)} Comfort an hour at home, once ${vents(r) ? 'fitted' : 'every home has one'}`, ...(vents(r) ? ['Lets a family cook inside their own home'] : []));
   if (r?.kind === 'lore') out.push(`${per(1.2 * v)}% better chance of good ideas`);

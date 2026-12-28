@@ -1,5 +1,7 @@
 // The village leader: chosen by the others, still works like everybody else, and says what matters most.
 import { report } from './problems.js';
+import { hearing } from './crime.js';
+import { uneasy } from './arms.js';
 import { settleLaws, settleQuarrels } from './laws.js';
 
 const TERM = 12, VOTERS = 7;   // a year between votes, and how many grown villagers make a village worth leading
@@ -33,11 +35,12 @@ const CALLS = [
   { key: 'food', title: 'Bring in more food', trades: ['forager', 'fisher', 'hunter', 'farmer', 'cook'] },
   { key: 'building', title: 'Build and repair', trades: ['builder', 'woodcutter'] },
   { key: 'making', title: 'Make tools and goods', trades: ['toolmaker', 'crafter', 'miner'] },
+  { key: 'safety', title: 'Keep the village safe', trades: ['soldier', 'guard'], when: uneasy },
 ];
 // What the leader could ask for, most pressing first.
 export function agenda(sim) {
   const open = report(sim).filter(p => !p.solved && !p.live && !p.beyond && !p.key.startsWith('idle:') && p.affects).sort((a, b) => b.urgency - a.urgency || b.days - a.days).slice(0, 6).map(p => ({ key: p.key, title: p.title, text: `${p.priority}. ${p.text} Affects ${p.affects} of ${sim.villagers.length} people.` }));
-  const calls = CALLS.map(c => ({ key: c.key, title: c.title, text: c.key === 'food' ? `We have food for ${(sim.foodDays || 0).toFixed(1)} days.` : '' }));
+  const calls = CALLS.filter(c => !c.when || c.when(sim)).map(c => ({ key: c.key, title: c.title, text: c.key === 'food' ? `We have food for ${(sim.foodDays || 0).toFixed(1)} days.` : '' }));
   return (sim.foodDays || 0) < 1 ? [calls[0], ...open, ...calls.slice(1)] : [...open, ...calls];
 }
 export function setFocus(sim, key, say = '') {
@@ -49,7 +52,7 @@ export function setFocus(sim, key, say = '') {
 }
 // Each night the leader settles what comes first tomorrow. With an AI they think it over, and without one they pick the most pressing.
 export function guide(sim) {
-  election(sim); settleQuarrels(sim); settleLaws(sim);
+  election(sim); hearing(sim); settleQuarrels(sim); settleLaws(sim);
   if (!leader(sim)) { sim.focus = null; return; }
   if (!sim.aiOn) setFocus(sim, agenda(sim)[0].key);
   else if (!sim.asks.some(a => a.type === 'lead')) sim.asks.push({ type: 'lead', tick: sim.tickNo });

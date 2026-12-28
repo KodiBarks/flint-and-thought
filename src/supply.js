@@ -15,7 +15,7 @@ export function goal(sim, item) {
   if (RAW[item]?.food) return 12 + pop * 2;
   if (RAW[item]) return (useful(sim, item) ? 5 + Math.ceil(pop / 3) : 5) + abroad;
   const r = sim.recipe(item);
-  return r?.kind === 'food' ? pop * 3 : r?.kind === 'money' ? 30 : r?.kind === 'material' ? (useful(sim, item) ? 4 : 1) : Math.max(3, Math.ceil(pop / 4));
+  return r?.kind === 'food' ? pop * 3 : r?.kind === 'money' ? 30 : r?.kind === 'ammo' ? 12 : r?.kind === 'bandage' ? 8 : r?.kind === 'material' ? (useful(sim, item) ? 4 : 1) : Math.max(3, Math.ceil(pop / 4));
 }
 export const plenty = (sim, item) => inHand(sim, item) >= goal(sim, item);
 // Things piling up that nobody has found a use for, biggest pile first.

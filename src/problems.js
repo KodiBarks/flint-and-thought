@@ -1,4 +1,5 @@
 // Troubles the villagers have really run into, and the inventions that put an end to them.
+import { wounded } from './illness.js';
 import { RECIPES } from './items.js';
 import { idle, useful } from './supply.js';
 import { choices } from './food.js';
@@ -25,6 +26,8 @@ const TROUBLES = [
     now: s => about(s.villagers.filter(v => v.sick?.name === 'water fever'), n => `${n} caught water fever.`) },
   { key: 'medicine', title: 'No medicine for the ill', cure: r => r.kind === 'medicine',
     now: s => about(s.villagers.filter(v => v.sick), n => `${n} fell ill, and nobody knew how to help.`) },
+  { key: 'wounds', title: 'Wounds are left open', cure: r => r.kind === 'bandage',
+    now: s => about(s.villagers.filter(wounded), (n, l) => `${n} ${l.length > 1 ? 'have' : 'has'} a wound and nothing to bind it with.`) },
   { key: 'hunt', title: 'Hunting without a real weapon', cure: r => (r.caps?.hunt || 0) >= 1,
     now: s => about(s.villagers.filter(v => v.steps.some(x => x.crude)), n => `${n} went hunting with only a flake in the hand, which is slow and brings home little.`) },
   { key: 'river', title: 'The river is in the way', cure: r => r.kind === 'bridge',
@@ -67,7 +70,7 @@ const OWN_IDEAS = ['clothes', 'bed', 'medicine', 'hunt'];
 const reachable = (sim, key) => key.startsWith('idle:') || (sim.aiOn && OWN_IDEAS.includes(key)) ||
   sim.knownRecipes().some(r => trouble(key).cure(r)) || Object.values(RECIPES).some(r => r.era === 0 && !sim.knows(r.id) && trouble(key).cure(r)) || sim.frontier().some(r => helps(sim, key, r));
 // How pressing a trouble is, from 0 to about 5: how many it touches, and how much harm it can do.
-const DANGER = { fire: 1.5, fever: 1.5, medicine: 1.5, raw: 1.2, shelter: 1, clothes: 1, river: 0.5, bed: -0.7 };
+const DANGER = { fire: 1.5, fever: 1.5, medicine: 1.5, wounds: 1, raw: 1.2, shelter: 1, clothes: 1, river: 0.5, bed: -0.7 };
 const urgency = (sim, p) => { const n = hurt(sim, p); return n && !p.key.startsWith('idle:') ? Math.max(0, 3 * n / Math.max(1, sim.villagers.length) + (DANGER[p.key] || 0)) : 0; };
 export const LEVELS = ['Critical', 'High', 'Normal', 'Low'];
 const level = score => LEVELS[score >= 3.2 ? 0 : score >= 2.1 ? 1 : score >= 1 ? 2 : 3];

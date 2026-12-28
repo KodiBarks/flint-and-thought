@@ -88,7 +88,13 @@ Rivers can be waded, and so can the shallow sea, but it is slow, tiring and cold
 
 Deposits that never grow back, such as stone, flint and ore, disappear from the map once they are used up.
 
-The Influence tab lets you step in yourself: set anyone's needs, health and skills, give items to the stores, or unlock a recipe. When an experiment nearly works, whoever tried it follows up the hint next, and their next idea has to do what it says.
+The Influence tab lets you step in yourself: set anyone's needs, health and skills, give items to the stores, unlock a recipe, add a villager, or say something in your own words to one person or to everybody. They hear it as a voice from the sky, drop what they had planned and do their best to act on it. When an experiment nearly works, whoever tried it follows up the hint next, and their next idea has to do what it says.
+
+People don't always get along. Somebody with an empty larder or a grasping nature may steal, and rivals may come to blows, though nobody dies in a village fight. If they are seen, the leader decides what becomes of them: forgiveness, making amends, two days of work, a day of being shunned, or for repeat offenders being sent to the other island. With no leader nothing is done, and grudges grow.
+
+Once there has been trouble, a village of ten or more grown-ups can spare guards and soldiers. A guard on watch puts thieves off, often catches them in the act and pulls fights apart. Soldiers train, and are the first to go on a raid. Both wear the best the village can make: leather, bronze, plate and at last modern armour, wooden, bronze and iron shields, and spears, bows, swords, muskets and rifles. Bows need arrows and guns need bullets. Good arms win battles, and shields and armour mean fewer wounds and deaths. Healers bind cuts, bruises and battle wounds with bandages, so they do less harm and heal sooner, and keep medicine for the ill.
+
+People can move between the islands for love or for work nobody over there can do. Everyone carries the flag of the island they were born on, and settlers take a surname that says so, such as Embersmith or Tideweaver, until they go home. Misunderstandings, unpaid debts and hunger make the islands angry with each other. A leader may then declare war, which stops trade and brings raids, until somebody offers peace or both sides are worn out. The Sea tab shows how things stand.
 
 The Movement cost button colours the map by how hard each spot is to cross. Villagers stop collecting what they have plenty of, keep only a small sample of anything they have no use for, and turn unused piles into puzzles for the thinkers. Point at any item in a list to see what it is and what the villagers have found it's good for. Once there are seven adults who have had three days to get to know each other, the villagers choose a leader, whoever they like and trust most, and vote again each year. The leader keeps their old trade, goes round cheering people up and settling quarrels, and each night decides what the village should put first, which thinkers and workers then lean towards. A leader can also make laws, such as nobody eating raw meat or the ill resting until they are well, and end them again; one or two can be in the leader's own words, which villagers keep in mind as they plan. The Discoveries tab lists problems the villagers have run into, how pressing each one is (Critical, High, Normal or Low, from the harm it can do and how many it affects, with those too advanced to solve yet kept at the bottom), who is working on it, and what solved the earlier ones. The Stats tab has averages for the whole village. Click any name, on the map or in the panel, to open that person. Click a building to keep its label open.
 
@@ -98,7 +104,9 @@ Herds roam, breed and are hunted. With a lasso and a pen, people tame goats, she
 
 The AI button sets keys, models, and Local and Cloud. The rest is in `.env`: requests per minute, starting villagers and population limit per island and port. A season lasts 3 days, so a year is 12. Villagers grow a year older every 4 days. A day takes at least 1 minute at 1× (`DAY_MINUTES`), but the AI usually needs longer, so days pass as fast as the call limit or your local model allows.
 
-The island saves to `data/island.json` every 30 seconds and when you stop the server.
+The game opens on its main menu, which the Menu button brings back. Time waits while it is open. From there you can start a new game, save to one of eight named slots, load or delete a slot, and export a save to a file or import one, to back it up or move it to another computer. Exported files never hold your AI keys.
+
+The game you are playing saves itself to `data/island.json` every 30 seconds and when you stop the server. Slots are in `data/saves/`. Loading, importing or starting a new game first keeps the one you were playing as "Before your last switch".
 
 ## Updates
 
@@ -145,6 +153,12 @@ The game reports to the address in `"heartbeat"` in `package.json`, which ends i
 | `src/stores.js` | Where goods are kept, carrying, larders and the market |
 | `src/family.js` | Surnames and family trades |
 | `src/leader.js` | Choosing a leader, and what they ask for |
+| `src/crime.js` | Theft, fights and punishments |
+| `src/saves.js` | Save slots, exported files and opening them again |
+| `src/arms.js` | Soldiers, guards, weapons, shields and armour |
+| `src/moving.js` | Which island people are from, love across the sea, and moving |
+| `src/war.js` | Anger between the islands, war, raids and peace |
+| `src/voice.js` | What the player says to the villagers |
 | `src/laws.js` | Laws a leader can make, and what they change |
 | `src/problems.js` | Problems people have run into, and who they affect |
 | `src/leads.js` | Following up hints from failed experiments |

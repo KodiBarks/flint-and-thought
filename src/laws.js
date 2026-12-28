@@ -9,6 +9,12 @@ export const LAWS = [
   { key: 'evening', text: 'Everyone gathers together in the evening', need: s => s.villagers.reduce((n, v) => n + v.needs.social + v.needs.fun, 0) / Math.max(1, s.villagers.length) < 90 },
   { key: 'peace', text: 'Quarrels are brought to the leader and settled with words', need: s => quarrels(s).length > 0 },
 ];
+// Two more, for when people have wronged each other.
+const lately = (s, kind) => (s.crimes || []).some(c => c.kind === kind && s.day - c.day <= 4);
+LAWS.push(
+  { key: 'theft', text: 'Whoever steals gives it back and works two days for the village', need: s => lately(s, 'theft') },
+  { key: 'blows', text: 'Nobody raises a hand against another', need: s => lately(s, 'fight') },
+);
 export const law = (sim, key) => (sim.laws || []).some(l => l.key === key);
 const chief = sim => sim.villagers.find(v => v.trade === 'leader');
 

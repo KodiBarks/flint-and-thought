@@ -10,7 +10,7 @@ import { BURNS } from './fire.js';
 import { effects } from './originals.js';
 
 const DOES = { cut: 'cutting', chop: 'felling trees', dig: 'digging', mine: 'breaking rock', fish: 'catching fish', hunt: 'hunting', hold: 'carrying water', boil: 'boiling water', light: 'lighting fires', sew: 'sewing', saw: 'sawing timber', tame: 'catching animals alive', ride: 'riding horses' };
-const KIND = { clothing: 'wearing, to keep warm', carry: 'carrying more at once', container: 'carrying water', bed: 'sleeping more soundly', fun: 'enjoyment', medicine: 'treating the ill', lore: 'keeping knowledge', money: 'paying for goods' };
+const KIND = { clothing: 'wearing, to keep warm', carry: 'carrying more at once', container: 'carrying water', bed: 'sleeping more soundly', fun: 'enjoyment', medicine: 'treating the ill', bandage: 'binding cuts, bruises and battle wounds', lore: 'keeping knowledge', money: 'paying for goods', weapon: 'fighting', shield: 'stopping blows in a fight', armour: 'staying unhurt in a fight', ammo: 'loading weapons' };
 const PLACE = { tree: 'trees', rock: 'loose stones', bush: 'berry bushes', palm: 'coconut palms', reeds: 'reeds', herb: 'herb patches', grain: 'wild grain', latex: 'rubber trees', clay: 'clay banks', sand: 'the sand', salt: 'the shore', shoal: 'the shallows', game: 'wild animals', spring: 'the spring', dairy: 'penned goats', nest: 'penned fowl', fleece: 'penned sheep', oil: 'the oil seep', flint: 'flint on the ground', chunk: 'lumps of iron on the ground' };
 const list = l => l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} and ${l.at(-1)}`;
 
@@ -21,6 +21,8 @@ export function about(sim, id) {
   if (id === 'water') uses.push('drinking');
   for (const c of caps) uses.push(c === 'hunt' && r.caps[c] < 1 ? 'hunting, though a proper weapon is better' : DOES[c] || c);
   if (KIND[r?.kind] && !uses.includes(KIND[r.kind])) uses.push(KIND[r.kind]);
+  if (r?.arms && r.kind === 'tool') uses.push('fighting');
+  if (r?.ammo) uses.push(`shooting ${r.ammo}`);
   if (r?.home) uses.push(`shelter for ${r.home}`);
   if (r?.heat_out) uses.push('warmth and light');
   if (BURNS[id] && known.some(k => k.heat_out)) uses.push('feeding fires');

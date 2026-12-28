@@ -3,13 +3,17 @@ import { temperature } from './climate.js';
 import { at as goodsAt } from './stores.js';
 import { called, fullName, familyTrades } from './family.js';
 import { homeOf, roofless, unwelcome, homeName, residents } from './homes.js';
-import { TRADES, PROCESSES, ERAS } from './items.js';
+import { TRADES, PROCESSES, ERAS, RAW } from './items.js';
 import { label } from './food.js';
 import { real } from './originals.js';
 import { idle } from './supply.js';
 import { told, strays, heed } from './leads.js';
 import { sameWork } from './sim.js';
 import { leader, agenda, setFocus } from './leader.js';
+import { deeds, penalties, PENALTIES, usual, sentence, penance, shunned } from './crime.js';
+import { statecraft, decide } from './war.js';
+import { settler, sweetheart } from './moving.js';
+import { heard } from './voice.js';
 import { possible, makeLaw, dropLaw } from './laws.js';
 
 const say = (s, n = 160) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
@@ -52,6 +56,11 @@ export class Mind {
       if (a.type === 'talk' || a.type === 'parley') return age < 60;
       return a.type !== 'invent' || sim.v(a.vid)?.job === 'invent';
     });
+    if (this.background) {
+      // Nobody is watching, so the usual punishment is given without a call of its own.
+      for (const a of sim.asks) if (a.type === 'trial') { const c = sim.crimes.find(c => c.id === a.crime); if (c) sentence(sim, c, usual(sim, c)); }
+      sim.asks = sim.asks.filter(a => a.type !== 'trial');
+    }
     if (this.background) sim.asks = sim.asks.filter(a => !['talk', 'lead'].includes(a.type));   // they still chat, but it isn't voiced
     while (ai.free) {
       const ask = this.next();
@@ -102,7 +111,7 @@ export class Mind {
     const stuck = this.waiting.filter(v => !v.thinking);
     holding.set(sim, Math.max(0, stuck.length - 1));
     if (stuck.length) return plan(stuck[0]);
-    if (ai.can('invent')) for (const type of ['lead', 'judge', 'invent', 'name']) {
+    if (ai.can('invent')) for (const type of ['lead', 'trial', 'judge', 'invent', 'name']) {
       const i = sim.asks.findIndex(a => a.type === type);
       if (i >= 0) return sim.asks.splice(i, 1)[0];
     }
@@ -121,10 +130,11 @@ export class Mind {
       failed = e;
       if (!e.counted) this.onError?.(e);   // a fault in the game, not a failed AI call
       // Nothing is decided without the AI: the question simply goes back in the queue.
-      if (['lead', 'judge', 'invent', 'name'].includes(ask.type)) {
+      if (['lead', 'trial', 'judge', 'invent', 'name'].includes(ask.type)) {
         const bad = !this.ai.cooling || e.unusable;
         ask.tries = (ask.tries || 0) + (bad ? 1 : 0); if (e.ignored) ask.ignored = e.ignored;
         if (ask.tries < 4) sim.asks.push(ask);
+        else if (ask.type === 'trial') { const c = sim.crimes.find(c => c.id === ask.crime); if (c) sentence(sim, c, usual(sim, c)); }
         else if (ask.type === 'judge') sim.failExperiment(sim.v(ask.vid), ask.exp, ask.exp.clue || 'nothing useful happened', 'unjudged');
         else if (ask.type === 'invent') { const v = sim.v(ask.vid); if (v?.job === 'invent') { sim.finish(v); v.stuck = 'Ponder a new invention'; } }
       }
@@ -141,11 +151,15 @@ export class Mind {
   async plan({ who, whole, date }) {
     const s = this.sim, people = who.map(id => s.v(id)).filter(Boolean);
     if (!people.length) return;
+    const word = new Map(people.map(v => [v, heard(s, v)])), told = [...new Set([...word.values()].filter(Boolean))];
     const others = k => s.villagers.filter(o => !people.includes(o) && (o.plan || []).some(a => a.job === k)).length;
     const asleep = people.every(v => v.steps.some(x => x.do === 'sleep')), slow = this.ai.compact, ahead = whole ? 8 : (asleep ? OVERNIGHT : AHEAD) + (slow ? 3 : 0);   // a longer plan costs a slow model little
     const jobs = [], add = j => { if (j && !jobs.some(x => x.key === j.key)) jobs.push(j); };
+    // Work the player's voice asked for comes first in the list, even if the village had no need of it.
+    for (const w of told) for (const j of wished(s, w.text)) if (people.some(v => word.get(v) === w && s.mayWork(v, j))) add(j);
+    const named = jobs.length;
     for (const v of people) for (const j of s.board.filter(j => (j.trade === v.trade || j.trade === v.craft) && s.mayWork(v, j)).slice(0, v.craft ? 3 : 2)) add(j);
-    for (const j of s.board) if (jobs.length < (whole ? 24 : 14) && people.some(v => s.mayWork(v, j)) && !(j.kind === 'invent' && others(j.key) + (j.busy || 0) > 0)) add(j);
+    for (const j of s.board) if (jobs.length < (whole ? 24 : 14) + named && people.some(v => s.mayWork(v, j)) && !(j.kind === 'invent' && others(j.key) + (j.busy || 0) > 0)) add(j);
     const trades = Object.fromEntries(s.tradeNeed().map(o => [o.trade, o])), choices = {};
     const line = v => {
       const n = v.needs, pals = s.villagers.filter(o => o !== v && !o.away).map(o => ({ o, l: s.relLabel(v, o), a: s.rel[s.key(v, o)]?.aff || 0 })).sort((a, b) => b.a - a.a);
@@ -156,6 +170,9 @@ export class Mind {
       else if (v.age < 14) t += ' A child: may LEARN and only do simple gathering jobs, no tools or building.';
       if (v.plan?.length && !whole) t += ` Already going to: ${v.plan.map(a => a.text).join(', ')}.`;
       if (!v.goal && !whole) t += ' Give a "goal".';
+      const could = deeds(s, v); if (could.length) t += ` Only if it fits their character and feelings, they could also ${could.map(d => `${d.code} (${d.text})`).join(', or ')}.`;
+      if (penance(s, v)) t += ' They are working off a punishment, so by day they only work.';
+      if (shunned(s, v)) t += ' Nobody but family will speak to them today.';
       if (v.stuck && !whole) t += ` Could not do: ${v.stuck}.`;
       if (v.asking) {
         // While some trades have nobody, those are the ones on offer.
@@ -170,14 +187,16 @@ export class Mind {
     // The last thing read is the most reliably followed, so what matters now goes here.
     const ask = v => {
       const round = v.trade === 'leader' ? jobs.findIndex(j => j.kind === 'lead') + 1 : 0;
-      return `${round ? `As leader, include J${round} exactly once. ` : ''}Choose a varied day, at most 3 of any one job. Reply with "do", "thought"${v.goal ? '' : ', "goal"'}${choices[v.id] ? `, and "trade" (one of: ${choices[v.id].join(', ')}${v.trade ? ', keep' : ''})` : ''}.`;
+      const w = !whole && word.get(v), first = w ? `A voice from the sky told them: “${w.text}”. They take it to heart: start the plan with whatever codes come closest to doing what it asks, and let "thought" answer it. ` : '';
+      return `${first}${round ? `As leader, include J${round} exactly once. ` : ''}Choose a varied day, at most 3 of any one job. Reply with "do", "thought"${v.goal ? '' : ', "goal"'}${choices[v.id] ? `, and "trade" (one of: ${choices[v.id].join(', ')}${v.trade ? ', keep' : ''})` : ''}.`;
     };
-    const duty = whole && date && leader(s) ? agenda(s) : null;
+    const duty = whole && date && leader(s) ? agenda(s) : null, abroad = duty ? statecraft(s, !!heard(s, leader(s))) : [];
+    const voices = whole && told.length ? `\nA VOICE FROM THE SKY\n${told.map(w => `${s.voice === w ? 'Everyone' : people.filter(v => word.get(v) === w).map(v => called(s, v)).join(', ')} heard: “${w.text}”. Start their plans with whatever codes come closest to doing what it asks.`).join('\n')}\n` : '';
     const hh = Math.floor(s.hour), out = whole ? await this.ai.json(
       `You control a whole survival village. For every person listed, plan their next day as ${ahead} actions in order, using only the action codes given. They eat, drink and sleep by themselves, so never plan those. If the village is short of food, gathering it matters most.${roofs(s)} Whoever takes on building or making something fetches what is missing, keeps it for that job and then finishes it, so choose the job itself rather than gathering for it.
 Everyone works mostly at their own trade, talks to somebody by name once or twice, and ends the day with TALK or PLAY. Spread people over the jobs. At most two people ponder a new invention.
-Reply with only a JSON object: {"plans": {"<name>": "<${ahead} codes separated by commas>", ...}${Object.keys(choices).length || people.some(v => v.asking) ? ', "trades": {"<name>": "<trade>"} for people asked to choose, each a different one' : ''}${duty ? ', "focus": "<code of the one thing their leader asks the village to put first>", "law": "<code of a new law their leader makes, only if it is really needed, otherwise none>"' : ''}}. Example of one plan: "J3, J3, TALK Name, J5, J3, J1, TALK Other, PLAY". Plan for exactly ${people.length === 1 ? 'this 1 person' : `these ${people.length} people`} and nobody else, even if others are mentioned: ${people.map(v => called(s, v)).join(', ')}.`,
-      `${this.scene()}\n\nACTIONS\nREST, PLAY, HOME, ${people.some(v => v.age < 14) ? 'LEARN (children under 14 only), ' : ''}TALK <name>\n${jobs.map((j, i) => `J${i + 1} ${j.text} (${TRADES[j.trade].label})`).join('\n')}\n\n${duty ? `WHAT THE LEADER COULD ASK FOR\n${duty.map((c, i) => `P${i + 1} ${c.title}. ${c.text}`).join('\n')}\n${bill(s).join('\n')}\n\n` : ''}EVERYONE\n${people.map(line).join('\n')}`,
+Reply with only a JSON object: {"plans": {"<name>": "<${ahead} codes separated by commas>", ...}${Object.keys(choices).length || people.some(v => v.asking) ? ', "trades": {"<name>": "<trade>"} for people asked to choose, each a different one' : ''}${duty ? ', "focus": "<code of the one thing their leader asks the village to put first>", "law": "<code of a new law their leader makes, only if it is really needed, otherwise none>"' : ''}${abroad.length ? ', "sea": "<S code for what their leader does about the other island, or none, which is usual>"' : ''}}. Example of one plan: "J3, J3, TALK Name, J5, J3, J1, TALK Other, PLAY". Plan for exactly ${people.length === 1 ? 'this 1 person' : `these ${people.length} people`} and nobody else, even if others are mentioned: ${people.map(v => called(s, v)).join(', ')}.`,
+      `${this.scene()}\n\nACTIONS\nREST, PLAY, HOME, ${people.some(v => v.age < 14) ? 'LEARN (children under 14 only), ' : ''}TALK <name>\n${jobs.map((j, i) => `J${i + 1} ${j.text} (${TRADES[j.trade].label})`).join('\n')}\n\n${duty ? `WHAT THE LEADER COULD ASK FOR\n${duty.map((c, i) => `P${i + 1} ${c.title}. ${c.text}`).join('\n')}\n${bill(s).join('\n')}${abroad.length ? `\n${abroad.map((c, i) => `S${i + 1} ${c.text}`).join('\n')}` : ''}\n\n` : ''}EVERYONE\n${people.map(line).join('\n')}\n${voices}`,
       { maxTokens: 220 + people.length * 75, temperature: 0.7, kind: 'island' }) : await this.ai.json(
       `You control one villager of a survival village. Decide as they would, from their needs, character, trade and friendships. Plan their next ${ahead} actions in order, using only the action codes given. Each job takes one to three hours, and a chat or play about one hour.
 They eat, drink and sleep by themselves when they need to, so never plan those. If the village is short of food, gathering it matters most.${roofs(s)} Whoever takes on building or making something fetches what is missing, keeps it for that job and then finishes it, so choose the job itself rather than gathering for it.
@@ -189,12 +208,14 @@ Reply with only a JSON object: {"do": ${slow ? `"<${ahead} codes separated by co
       { maxTokens: 260, temperature: 0.7, kind: 'plan' });
     if (duty) setFocus(s, duty[parseInt(String(out.focus || '').replace(/\D/g, '')) - 1]?.key);
     if (duty) enact(s, out.law);
+    if (abroad.length) foreign(s, abroad, out.sea);
     for (const v of people) {
-      if (!s.villagers.includes(v)) continue;
+      if (!s.villagers.includes(v) || heard(s, v) !== word.get(v) && heard(s, v)) continue;   // the player spoke while this was being thought over
       let p = out.do ? out : out.plans?.[called(s, v)] || out[called(s, v)];   // some models wrap the answer in a name
       if (whole && (typeof p === 'string' || Array.isArray(p))) p = { do: p, trade: out.trades?.[called(s, v)] };
       if (!p || typeof p !== 'object') continue;
-      const plan = (Array.isArray(p.do) ? p.do : String(p.do || '').split(/[,;\n]/)).slice(0, ahead).map(c => parseAction(c, jobs, s)).filter((a, i, all) => a && !(a.kind === 'sleep' && all.findIndex(b => b?.kind === 'sleep') < i) && (a.kind !== 'learn' || v.age < 14) && !(a.kind === 'talk' && a.who === v.id));
+      const plan = (Array.isArray(p.do) ? p.do : String(p.do || '').split(/[,;\n]/)).slice(0, ahead).map(c => parseAction(c, jobs, s)).filter((a, i, all) => a && !(a.kind === 'sleep' && all.findIndex(b => b?.kind === 'sleep') < i) && (a.kind !== 'learn' || v.age < 14) && !(['talk', 'fight'].includes(a.kind) && a.who === v.id));
+      if (word.get(v)) for (const a of plan) if (a.kind === 'job' && jobs.findIndex(j => j.key === a.job) < named) a.told = true;
       if (!plan.length) continue;
       v.plan = whole && date ? plan : [...(v.plan || []), ...plan]; v.routine = [...plan]; if (whole && date) this.planned = date;
       v.planned = s.tickNo;
@@ -219,22 +240,22 @@ Reply with only a JSON object: {"do": ${slow ? `"<${ahead} codes separated by co
     const s = this.sim, best = Object.entries(v.skills).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, n]) => `${TRADES[k].skill} ${Math.round(n)}`);
     const people = s.villagers.filter(o => o !== v).map(o => ({ o, l: s.relLabel(v, o), a: s.rel[s.key(v, o)]?.aff || 0 })).filter(x => x.l !== 'stranger').sort((a, b) => Math.abs(b.a) - Math.abs(a.a)).slice(0, 5);
     return `You are ${fullName(v)}, age ${Math.floor(v.age)}, ${v.traits.join(' and ')}. Trade: ${v.trade ? TRADES[v.trade].label : 'none yet'}${v.craft ? `, and still a ${TRADES[v.craft].label.toLowerCase()}` : ''}. Best skills (0-100): ${best.join(', ')}.
-Feeling: food ${word(v.needs.food)}, water ${word(v.needs.water)}, energy ${word(v.needs.energy)}, warmth ${word(v.needs.warmth)}, comfort ${word(v.needs.comfort)}${v.house == null ? ' (sleeping in the open)' : ''}, company ${word(v.needs.social)}, fun ${word(v.needs.fun)}, health ${word(v.health)}${v.sick ? `, ill with ${v.sick.name}` : ''}.
+Feeling: food ${word(v.needs.food)}, water ${word(v.needs.water)}, energy ${word(v.needs.energy)}, warmth ${word(v.needs.warmth)}, comfort ${word(v.needs.comfort)}${v.house == null ? ' (sleeping in the open)' : ''}, company ${word(v.needs.social)}, fun ${word(v.needs.fun)}, health ${word(v.health)}${penance(s, v) ? ', working off a punishment' : ''}${shunned(s, v) ? ', shunned by the village' : ''}${v.sick ? `, ill with ${v.sick.name}` : ''}.
 Home: ${this.home(v)}.
 People: ${people.map(p => `${called(s, p.o)} (${p.l})`).join(', ') || 'you barely know anyone'}.
-Lately: ${v.memories.slice(-5).map(m => m.text).join('; ') || 'you just arrived'}.${v.goal ? `\nYour ambition: ${v.goal}` : ''}`;
+Lately: ${v.memories.slice(-5).map(m => m.text).join('; ') || 'you just arrived'}.${settler(s, v) ? `\nYou were born on ${v.origin} and came here to live.` : ''}${sweetheart(s, v) ? `\nYou love ${sweetheart(s, v).o.name}, who lives across the sea on ${s.peer.name}.` : ''}${v.goal ? `\nYour ambition: ${v.goal}` : ''}${heard(s, v) ? `\nA voice from the sky told you: “${heard(s, v).text}”. You take it seriously.` : ''}`;
   }
   scene() {
     const s = this.sim;
     const river = s.bridges.length ? ` ${s.bridges.length === 1 ? 'A bridge crosses' : `${s.bridges.length} bridges cross`} the river.` : s.villagers.some(v => s.tickNo - (v.soaked ?? -1e6) < 288) ? ' The river has no bridge: people wade it slowly, get soaked and are sometimes knocked over.' : '';
-    return `It is ${s.season}, day ${s.day}, ${Math.round(temperature(s))}°C, on ${s.name}, a small island in the ${ERAS[s.era]}.${river}${s.contact ? ` Across the sea lies ${s.peer.name}, whose people you trade with${s.tie.tongue ? ` in a common tongue, ${s.tie.tongue.name}` : ', though you share few words'}.${s.tie.currency ? ` Both islands accept a currency called ${s.tie.currency.name}.` : ''}` : ' You know of no other people.'} ${s.villagers.length} villagers.${leader(s) ? ` ${leader(s).name} leads the village${s.focus ? ` and asks everyone to put this first: ${s.focus.title.toLowerCase()}` : ''}.` : ''}${s.laws?.length ? ` The village's laws: ${s.laws.map(l => l.text).join('; ')}.` : ''} Food for ${s.foodDays.toFixed(1)} days. They have learned: ${s.known.slice(-14).join(', ') || 'nothing yet; only sticks and stones'}.`;
+    return `It is ${s.season}, day ${s.day}, ${Math.round(temperature(s))}°C, on ${s.name}, a small island in the ${ERAS[s.era]}.${river}${s.contact ? ` Across the sea lies ${s.peer.name}, whose people you ${s.tie.war ? 'are at WAR with, so nobody trades or visits; you know them' : 'trade with'}${s.tie.tongue ? ` in a common tongue, ${s.tie.tongue.name}` : ', though you share few words'}.${s.tie.currency ? ` Both islands accept a currency called ${s.tie.currency.name}.` : ''}` : ' You know of no other people.'} ${s.villagers.length} villagers.${leader(s) ? ` ${leader(s).name} leads the village${s.focus ? ` and asks everyone to put this first: ${s.focus.title.toLowerCase()}` : ''}.` : ''}${s.laws?.length ? ` The village's laws: ${s.laws.map(l => l.text).join('; ')}.` : ''} Food for ${s.foodDays.toFixed(1)} days. ${wrongs(s)}They have learned: ${s.known.slice(-14).join(', ') || 'nothing yet; only sticks and stones'}.`;
   }
 
   // One call voices several conversations.
   async talk({ pairs }) {
     const s = this.sim, live = pairs.map(p => [s.v(p.a), s.v(p.b)]).filter(p => p[0] && p[1]);
     if (!live.length) return;
-    const brief = v => `${called(s, v)} (${Math.floor(v.age)}, ${v.traits.join(' and ')}, ${v.trade ? TRADES[v.trade].label.toLowerCase() : v.age < 14 ? 'child' : 'no trade'}${v.sick ? `, ill with ${v.sick.name}` : ''}; lately: ${v.memories.slice(-3).map(m => m.text).join('; ') || 'just arrived'})`;
+    const brief = v => `${called(s, v)} (${Math.floor(v.age)}, ${v.traits.join(' and ')}, ${v.trade ? TRADES[v.trade].label.toLowerCase() : v.age < 14 ? 'child' : 'no trade'}${v.sick ? `, ill with ${v.sick.name}` : ''}${settler(s, v) ? `, born on ${v.origin}` : ''}${heard(s, v) ? `, who heard a voice from the sky say “${heard(s, v).text}”` : ''}; lately: ${v.memories.slice(-3).map(m => m.text).join('; ') || 'just arrived'})`;
     const out = await this.ai.json(
       'You write brief, natural conversations between people in a survival village simulation. Make each specific to their lives, moods and history: warm, funny, worried or quarrelsome as fits. Wholesome, with no modern references. Reply with only a JSON object: {"talks": [{"n": <conversation number>, "lines": [{"who": "<name>", "text": "<max 14 words>"}], "feeling": <-6 to 6, how it changed their bond>, "memory": "<what both will remember, max 10 words>"}]}. Give each conversation 2 or 3 lines.',
       `${this.scene()}\n\n${live.map(([a, b], i) => `CONVERSATION ${i + 1}: ${brief(a)} and ${brief(b)}. They are: ${s.relLabel(a, b)}.`).join('\n')}`, { maxTokens: 60 + live.length * 170, temperature: 0.95 });
@@ -287,7 +308,7 @@ Lately: ${v.memories.slice(-5).map(m => m.text).join('; ') || 'you just arrived'
       `You are the inventive mind of a villager who solves problems using only what the island offers. Work out ONE realistic next invention, as real history might have done it, from the listed materials.
 Rules: use 1 to 4 ingredients, spelled exactly as listed. Never use anything unlisted. Do not list a tool you merely work with. Pick one process from: ${Object.keys(PROCESSES).join(', ')}. Use a plain, common name. Learn from past failures and do not repeat them. Do not propose something already known, or another way to do what a known thing already does, unless it is far better${s.knows('boiled water') ? ', or any other way to clean water, because the village already boils it' : ''}.
 Reply with only a JSON object: {"thought": "<first-person reasoning, max 25 words>", "name": "<1-3 words>", "purpose": "<max 12 words>", "process": "<process>", "ingredients": {"<material>": <quantity 1-8>}}`,
-      `${v.name} is a ${v.traits.join(', ')} villager in the ${ERAS[s.era]}.\nPROBLEM: ${puzzle.text}${puzzle.lead ? `\n\n${puzzle.lead.target !== puzzle.lead.id ? `WHY NOW: we want a ${puzzle.lead.id}, but cannot make one until the problem above is solved. Your next idea MUST solve the problem above, and nothing else.` : `HINT: ${told(puzzle.lead)} Your next idea MUST do what this hint says. Change only what it tells you to change.`}${ignored ? ` Your last answer ignored it: ${ignored}.` : ''}` : ''}\n\nMATERIALS:\n${mats.map(show).join('\n')}\n\nHEAT AVAILABLE: ${heat}\nPLACES: ${[...new Set(s.structures.map(x => x.type))].join(', ') || 'none'}\nALREADY KNOWN: ${s.known.join(', ') || 'nothing'}\n\nPAST FAILURES:\n${notes.map(n => `- ${n.text}`).join('\n') || '- none yet'}`,
+      `${v.name} is a ${v.traits.join(', ')} villager in the ${ERAS[s.era]}.\nPROBLEM: ${puzzle.text}${heard(s, v) ? `\nA VOICE FROM THE SKY told them: “${heard(s, v).text}”. If that points to an answer to this problem, use it.` : ''}${puzzle.lead ? `\n\n${puzzle.lead.target !== puzzle.lead.id ? `WHY NOW: we want a ${puzzle.lead.id}, but cannot make one until the problem above is solved. Your next idea MUST solve the problem above, and nothing else.` : `HINT: ${told(puzzle.lead)} Your next idea MUST do what this hint says. Change only what it tells you to change.`}${ignored ? ` Your last answer ignored it: ${ignored}.` : ''}` : ''}\n\nMATERIALS:\n${mats.map(show).join('\n')}\n\nHEAT AVAILABLE: ${heat}\nPLACES: ${[...new Set(s.structures.map(x => x.type))].join(', ') || 'none'}\nALREADY KNOWN: ${s.known.join(', ') || 'nothing'}\n\nPAST FAILURES:\n${notes.map(n => `- ${n.text}`).join('\n') || '- none yet'}`,
       { maxTokens: 320, temperature: 0.7, inventor: true });
     if (v.job !== 'invent') return;
     let idea = cleanIdea(out, mats);
@@ -310,20 +331,34 @@ Reply with only a JSON object: {"thought": "<first-person reasoning, max 25 word
     v.idea = idea;
   }
 
+  // The leader hears what somebody did and decides what should become of it.
+  async trial({ crime }) {
+    const s = this.sim, chief = leader(s), c = s.crimes.find(c => c.id === crime), v = c && s.v(c.by); if (!c || c.status !== 'open') return;
+    if (!chief || !v || chief === v) return sentence(s, c, usual(s, c));
+    const may = penalties(s, c), past = s.crimes.filter(x => x !== c && x.by === c.by && x.penalty).map(x => x.text), o = s.v(c.against);
+    const out = await this.ai.json(
+      `You are the leader of a survival village and must settle a wrong between two of its people. Be true to your own character, but weigh why they did it, whether they have done it before, and the village's laws. Reply with only a JSON object: {"penalty": "<A code>", "say": "<what you tell them, first person, max 16 words>"}`,
+      `${this.persona(chief)}\n\nWHAT HAPPENED\nOn day ${c.day} ${c.name} ${c.text}.\n${c.name} is ${Math.floor(v.age)}, ${v.traits.join(' and ')}, and was ${needs(v, 12)}. To you they are: ${s.relLabel(chief, v)}.\n${o ? `${c.victim} is ${o.traits.join(' and ')}. To you they are: ${s.relLabel(chief, o)}.\n` : ''}Before this: ${past.length ? past.join('; ') : 'nothing known against them'}.\nLaws: ${s.laws.map(l => l.text).join('; ') || 'none'}.\n\nCHOICES\n${may.map((k, i) => `A${i + 1} ${PENALTIES[k]}`).join('\n')}`,
+      { maxTokens: 120, temperature: 0.6 });
+    const pick = may[parseInt(String(out.penalty || '').replace(/\D/g, '')) - 1]; if (!pick) throw unusable('no clear judgement');
+    sentence(s, c, pick, say(out.say, 120));
+  }
+
   // Each night the leader decides what the village should put first.
   async lead() {
     const s = this.sim, v = leader(s); if (!v) return;
-    const list = agenda(s);
+    const list = agenda(s), abroad = statecraft(s, !!heard(s, v));
     const out = await this.ai.json(
       `You are the leader of a survival village, chosen by the others. Decide the ONE thing the village should put first tomorrow. Weigh how many people each trouble affects, how dangerous it is, and whether anything can be done about it now.
 You may also make one law, but only if you feel the village really needs it, because everyone has to live by it: give a code, or a rule in your own words (max 10 words) that villagers of this age could follow. End a law that no longer helps. On most nights both are "none".
-Reply with only a JSON object: {"focus": "<P code>", "say": "<what you tell the village, first person, in character, max 14 words>", "law": "<L code, your own rule, or none>", "end": "<E code or none>"}`,
-      `${this.persona(v)}\n\n${this.scene()}\n\nCHOICES\n${list.map((c, i) => `P${i + 1} ${c.title}. ${c.text}`).join('\n')}\n\nLAWS YOU COULD MAKE\n${bill(s).join('\n')}\n\nLAWS IN FORCE\n${s.laws.map((l, i) => `E${i + 1} ${l.text} (since day ${l.day})`).join('\n') || 'none'}`,
+Reply with only a JSON object: {"focus": "<P code>", "say": "<what you tell the village, first person, in character, max 14 words>", "law": "<L code, your own rule, or none>", "end": "<E code or none>"${abroad.length ? ', "sea": "<S code or none>"' : ''}}${abroad.length ? `\n"sea" is what you do about ${s.peer.name}. A war costs lives and trade, so only a grave wrong or real need is worth one. On most nights it is "none".` : ''}`,
+      `${this.persona(v)}\n\n${this.scene()}\n\nCHOICES\n${list.map((c, i) => `P${i + 1} ${c.title}. ${c.text}`).join('\n')}\n\nLAWS YOU COULD MAKE\n${bill(s).join('\n')}\n\nLAWS IN FORCE\n${s.laws.map((l, i) => `E${i + 1} ${l.text} (since day ${l.day})`).join('\n') || 'none'}${abroad.length ? `\n\nABOUT ${s.peer.name.toUpperCase()}\n${abroad.map((c, i) => `S${i + 1} ${c.text}`).join('\n')}` : ''}`,
       { maxTokens: 180, temperature: 0.6 });
     const pick = list[parseInt(String(out.focus || '').replace(/\D/g, '')) - 1];
     if (!pick) throw unusable('no clear choice');
     const old = /^E(\d+)\b/i.exec(say(out.end)); if (old) dropLaw(s, s.laws[old[1] - 1]);
     enact(s, out.law);
+    if (abroad.length) foreign(s, abroad, out.sea);
     setFocus(s, pick.key, say(out.say, 110));
   }
 
@@ -340,6 +375,20 @@ Use kind "carry" for anything that helps people carry loads, and "home" for thin
       { maxTokens: 200, temperature: 0.2, inventor: true });
     return { ...out, reason: say(out.reason, 110).replace(/\.$/, ''), description: say(out.description, 120) };
   }
+}
+
+// What their leader does about the other island, if anything.
+function foreign(s, list, answer) { const m = /^S(\d+)\b/i.exec(say(answer)); if (m && list[m[1] - 1]) decide(s, list[m[1] - 1].key); }
+// Wrongs that everybody is still talking about.
+function wrongs(s) { const l = s.crimes.filter(c => c.seen && s.day - c.day <= 2).slice(-3).map(c => `${c.name} ${c.text}${c.penalty === 'pardon' ? ' and was forgiven' : c.penalty ? ' and was punished' : ''}`); return l.length ? `People are talking: ${l.join('; ')}. ` : ''; }
+// Jobs that match what the player's voice said: anything on the board, or any material or thing they can already get or make.
+const DULL = new Set(['gather', 'make', 'build', 'with', 'from', 'that', 'this', 'their', 'have', 'more', 'some', 'your', 'them', 'they', 'food', 'into', 'over', 'work', 'village', 'island']);
+export function wished(s, text) {
+  const words = new Set(text.toLowerCase().match(/\p{L}{3,}/gu)?.flatMap(w => [w, w.replace(/s$/, ''), w.replace(/es$/, ''), w.replace(/ies$/, 'y')]) || []), names = n => { const l = n.toLowerCase().match(/\p{L}{3,}/gu)?.filter(w => !DULL.has(w)) || []; return l.length > 0 && l.every(w => words.has(w) || words.has(w.replace(/s$/, ''))); };
+  const raw = Object.keys(RAW).filter(i => names(i) && s.accessible(i)).map(i => ({ key: `gather:${i}`, kind: 'gather', item: i, trade: RAW[i].trade, text: `Gather ${i}` }));
+  const made = s.knownRecipes().filter(r => names(r.id) && !['structure', 'bridge', 'practice'].includes(r.kind)).map(r => ({ key: `craft:${r.id}`, kind: 'craft', recipe: r.id, trade: r.trade, text: `Make ${r.id}`, short: true }));
+  const board = s.board.filter(j => names(j.text) || names(j.recipe || j.item || '') || j.kind === 'invent' && /\b(invent|think|idea|discover)/i.test(text));
+  return [...board, ...raw, ...made].slice(0, 8);
 }
 
 // The laws a leader could make, and what became of the answer: a code, a rule in their own words, or nothing.
@@ -368,6 +417,9 @@ export function parseAction(code, jobs, sim) {
   const c = say(code, 60), j = c.match(/^J\s*(\d+)/i), k = c.toLowerCase().split(/\s+/)[0];
   if (j) { const job = jobs[+j[1] - 1]; return job ? { kind: 'job', job: job.key, def: { ...job, busy: 0 }, text: job.text } : null; }
   if (k === 'talk') { const n = c.slice(4).replace(/[<>:"]/g, ' ').trim().replace(/^(to|with)\s+/i, '').toLowerCase(), o = sim.villagers.filter(v => n === called(sim, v).toLowerCase() || n.startsWith(`${called(sim, v).toLowerCase()} `) || n.startsWith(`${called(sim, v).toLowerCase()},`)).sort((a, b) => called(sim, b).length - called(sim, a).length)[0]; return o ? { kind: 'talk', who: o.id, text: `talk to ${o.name}` } : null; }
+  if (k === 'fight') { const o = parseAction(`talk ${c.slice(5)}`, jobs, sim); return o && { kind: 'fight', who: o.who, text: `fight ${sim.v(o.who).name}` }; }
+  if (k === 'steal') return { kind: 'steal', text: 'take something that isn\'t theirs' };
+  if (k === 'move') return sim.peer ? { kind: 'move', text: `move to ${sim.peer.name}` } : null;
   return ['eat', 'drink', 'sleep', 'rest', 'play', 'home', 'learn'].includes(k) ? { kind: k, text: k } : null;
 }
 

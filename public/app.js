@@ -5,7 +5,10 @@ const cap = s => s ? s[0].toUpperCase() + s.slice(1) : '';
 let island = 0, es, world, S, selected = null, tab = 'village', filter = 'story', terrain, painted = '', fading = null, lastLog = 0, downOnPanel = false;
 const beasts = new Map(), seen = new Map();   // smoothed villager positions
 const SKIN = ['#f1c9a5', '#dba577', '#b97a50', '#8f5a3a', '#6d4029', '#e6b48d'], HAIR = ['#2a1c17', '#5a3520', '#8c5526', '#c98f3c', '#3b3330', '#a33f22'];
-const COAT = { forager: '#5b9a3c', fisher: '#2c7fa3', hunter: '#8c4a2f', farmer: '#c99a1e', cook: '#d8653a', herder: '#8a7a2e', trader: '#1f5f8b', woodcutter: '#3d6b45', miner: '#6b6f78', toolmaker: '#4a4f8a', crafter: '#a3558f', builder: '#a5793f', healer: '#e8efe9', storyteller: '#b0375a', thinker: '#6a4fb0', leader: '#a8322c' };
+const COAT = { forager: '#5b9a3c', fisher: '#2c7fa3', hunter: '#8c4a2f', farmer: '#c99a1e', cook: '#d8653a', herder: '#8a7a2e', trader: '#1f5f8b', woodcutter: '#3d6b45', miner: '#6b6f78', toolmaker: '#4a4f8a', crafter: '#a3558f', builder: '#a5793f', healer: '#e8efe9', storyteller: '#b0375a', thinker: '#6a4fb0', leader: '#a8322c', soldier: '#8f3b36', guard: '#4d7396' };
+// Arms go over the clothes of somebody's trade: a helmet in place of the hat, a weapon in place of the tool.
+const FITS = { body: ['armour'], hat: ['armour'], tool: ['weapon'] };
+const layers = (v, part) => { const on = FITS[part].map(k => v.gear?.[k]).filter(Boolean); if (v.sick?.dressed && part !== 'tool') return part === 'body' ? [v.trade, ...on, 'dressing'] : on.length ? on : ['dressing']; return part === 'body' ? [v.trade, ...on] : [...(on.length ? on : [v.trade]), ...(part === 'tool' && v.gear?.shield ? [v.gear.shield] : [])]; };
 // How big each resource is drawn on the map.
 const SIZES = { tree: 32, palm: 32, latex: 32, bush: 25, reeds: 25, herb: 23, grain: 25, spring: 25, oil: 30 };
 
@@ -22,13 +25,13 @@ async function loadWorld() {
 }
 function connect() {
   es?.close();
-  const mine = es = new EventSource(`/api/stream?island=${island}`);
+  const mine = es = new EventSource(`/api/stream?island=${island}&me=${me}&menu=${$('menu').open ? 1 : 0}`);
   let busy = false;
   mine.onmessage = async e => {
     if (busy || mine !== es) return;
     const next = JSON.parse(e.data);
     $('lost').hidden = true;
-    if (!world || world.seed !== next.seed) { busy = true; try { await loadWorld(); fit(); } catch { return; } finally { busy = false; } selected = null; }
+    if (!world || world.seed !== next.seed || S && S.game !== next.game) { busy = true; try { await loadWorld(); fit(); } catch { return; } finally { busy = false; } if (S && S.game !== next.game) wanted = null; selected = null; }
     S = next;
     if (wanted != null) { selected = wanted; wanted = null; tab = 'person'; lastRender = 0; $('panel').scrollTop = 0; }
     onState();
@@ -114,23 +117,28 @@ function render(force) {
   if (!S || downOnPanel || (!force && Date.now() - lastRender < 400)) return;
   lastRender = Date.now();
   for (const b of $('tabs').children) b.setAttribute('aria-selected', b.dataset.tab === tab);
-  setHTML($('people'), S.villagers.map(v => `<button class="chip" data-who="${v.id}" data-k="c${v.id}" aria-pressed="${v.id === selected}">${face(v, 30)}<span><b>${esc(v.name)}</b><small>${v.trade ? world.trades[v.trade].label : v.age < 14 ? `Child, ${v.age}` : 'No trade yet'}</small></span></button>`).join(''));
+  setHTML($('people'), S.villagers.map(v => `<button class="chip" data-who="${v.id}" data-k="c${v.id}" aria-pressed="${v.id === selected}">${face(v, 30)}<span><b>${esc(v.name)}${v.moved != null ? ` ${flag(v.origin)}` : ''}</b><small>${v.trade ? world.trades[v.trade].label : v.age < 14 ? `Child, ${v.age}` : 'No trade yet'}</small></span></button>`).join(''));
   setHTML($('panel'), { person: personPanel, village: villagePanel, tech: techPanel, bonds: bondsPanel, sea: seaPanel, stats: statsPanel, log: logPanel, hand: handPanel }[tab]());
-  if (tab === 'hand') showStats();
+  if (tab === 'hand') { showStats(); fillWords(); }
 }
 // ── influence: the player's own hand in things
-const wish = { who: 'all', item: 'berries', n: 10, id: '', said: '' };
+const flag = isle => `<span class="flag" role="img" aria-label="from ${esc(isle)}" title="From ${esc(isle)}">${pic(isle)}</span>`;
+const wish = { hear: 'all', text: '', name: '', sex: 'f', age: 22, who: 'all', item: 'berries', n: 10, id: '', said: '' };
 const NEED_BARS = [['health', 'Health'], ['food', 'Food'], ['water', 'Water'], ['warmth', 'Warmth'], ['comfort', 'Comfort'], ['energy', 'Sleep'], ['social', 'Company'], ['fun', 'Fun']];
 const option = (v, text, on) => `<option value="${esc(String(v))}"${on ? ' selected' : ''}>${esc(text)}</option>`;
 // Until fire is discovered, everything that needs it stays out of the list. Fire itself is there, under its ??????.
 const teachable = () => world.recipes.filter(r => !S.known.some(k => k.id === r.id) && (!unlit() || r.id === 'campfire' || veil(r.id) === r.id));
 function handPanel() {
   if (wish.who !== 'all' && !S.villagers.some(v => v.id === wish.who)) wish.who = 'all';
+  if (wish.hear !== 'all' && !S.villagers.some(v => v.id === wish.hear)) wish.hear = 'all';
   if (!S.gifts.includes(wish.item)) wish.item = S.gifts[0];
   const free = teachable(), r = free.find(r => r.id === wish.id) || free[0]; wish.id = r?.id || '';
   const slide = ([k, l]) => `<label class="slide"><span>${l}</span><input type="range" min="${k === 'health' ? 1 : 0}" max="100" data-stat="${k}" data-k="s-${k}" aria-label="${l}"><output></output></label>`;
   const eras = world.eras.map((e, i) => [e, free.filter(r => r.era === i)]).filter(([, l]) => l.length);
   return `<h2>Influence</h2><p class="soft">Change ${esc(S.name)} directly. Everything here takes effect at once.</p><p class="said" role="status">${esc(wish.said)}</p>
+  <h3>Speak to them</h3><p class="soft">They hear it as a voice from the sky, stop what they had planned, and do their best to act on it. It stays on their minds for a day.${S.ai.ready ? '' : ' <b>Their minds are asleep, so they will remember it but can\'t act on it yet.</b>'}</p>
+  <label class="field">Who hears it<select data-wish="hear" data-k="w-hear">${option('all', 'Everyone', wish.hear === 'all')}${S.villagers.map(v => option(v.id, full(v), v.id === wish.hear)).join('')}</select></label><label class="field">What you say<textarea rows="3" maxlength="240" data-wish="text" data-k="w-text" placeholder="Build more homes before winter"></textarea></label><button class="do" data-do="speak" data-k="w-speak">Announce it</button>
+  <h3>Add a villager</h3><div class="give"><label class="field">Name, or leave it to chance<input type="text" maxlength="14" data-wish="name" data-k="w-name"></label><label class="field">Age<input type="number" min="3" max="80" value="${wish.age}" data-wish="age" data-k="w-age"></label></div><label class="field">Sex<select data-wish="sex" data-k="w-sex">${option('f', 'Female', wish.sex === 'f')}${option('m', 'Male', wish.sex === 'm')}</select></label><button class="do" data-do="newcomer" data-k="w-new">Add to ${esc(S.name)}</button>
   <h3>Set stats</h3><label class="field">Who<select data-wish="who" data-k="w-who">${option('all', 'Everyone', wish.who === 'all')}${S.villagers.map(v => option(v.id, full(v), v.id === wish.who)).join('')}</select></label>
   ${NEED_BARS.map(slide).join('')}<details data-k="w-skills"><summary>Skills</summary>${Object.keys(world.trades).map(k => slide([`skill:${k}`, world.trades[k].skill])).join('')}</details>
   <h3>Give items</h3><div class="give"><label class="field">Item<select data-wish="item" data-k="w-item">${S.gifts.slice().sort().map(i => option(i, cap(goodsName(i)), i === wish.item)).join('')}</select></label><label class="field">How many<input type="number" min="1" max="500" value="${wish.n}" data-wish="n" data-k="w-n"></label></div><button class="do" data-do="give" data-k="w-give">Give to the village</button>
@@ -145,18 +153,23 @@ function showStats() {
   }
 }
 async function useHand(body) {
-  try { wish.said = (await ask(`/api/influence?island=${island}`, body)).said; } catch (e) { wish.said = e.message; }
-  render(true);
+  let ok = true; try { wish.said = (await ask(`/api/influence?island=${island}`, body)).said; } catch (e) { wish.said = e.message; ok = false; }
+  render(true); return ok;
 }
-const readWish = i => { wish[i.dataset.wish] = i.dataset.wish === 'n' ? +i.value : i.dataset.wish === 'who' && i.value !== 'all' ? +i.value : i.value; };
-$('panel').addEventListener('input', e => { if (e.target.dataset.stat) e.target.nextElementSibling.textContent = e.target.value; else if (e.target.dataset.wish === 'n') wish.n = +e.target.value; });
+// What has been typed is kept when the panel is drawn again.
+function fillWords() { for (const k of ['text', 'name']) { const i = $('panel').querySelector(`[data-wish="${k}"]`); if (i && i.value !== wish[k]) i.value = wish[k]; } }
+const readWish = i => { wish[i.dataset.wish] = ['n', 'age'].includes(i.dataset.wish) ? +i.value : ['who', 'hear'].includes(i.dataset.wish) && i.value !== 'all' ? +i.value : i.value; };
+$('panel').addEventListener('input', e => { if (e.target.dataset.stat) e.target.nextElementSibling.textContent = e.target.value; else if (['n', 'age', 'text', 'name'].includes(e.target.dataset.wish)) readWish(e.target); });
 $('panel').addEventListener('change', e => {
   const i = e.target;
   if (i.dataset.stat) useHand({ kind: 'stat', who: wish.who, stat: i.dataset.stat, value: +i.value });
+  else if (['text', 'name'].includes(i.dataset.wish)) readWish(i);
   else if (i.dataset.wish) { readWish(i); wish.said = ''; render(true); }
 });
 $('panel').addEventListener('click', e => {
   const b = e.target.closest('[data-do]'); if (!b) return;
+  if (b.dataset.do === 'speak') return useHand({ kind: 'speak', who: wish.hear, text: wish.text }).then(ok => { if (ok) { wish.text = ''; fillWords(); } });
+  if (b.dataset.do === 'newcomer') return useHand({ kind: 'newcomer', name: wish.name, sex: wish.sex, age: wish.age }).then(ok => { if (ok) { wish.name = ''; fillWords(); } });
   useHand(b.dataset.do === 'give' ? { kind: 'give', item: wish.item, n: wish.n } : { kind: 'unlock', id: wish.id });
 });
 const icon = i => pic(i, S.known.find(k => k.id === i)?.kind);
@@ -190,7 +203,7 @@ const items = o => { const e = Object.entries(o).filter(([, n]) => n > 0); retur
 const bar = (label, n, skill) => `<span>${label}</span><div class="bar"><i class="${skill ? 'skill' : n < 25 ? 'bad' : n < 50 ? 'mid' : ''}" style="width:${n}%"></i></div><span>${n}</span>`;
 function face(v, size) {
   const kid = v.age < 14 ? 0.85 : 1, long = v.sex === 'f';
-  const hair = v.age > 55 ? '#c9ccc9' : HAIR[v.look.hair], on = part => `<g transform="translate(20 32) scale(1.55)" stroke-linejoin="round" stroke-linecap="round">${outfit(v.trade, part)}</g>`;
+  const hair = v.age > 55 ? '#c9ccc9' : HAIR[v.look.hair], on = part => `<g transform="translate(20 32) scale(1.55)" stroke-linejoin="round" stroke-linecap="round">${layers(v, part).map(l => outfit(l, part)).join('')}</g>`;
   return `<svg class="face" width="${size}" height="${size}" viewBox="0 0 40 40" aria-hidden="true"><path d="M${v.trade ? '10.7 42V31q0-5 5-5h8.6q5 0 5 5v11z' : '6 40a14 12 0 0 1 28 0z'}" fill="${COAT[v.trade] || '#8fb39f'}"${v.trade ? ' stroke="#10302f" stroke-width="1.4"' : ''}/>${long ? `<rect x="10" y="11" width="20" height="19" rx="8" fill="${hair}"/>` : ''}${on('body')}<circle cx="20" cy="18" r="${9 * kid}" fill="${SKIN[v.look.skin]}"/><path d="M10.5 17a9.5 9.5 0 0 1 19 0c-4-5-13-5-19 0z" fill="${hair}"/><circle cx="16.7" cy="19" r="1.2" fill="#222"/><circle cx="23.3" cy="19" r="1.2" fill="#222"/>${on('hat')}${on('tool')}</svg>`;
 }
 function homeLine(v) {
@@ -205,16 +218,16 @@ function queueList(v) {
 }
 // Relatives by generation, living and remembered. Everyone living can be clicked.
 function familyTree(v) {
-  const all = [...S.villagers, ...S.graves.map(g => ({ ...g, dead: true }))], by = new Map(all.map(o => [o.id, o])), get = ids => [...new Set(ids)].map(i => by.get(i)).filter(Boolean);
+  const all = [...S.villagers, ...S.graves.map(g => ({ ...g, dead: true })), ...S.abroad.map(o => ({ ...o, dead: true, away: true, day: o.died }))], by = new Map(all.map(o => [o.id, o])), get = ids => [...new Set(ids)].map(i => by.get(i)).filter(Boolean);
   const parentsOf = o => get(o.parents.map(p => p.id)), childrenOf = o => all.filter(c => c.parents.some(p => p.id === o.id)), age = l => l.sort((a, b) => a.id - b.id), sexed = (o, m, f) => o.sex === 'm' ? m : f;
   const parents = parentsOf(v), grand = get(parents.flatMap(p => p.parents.map(q => q.id)));
   const siblings = age(all.filter(o => o !== v && o.parents.some(p => v.parents.some(q => q.id === p.id)))), kids = age(childrenOf(v));
   const partners = get([v.partner, ...all.filter(o => o.dead && o.partner === v.id).map(o => o.id), ...kids.flatMap(k => k.parents.map(p => p.id))].filter(i => i && i !== v.id));
   const grandkids = age([...new Set(kids.flatMap(childrenOf))]);
   if (!parents.length && !partners.length && !kids.length) return '<p class="empty">No family on the island yet.</p>';
-  const card = (o, tie) => `<${o.dead || o === v ? 'div' : `button data-who="${o.id}" data-k="t${o.id}"`} class="kin${o === v ? ' me' : ''}${o.dead ? ' gone' : ''}">${face(o, 38)}<b>${esc(o.name)}</b>${o.surname ? `<span>${esc(o.surname)}</span>` : ''}<small>${tie}${o.dead ? `, died day ${o.day}` : ''}</small></${o.dead || o === v ? 'div' : 'button'}>`;
+  const card = (o, tie) => `<${o.dead || o === v ? 'div' : `button data-who="${o.id}" data-k="t${o.id}"`} class="kin${o === v ? ' me' : ''}${o.dead && !(o.away && !o.died) ? ' gone' : ''}">${face(o, 38)}<b>${esc(o.name)}</b>${o.surname ? `<span>${esc(o.surname)}</span>` : ''}<small>${tie}${o.away && !o.died ? `, on ${esc(o.isle)}` : o.dead ? `, died day ${o.day}` : ''}</small></${o.dead || o === v ? 'div' : 'button'}>`;
   const row = (l, tie) => l.length ? `<div class="gen">${l.map(o => card(o, tie(o))).join('')}</div>` : '';
-  const middle = `<div class="gen">${siblings.map(o => card(o, sexed(o, 'brother', 'sister'))).join('')}${card(v, 'selected')}${partners.map(o => card(o, o.id === v.partner ? 'partner' : o.dead ? 'late partner' : 'former partner')).join('')}</div>`;
+  const middle = `<div class="gen">${siblings.map(o => card(o, sexed(o, 'brother', 'sister'))).join('')}${card(v, 'selected')}${partners.map(o => card(o, o.id === v.partner ? 'partner' : o.dead && !(o.away && !o.died) ? 'late partner' : 'former partner')).join('')}</div>`;
   return `<div class="tree">${row(grand, o => sexed(o, 'grandfather', 'grandmother'))}${row(parents, o => sexed(o, 'father', 'mother'))}${middle}${row(kids, o => sexed(o, 'son', 'daughter'))}${row(grandkids, o => sexed(o, 'grandson', 'granddaughter'))}</div>`;
 }
 function personPanel() {
@@ -224,11 +237,13 @@ function personPanel() {
   const nm = id => S.villagers.find(o => o.id === id)?.name;
   const gear = Object.fromEntries(Object.values(v.gear).map(i => [i, 1])), carry = { ...gear, ...v.inv };
   for (const [i, n] of Object.entries(v.bag)) carry[i] = (carry[i] || 0) + n;
-  return `<div class="hero">${face(v, 66)}<div><h2>${esc(full(v))} <span class="sex" role="img" aria-label="${v.sex === 'm' ? 'male' : 'female'}" title="${v.sex === 'm' ? 'Male' : 'Female'}">${pic(v.sex === 'm' ? 'male' : 'female')}</span></h2><div>${v.trade ? `${v.trade === 'herder' ? picture('goat') : tradePic(v.trade)}${world.trades[v.trade].label}${v.craft ? ` and ${world.trades[v.craft].label.toLowerCase()}` : ''}` : v.age < 14 ? 'Child' : 'No trade yet'}, age ${v.age}</div><div class="soft">${v.traits.map(cap).join(', ')}${v.pregnant ? ', expecting a child' : ''}</div></div></div>
+  return `<div class="hero">${face(v, 66)}<div><h2>${esc(full(v))} <span class="sex" role="img" aria-label="${v.sex === 'm' ? 'male' : 'female'}" title="${v.sex === 'm' ? 'Male' : 'Female'}">${pic(v.sex === 'm' ? 'male' : 'female')}</span></h2><div>${v.trade ? `${v.trade === 'herder' ? picture('goat') : tradePic(v.trade)}${world.trades[v.trade].label}${v.craft ? ` and ${world.trades[v.craft].label.toLowerCase()}` : ''}` : v.age < 14 ? 'Child' : 'No trade yet'}, age ${v.age}</div><div class="soft">${v.traits.map(cap).join(', ')}${v.pregnant ? ', expecting a child' : ''}</div><div>${flag(v.origin)} From ${esc(v.origin)}${v.moved != null ? `, moved here on day ${v.moved}` : ''}</div></div></div>
+  ${v.voice ? `<p class="heard">${pic('voice')} Heard a voice say: “${names(v.voice.text)}”</p>` : ''}${v.penance ? `<p class="bad">${pic('justice')} Working off a punishment, with no play by day.</p>` : ''}${v.shunned ? `<p class="bad">${pic('justice')} Being shunned. Only family will speak to them.</p>` : ''}
   ${v.thought ? `<p class="thought">${names(v.thought)}</p>` : ''}
-  ${v.sick ? `<p class="bad"><b>Ill with ${esc(v.sick.name)}</b>, ${/^caught/.test(v.sick.cause) ? '' : 'from '}${names(v.sick.cause)}, since day ${v.sick.day}.</p>` : ''}<p><b>Now:</b> ${names(v.doing)}</p>${queueList(v)}<p><b>Home:</b> ${homeLine(v)}</p>${v.goal ? `<p><b>Ambition:</b> ${names(v.goal)}</p>` : ''}${v.ride ? `<p><b>Travels by:</b> ${v.ride}</p>` : ''}${v.tongue != null ? `<p><b>Speaks with ${esc(S.sea.islands[1 - island].name)}:</b> ${v.tongue < 15 ? 'only gestures' : v.tongue < 45 ? 'a few words' : v.tongue < 80 ? 'gets by' : 'fluently'}</p>` : ''}
+  ${v.sick ? `<p class="bad"><b>Ill with ${esc(v.sick.name)}</b>, ${/^caught/.test(v.sick.cause) ? '' : 'from '}${names(v.sick.cause)}, since day ${v.sick.day}.${v.sick.dressed ? ' Bandaged, and on the mend.' : ''}</p>` : ''}<p><b>Now:</b> ${names(v.doing)}</p>${queueList(v)}<p><b>Home:</b> ${homeLine(v)}</p>${v.goal ? `<p><b>Ambition:</b> ${names(v.goal)}</p>` : ''}${v.ride ? `<p><b>Travels by:</b> ${v.ride}</p>` : ''}${v.tongue != null ? `<p><b>Speaks with ${esc(S.sea.islands[1 - island].name)}:</b> ${v.tongue < 15 ? 'only gestures' : v.tongue < 45 ? 'a few words' : v.tongue < 80 ? 'gets by' : 'fluently'}</p>` : ''}
   <h3>Needs</h3><div class="bars">${bar('Health', v.health)}${bar('Food', v.needs.food)}${bar('Water', v.needs.water)}${bar('Warmth', v.needs.warmth)}${bar('Comfort', v.needs.comfort)}${bar('Sleep', v.needs.energy)}${bar('Company', v.needs.social)}${bar('Fun', v.needs.fun)}</div>
   <h3>Carrying</h3><p class="soft">Load ${v.load} of ${v.limit}. Heavy things count double; tools and clothes are not counted.</p><div class="left"><i style="width:${Math.min(100, v.load / v.limit * 100)}%"></i></div>${items(carry) || '<p class="empty">Empty hands.</p>'}
+  ${S.crimes.some(c => c.by === v.id && c.text) ? `<h3>Wrongdoing</h3><ul class="rows">${S.crimes.filter(c => c.by === v.id && c.text).map(c => `<li><span>${names(cap(c.text), [c.against])}</span><span class="soft">${fate(c)}, day&nbsp;${c.day}</span></li>`).join('')}</ul>` : ''}
   <h3>Skills</h3><div class="bars wide">${Object.entries(v.skills).sort((a, b) => b[1] - a[1]).map(([k, n]) => bar(world.trades[k].skill, n, true)).join('')}</div>
   <h3>Relationships</h3>${rels.length ? `<ul class="rows">${rels.slice(0, 12).map(r => `<li><span>${who(r.id, nm(r.id))} <span class="soft">${r.label}</span></span><span class="${r.aff < 0 ? 'bad' : 'good'}">${r.aff > 0 ? '+' : ''}${r.aff}</span></li>`).join('')}</ul>` : '<p class="empty">Still getting to know everyone.</p>'}
   <h3>Family</h3>${familyTree(v)}
@@ -244,6 +259,12 @@ function storage() {
 function leaderBox() {
   const l = S.led, v = l && S.villagers.find(v => v.id === l.id); if (!v) return S.laws.length ? lawList() : '';
   return `<h3>Leader</h3><div class="lead">${face(v, 46)}<div><p>${who(v.id, full(v))}, chosen on day ${l.since} with ${l.votes} of ${l.of} votes.</p>${l.focus ? `<p><b>Comes first:</b> ${esc(l.focus.title)}</p>${l.focus.say ? `<p class="soft">“${names(l.focus.say)}”</p>` : ''}` : '<p class="soft">Will settle tonight what the village should put first.</p>'}</div></div>${lawList()}`;
+}
+const FATE = { pardon: 'Forgiven', amends: 'Made amends', labour: 'Set to work', shun: 'Shunned for a day', exile: 'Sent away' };
+const fate = c => FATE[c.penalty] || (c.status === 'open' ? (c.text ? 'To be judged' : 'Nobody knows who') : c.status === 'unsolved' ? 'Never solved' : c.status === 'unanswered' ? 'Nothing was done' : 'Closed');
+// What people have done to each other, and what came of it. Until somebody is found out, only the loss is known.
+function crimeList() {
+  return `<h3>Crime and punishment</h3>${S.crimes.length ? `<ul class="rows">${S.crimes.slice(0, 8).map(c => `<li><span>${c.text ? `${names(c.name, [c.by])} ${names(c.text, [c.against])}` : `Somebody took ${esc(c.lost)} from ${names(c.victim, [c.against])}`}</span><span class="soft">${fate(c)}, day&nbsp;${c.day}</span></li>`).join('')}</ul>` : '<p class="empty">Nobody has wronged anybody lately.</p>'}`;
 }
 function lawList() {
   return `<h3>Laws</h3>${S.laws.length ? `<ol class="laws">${S.laws.map(l => `<li>${names(l.text)}.<br><span class="soft">Made by ${names(l.by)} on day ${l.day}</span></li>`).join('')}</ol>` : '<p class="empty">No laws yet. The leader makes one when the village needs it.</p>'}`;
@@ -262,6 +283,7 @@ function villagePanel() {
   for (const s of S.structures) built[s.type] = (built[s.type] || 0) + 1;
   return `<h2>The village</h2><p class="soft">Room for ${S.homes} people. ${S.stats.births} births and ${S.stats.deaths} deaths so far.</p>
   ${leaderBox()}
+  ${crimeList()}
   <h3>Trades</h3><ul class="rows">${Object.entries(world.trades).map(([k, t]) => {
     const p = S.villagers.filter(v => v.trade === k);
     return `<li><span>${k === 'herder' ? picture('goat') : tradePic(k)}${t.label}</span><span>${p.length ? p.map(v => who(v.id, v.name)).join(', ') : S.closed[k] ? `<span class="soft why" tabindex="0">${k === 'leader' ? 'Not chosen yet' : 'Not possible yet'}<span class="reason" role="tooltip">${esc(S.closed[k])}</span></span>` : '<span class="soft">Nobody yet; others help out</span>'}</span></li>`;
@@ -323,6 +345,12 @@ function bondsPanel() {
 }
 const isleOf = name => Math.max(0, S.sea.islands.findIndex(i => i.name === name));
 const load = o => Object.entries(o).map(([i, n]) => `${n} ${esc(i)}`).join(', ');
+// War or peace, how angry each side is, and who has crossed over to live.
+function relationsBox(q, a, b) {
+  const w = q.war, mood = n => n >= 60 ? 'furious' : n >= 25 ? 'angry' : n >= 10 ? 'uneasy' : 'calm';
+  return `<h3>War and peace</h3>${w ? `<p class="bad">${pic('war')} <b>At war since day ${w.since}.</b> ${esc(w.by)} declared it.${w.why ? ` “${names(w.why, [], isleOf(w.by))}”` : ''}</p><p>${w.raids} raid${w.raids === 1 ? '' : 's'} so far. ${[a, b].map((x, i) => `${esc(x.name)} has won ${w.won[i]} and lost ${w.lost[i]} ${w.lost[i] === 1 ? 'life' : 'lives'}`).join('. ')}. No trade while it lasts.</p>${q.offer ? `<p class="good">${pic('peace')} ${esc(q.offer.by)} has offered peace.</p>` : ''}` : `<p>${pic('peace')} At peace.${q.wars.length ? ` The last war ended on day ${q.wars.at(-1).until}, after ${q.wars.at(-1).raids} raid${q.wars.at(-1).raids === 1 ? '' : 's'}.` : ''}</p>`}
+  <p>${[a, b].map((x, i) => `${flag(x.name)} The people of ${esc(x.name)} are ${mood(x.anger)} with ${esc((i ? a : b).name)}.${x.settlers ? ` ${x.settlers} of them came from across the sea.` : ''}`).join('<br>')}</p>`;
+}
 function seaPanel() {
   const q = S.sea, [a, b] = q.islands, words = Object.entries(q.words), share = Math.round(words.length / q.concepts * 100);
   const scarce = q.lacks.map((l, i) => l.length ? `<p><b>${esc(q.islands[i].name)}</b> has no ${l.map(esc).join(', ')}.</p>` : '').join('');
@@ -330,6 +358,7 @@ function seaPanel() {
   <p class="soft">${q.boats.some(Boolean) ? 'A boat is ready, and explorers set out in the mornings.' : 'Neither island has a boat yet.'}</p><h3>What each island lacks</h3>${scarce}<p class="soft">Bronze needs both copper and tin, so neither island gets there alone.</p>`;
   return `<h2>Across the sea</h2><p>${names(q.contact.by, [], isleOf(q.contact.from))} of ${esc(q.contact.from)} made first contact on day ${q.contact.day}.</p>
   <div class="bars" style="margin-top:12px">${bar('Goodwill', Math.round(q.goodwill))}${bar('Language', q.tongue ? 100 : share, true)}</div>
+  ${relationsBox(q, a, b)}
   <h3>Language</h3><p>${q.tongue ? `Both islands now share a common tongue, <b>${esc(q.tongue.name)}</b>, settled on day ${q.tongue.day}.` : `${esc(a.name)} speaks ${esc(a.language)} and ${esc(b.name)} speaks ${esc(b.language)}. They agree on ${words.length} of ${q.concepts} words.`}</p>
   ${words.length ? `<div class="words">${words.map(([c, w]) => `<span><b>${esc(w.word)}</b> <span class="soft">${esc(c)}, ${esc(w.of)}</span></span>`).join('')}</div>` : ''}
   <h3>Money</h3><p>${q.currency ? `Both islands accept the <b>${esc(q.currency.name)}</b>, in use since day ${q.currency.day}. ${esc(a.name)} holds ${a.coins} and ${esc(b.name)} holds ${b.coins}.` : q.moneyNeeded ? 'Barter is leaving debts behind, and people are looking for something better.' : `Barter only. ${q.friction ? `${q.friction} uneven swaps so far have left somebody owing.` : 'No debts yet.'}`}</p>
@@ -355,11 +384,11 @@ function statsPanel() {
   <h3>Since the start</h3><ul class="rows">${row('Births', S.stats.births)}${row('Deaths', S.stats.deaths)}${row('Discoveries', `${S.stats.discoveries}, one every ${(days / Math.max(1, S.stats.discoveries)).toFixed(1)} days`)}${row('Experiments', S.stats.experiments)}${row('Food gone rotten', S.stats.rotted || 0)}${row('Rotten food burned', S.stats.burned || 0)}${row('Rotten food used as bait', S.stats.bait || 0)}${row('Buildings standing', S.structures.length)}${row('Road tiles', S.roads.length)}${row('Bridges', S.bridges.length)}</ul>
   ${sickness.length ? `<h3>Ill with</h3><ul class="rows">${sickness.map(([k, x]) => row(esc(cap(k)), x)).join('')}</ul>` : ''}${causes.length ? `<h3>Causes of death</h3><ul class="rows">${causes.map(([k, x]) => row(esc(cap(k)), x)).join('')}</ul>` : ''}${sharing?.available ? `<h3>Anonymous stats</h3><ul class="rows"><li><span>Sharing is ${sharing.on ? sharing.stories ? 'on, with stories' : 'on' : 'off'}</span><button class="link" data-share data-k="share">Change</button></li></ul>` : ''}`;
 }
-const FILTERS = { story: ['Story', ['arrival', 'trade', 'discovery', 'era', 'love', 'bond', 'strife', 'birth', 'death', 'contact', 'animal', 'home', 'gift']], sea: ['Sea', ['sea', 'contact', 'word']], talk: ['Conversations', ['talk']], ideas: ['Inventing', ['idea', 'fail', 'discovery']], all: ['Everything', null] };
+const FILTERS = { story: ['Story', ['arrival', 'trade', 'discovery', 'era', 'love', 'bond', 'strife', 'birth', 'death', 'contact', 'animal', 'home', 'gift', 'crime', 'justice', 'war', 'peace', 'move', 'voice']], conflict: ['Conflict', ['strife', 'crime', 'justice', 'war', 'peace']], sea: ['Sea', ['sea', 'contact', 'word', 'move', 'war', 'peace']], talk: ['Conversations', ['talk']], ideas: ['Inventing', ['idea', 'fail', 'discovery']], all: ['Everything', null] };
 function logPanel() {
   const f = FILTERS[filter][1], l = S.log.filter(x => !f || f.includes(x.type)).reverse();
   return `<h2>Chronicle</h2><div class="filters" style="margin-top:10px">${Object.entries(FILTERS).map(([k, [n]]) => `<button data-filter="${k}" data-k="f${k}" aria-pressed="${k === filter}">${n}</button>`).join('')}</div>
-  ${l.length ? `<ul class="log">${l.map(x => `<li><span>${x.type === 'animal' ? picture('goat') : pic(x.type === 'gift' ? 'basket' : x.type)}</span><span class="${['era', 'discovery', 'birth', 'death', 'contact'].includes(x.type) ? 'big' : ''}">${names(x.text, x.who)} <small>Day ${x.day}</small></span></li>`).join('')}</ul>` : `<p class="empty">${filter === 'talk' && !S.ai.ready ? 'Conversations are voiced by the AI. Add a Cloud API key or a local model to hear them.' : 'Nothing here yet.'}</p>`}`;
+  ${l.length ? `<ul class="log">${l.map(x => `<li><span>${x.type === 'animal' ? picture('goat') : pic(x.type === 'gift' ? 'basket' : x.type)}</span><span class="${['era', 'discovery', 'birth', 'death', 'contact'].includes(x.type) ? 'big' : ''}">${names(x.text, x.who)}${x.words ? ` “${names(x.words)}”` : ''} <small>Day ${x.day}</small></span></li>`).join('')}</ul>` : `<p class="empty">${filter === 'talk' && !S.ai.ready ? 'Conversations are voiced by the AI. Add a Cloud API key or a local model to hear them.' : 'Nothing here yet.'}</p>`}`;
 }
 
 // ── map
@@ -727,13 +756,13 @@ function person(v, p, now) {
   ctx.strokeStyle = '#10302f'; ctx.lineWidth = 1;
   ctx.fillStyle = COAT[v.trade] || '#8fb39f'; ctx.beginPath(); ctx.roundRect(x - 6 * s, y - 4 * s, 12 * s, 14 * s, 5 * s); ctx.fill(); ctx.stroke();
   if (v.sex === 'f') { ctx.fillStyle = hair; ctx.beginPath(); ctx.roundRect(x - 6.5 * s, y - 15 * s, 13 * s, 13 * s, 5 * s); ctx.fill(); }
-  wear(ctx, v.trade, 'body', x, y, s);
+  for (const l of layers(v, 'body')) wear(ctx, l, 'body', x, y, s);
   ctx.fillStyle = SKIN[v.look.skin]; ctx.beginPath(); ctx.arc(x, y - 9 * s, 5.8 * s, 0, 7); ctx.fill(); ctx.stroke();
   ctx.fillStyle = hair; ctx.beginPath(); ctx.arc(x, y - 10.5 * s, 5.9 * s, Math.PI, 0); ctx.fill();
   features(v, p, x, y, s, now);
-  if (!lying) wear(ctx, v.trade, 'hat', x, y, s);
+  if (!lying) for (const l of layers(v, 'hat')) wear(ctx, l, 'hat', x, y, s);
   ctx.restore();
-  if (!v.asleep && !v.wading) wear(ctx, v.trade, 'tool', x, y, s);
+  if (!v.asleep && !v.wading) for (const l of layers(v, 'tool')) wear(ctx, l, 'tool', x, y, s);
   // Waist deep, with ripples spreading out.
   if (v.wading) {
     ctx.fillStyle = '#4b9fc4'; ctx.beginPath(); ctx.ellipse(p.x, p.y + 8 * s, 11 * s, 7 * s, 0, 0, 7); ctx.fill();
@@ -741,7 +770,8 @@ function person(v, p, now) {
   }
   // Whatever they're carrying goes in front of them.
   const held = !v.asleep && Object.keys({ ...v.bag })[0]; if (held) art(held, x - 6 * s, y + 4 * s, 13 * s);
-  const mark = v.asleep ? 'sleep' : v.sick ? 'ill' : /^Experiment/.test(v.doing) ? 'test' : /^Ponder/.test(v.doing) ? 'think' : '';
+  if (v.origin && v.origin !== S.name && !lying) art(v.origin, x - 11 * s, y - 13 * s, 11);   // settlers and visitors fly their own island's flag
+  const mark = /^Going to have it out/.test(v.doing) ? 'strife' : v.asleep ? 'sleep' : v.sick ? 'ill' : /^Experiment/.test(v.doing) ? 'test' : /^Ponder/.test(v.doing) ? 'think' : '';
   if (mark) moodMark(mark, x + (lying ? side * 13 : 11) * s, y - (lying ? 7 : 18) * s, now);
 }
 let said = [];   // where names and speech were last drawn on the map, and whose they are
@@ -900,8 +930,70 @@ document.addEventListener('click', e => {
   if (f) { filter = f.dataset.filter; render(true); }
 });
 function dialog(html, onOk) { $('dlgBody').innerHTML = html; $('dlg').returnValue = ''; $('dlg').onclose = () => { if ($('dlg').returnValue === 'ok') onOk?.(); }; $('dlg').showModal(); }
-$('new').onclick = () => dialog(`<h2>Start again?</h2><p>Both islands and everyone on them will be replaced for good.</p><label>Island seed, if you want a particular one<input id="seed" inputmode="numeric" placeholder="Random"></label><div class="actions"><button value="cancel">Keep these islands</button><button class="go" value="ok">Start again</button></div>`,
-  () => { const s = $('seed').value.trim(); control({ newIsland: true, ...(/^\d{1,9}$/.test(s) ? { seed: +s } : {}) }); });
+
+// ── main menu: carry on, start a new game, save slots, and files to move between computers
+const me = Math.random().toString(36).slice(2);   // tells the server which page has the menu open, so time waits for it
+const kept = { page: 'home', data: null, note: '', bad: false, busy: false };
+const gameLine = i => `Day ${i.day}, ${esc(i.season.toLowerCase())} of year ${i.year}. ${esc(i.era)}. ${i.islands.map(x => `${x.people} people on ${esc(x.name)}`).join(', ')}.`;
+const when = t => new Date(t).toLocaleString([], { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+const say = (note, bad = false) => { kept.note = note; kept.bad = bad; showMenu(); };
+async function openMenu(page = 'home') {
+  kept.page = page; kept.note = ''; showMenu();
+  if (!$('menu').open) { $('menu').showModal(); control({ menu: true, me }); }
+  try { kept.data = await ask('/api/saves'); showMenu(); } catch (e) { say(`Could not read your saves: ${e.message}`, true); }
+}
+const closeMenu = () => $('menu').close();
+$('menu').onclose = () => control({ menu: false, me });
+$('menuOpen').onclick = () => openMenu();
+function showMenu() {
+  const d = kept.data, b = (go, text, more = '') => `<button data-go="${go}" ${kept.page === go ? 'aria-current="page"' : ''} ${kept.busy ? 'disabled' : ''}>${text}${more}</button>`;
+  setHTML($('menuNav'), `<h1 id="menuTitle">Flint and Thought</h1>${b('play', 'Continue', d ? `<small>${esc(d.now.islands[0].name)}, day ${d.now.day}</small>` : '')}${b('new', 'New game')}${b('save', 'Save game')}${b('load', 'Load game')}${b('files', 'Export and import')}${b('ai', 'AI settings')}`);
+  const note = `<p class="menuNote ${kept.bad ? 'bad' : 'good'}" role="status">${esc(kept.note)}</p>`, dis = kept.busy ? 'disabled' : '';
+  const row = ({ slot, save }) => {
+    const auto = slot === 'before', saving = kept.page === 'save';
+    if (auto && (saving || !save)) return '';
+    const label = auto ? 'Before your last switch' : `Slot ${slot}`, act = (name, text, cls = '') => `<button type="button" class="${cls}" data-act="${name}" data-slot="${slot}" aria-label="${esc(`${text}: ${label}`)}" ${dis}>${text}</button>`;
+    return `<li><div><small>${label}</small><b>${save ? esc(save.name) : 'Empty'}</b>${save?.info ? `<small>${gameLine(save.info)}</small><small>Saved ${esc(when(save.saved))}</small>` : save ? '<small>This file cannot be read.</small>' : ''}</div><span>${saving ? act('save', save ? 'Replace' : 'Save here', 'main') : save && !save.damaged ? act('load', 'Load', 'main') + act('export', 'Export') : ''}${save && !auto ? act('delete', 'Delete') : ''}</span></li>`;
+  };
+  const list = () => d ? `<ul class="slots">${[...d.slots.filter(s => s.slot === 'before'), ...d.slots.filter(s => s.slot !== 'before')].map(row).join('')}</ul>` : '<p>Reading your saves.</p>';
+  setHTML($('menuBody'), {
+    home: () => `${note}<h2>Where things stand</h2><p>${d ? gameLine(d.now) : 'Reading your saves.'}</p><p class="soft">Time waits while this menu is open. The game you are playing saves itself every 30 seconds, so you only need a slot to keep a moment to come back to.</p>`,
+    new: () => `${note}<h2>New game</h2><p>Two fresh islands. The game you are playing now is kept under Load game, as "Before your last switch", until you switch again.</p><label class="field">Island seed, if you want a particular one<input id="seed" inputmode="numeric" maxlength="9" placeholder="Random" autocomplete="off"></label><button type="button" class="do" data-act="new" ${dis}>Start a new game</button>`,
+    save: () => `${note}<h2>Save game</h2>${list()}`,
+    load: () => `${note}<h2>Load game</h2>${list()}`,
+    files: () => `${note}<h2>Export and import</h2><p>An exported save is a single file. Keep it as a backup, or open it on another computer. It never holds your AI keys.</p><button type="button" class="do" data-act="export" ${dis}>Export this game</button><h3>Import a save</h3><p>Choose a file you exported. It starts straight away, and the game you are playing now is kept as "Before your last switch".</p><button type="button" class="do" data-act="import" ${dis}>Choose a file</button>`,
+  }[kept.page]());
+}
+// Runs one change to the saves, with the buttons off until it is done.
+async function keep(work, done) {
+  if (kept.busy) return; kept.busy = true; showMenu();
+  try { kept.data = await work(); kept.busy = false; say(done); return true; } catch (e) { kept.busy = false; say(e.message, true); }
+}
+// A download, which the desktop app turns into a "save as" window.
+function download(slot) { const a = document.createElement('a'); a.href = `/api/export${slot ? `?slot=${slot}` : ''}`; a.download = ''; document.body.append(a); a.click(); a.remove(); }
+const slotAsk = (o, extra = {}) => ask('/api/saves', { do: o, ...extra });
+const ACTS = {
+  new: async () => { const s = $('seed').value.trim(); if (s && !/^\d{1,9}$/.test(s)) return say('A seed is a number of up to 9 digits.', true); if (await keep(async () => { await ask('/api/control', { newIsland: true, ...(s ? { seed: +s } : {}) }); return ask('/api/saves'); }, '')) closeMenu(); },
+  save: (slot, old) => {
+    const now = kept.data.now, name = `${now.islands[0].name}, day ${now.day}`;
+    dialog(`<h2>${old ? `Replace slot ${slot}?` : `Save to slot ${slot}`}</h2>${old ? `<p>"${esc(old.name)}" will be gone for good.</p>` : ''}<label>Name<input id="slotName" maxlength="40" value="${esc(name)}" autocomplete="off"></label><div class="actions"><button type="button" data-close>Cancel</button><button class="go ${old ? '' : 'save'}" value="ok">${old ? 'Replace' : 'Save'}</button></div>`,
+      () => keep(() => slotAsk('save', { slot, name: $('slotName').value }), `Saved to slot ${slot}.`)); $('slotName').select();
+  },
+  load: async (slot, old) => { if (await keep(() => slotAsk('load', { slot }), '')) { closeMenu(); toast('story', `Loaded ${old.name}`); } },
+  delete: (slot, old) => dialog(`<h2>Delete slot ${slot}?</h2><p>"${esc(old.name)}" will be gone for good.</p><div class="actions"><button type="button" data-close>Keep it</button><button class="go" value="ok">Delete</button></div>`, () => keep(() => slotAsk('delete', { slot }), `Slot ${slot} is empty.`)),
+  export: slot => { download(slot); say('Your save is on its way to a file.'); },
+  import: () => {
+    const f = document.createElement('input'); f.type = 'file'; f.accept = '.json,application/json';
+    f.onchange = async () => { const file = f.files[0]; if (file && await keep(async () => { const r = await fetch('/api/import', { method: 'POST', headers: { 'content-type': 'application/json' }, body: file }), out = await r.json(); if (!r.ok) throw new Error(out.error); return out; }, '')) { closeMenu(); toast('story', 'Your save is loaded'); } };
+    f.click();
+  },
+};
+$('menu').addEventListener('click', e => {
+  const go = e.target.closest('[data-go]')?.dataset.go, act = e.target.closest('[data-act]');
+  if (go === 'play') closeMenu(); else if (go === 'ai') $('ai').click(); else if (go) { kept.page = go; say(''); }
+  if (act) { const slot = act.dataset.slot === 'before' ? 'before' : +act.dataset.slot || undefined; ACTS[act.dataset.act](slot, kept.data?.slots.find(s => s.slot === slot)?.save); }
+});
+$('dlg').addEventListener('click', e => { if (e.target.closest('[data-close]')) $('dlg').close(); });
 // ── AI settings: Local and Cloud switches, their models and the key
 const OWN = '\u0000own';   // the "type a name" choice in a model list
 async function ask(path, body) {
@@ -1047,5 +1139,8 @@ ask('/api/heartbeat').then(c => { sharing = c; if (c.available && c.on === null)
 let faults = 0;
 const fault = e => { if (e && faults++ < 20) ask('/api/fault', { name: String(e.name), stack: String(e.stack).slice(0, 3000) }).catch(() => {}); };
 addEventListener('error', e => fault(e.error)); addEventListener('unhandledrejection', e => fault(e.reason));
+// The game opens on its menu, once for each window. Refreshing the page goes straight back to the island.
+let greeted = false; try { greeted = !!sessionStorage.greeted; sessionStorage.greeted = '1'; } catch { /* no storage: always greet */ }
+if (!greeted) openMenu();
 requestAnimationFrame(draw);
 connect();

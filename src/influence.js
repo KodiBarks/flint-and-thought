@@ -3,6 +3,9 @@ import { RAW, RECIPES } from './items.js';
 import { variant, yields } from './food.js';
 import { raise } from './river.js';
 import { notice } from './problems.js';
+import { speak } from './voice.js';
+import { NAMES } from './sim.js';
+import { fullName } from './family.js';
 
 export const STATS = ['food', 'water', 'warmth', 'comfort', 'energy', 'social', 'fun'];
 const refuse = m => { throw Object.assign(new Error(m), { status: 400 }); };
@@ -22,7 +25,26 @@ export function influence(sim, b) {
     return `Added ${n} ${b.item} to the village stores.`;
   }
   if (b.kind === 'unlock') return unlock(sim, b.id);
+  if (b.kind === 'newcomer') return newcomer(sim, b);
+  if (b.kind === 'speak') {
+    if (typeof b.text !== 'string' || !b.text.trim()) refuse('Write something for them to hear first');
+    const n = speak(sim, b.who, b.text); if (!n) refuse('Nobody by that name is here');
+    return `${b.who === 'all' ? 'Everyone' : sim.v(b.who).name} heard you.`;
+  }
   refuse('Unknown influence');
+}
+const CROWD = 60;
+function newcomer(sim, { name = '', sex, age }) {
+  if (sim.villagers.length >= CROWD) refuse(`${sim.name} has no room for more than ${CROWD} people`);
+  if (typeof name !== 'string' || typeof sex !== 'string' || !Object.hasOwn(NAMES, sex)) refuse('Choose a man or a woman');
+  const n = name.replace(/\s+/g, ' ').trim(), years = whole(age, 3, 80);
+  if (n && !/^\p{L}[\p{L}' -]{0,13}$/u.test(n)) refuse('A name can have up to 14 letters');
+  const first = n && n[0].toUpperCase() + n.slice(1);
+  if (first && sim.villagers.some(v => v.name === first && !v.surname)) refuse(`There is already a ${first} here`);
+  const v = sim.addVillager({ sex, age: years, ...(first ? { name: first } : {}) });
+  sim.note('arrival', `${v.name} washes ashore and joins the village.`, [v.id]); sim.remember(v, `I washed ashore on ${sim.name}`);
+  sim.settleHomes(); sim.buildBoard();
+  return `${fullName(v)}, ${years}, has joined ${sim.name}.`;
 }
 function setStat(sim, { who, stat, value }) {
   const people = who === 'all' ? sim.villagers : sim.villagers.filter(v => v.id === who), skill = typeof stat === 'string' && stat.startsWith('skill:') ? stat.slice(6) : null;

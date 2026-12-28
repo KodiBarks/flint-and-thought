@@ -12,12 +12,14 @@ import { Ollama, ADDRESS } from './src/ollama.js';
 import { hardware, suggest } from './src/hardware.js';
 import { TRADES, RAW, RECIPES, ERAS } from './src/items.js';
 import { influence } from './src/influence.js';
+import { Saves, open, about as summary, titled, fileName, KEPT, LARGEST } from './src/saves.js';
 import { W, H, EFFORT } from './src/world.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 if (existsSync(path.join(ROOT, '.env'))) process.loadEnvFile(path.join(ROOT, '.env'));
 const PORT = +process.env.PORT || 4600;
 const SAVE = path.resolve(ROOT, process.env.SAVE_FILE || 'data/island.json');
+const saves = new Saves(path.join(path.dirname(SAVE), 'saves'), JSON.parse(await readFile(path.join(ROOT, 'package.json'), 'utf8')).version);
 const options = { villagers: +process.env.START_VILLAGERS || 15, maxVillagers: +process.env.MAX_VILLAGERS || 30 };
 
 // The shortest an island day can be at 1x, in real minutes. The AI usually needs longer, so it sets the real pace.
@@ -46,10 +48,14 @@ async function changeAI(b) {
   settings.apply(next); ai = settings.ai; heart.ai(settings);
   for (const m of minds) m.ai = ai;
 }
-let sea, minds, turn = 0, speed = 1, timer, saving = Promise.resolve();
+let sea, minds, game = 0, turn = 0, speed = 1, timer, saving = Promise.resolve();
 const clients = new Set();
 
-function adopt(s) { sea = s; minds = sea.islands.map(i => new Mind(ai, i)); for (const m of minds) m.onError = e => heart.error('thinking', e); heart.island(sea); watch(); }
+function adopt(s) { sea = s; game++; blockedSince = 0; minds = sea.islands.map(i => new Mind(ai, i)); for (const m of minds) m.onError = e => heart.error('thinking', e); heart.island(sea); watch(); }
+// Puts another game in place of the running one, which is kept in case that was a mistake.
+async function change(next) { await saves.write(KEPT, sea, titled(summary(sea))); adopt(next); await save(); broadcast(); }
+// Time stands still while somebody has the main menu open. It moves again by itself if their page goes away.
+const held = () => [...clients].some(c => c.menu);
 // Time moves only when everyone on both islands has an AI decision to act on.
 // The islands take turns asking first, so both get a fair share of the call limit.
 let blockedSince = 0;
@@ -96,7 +102,7 @@ function save() {
   return saving;
 }
 
-const state = i => JSON.stringify({ island: i, ...sea.islands[i].snapshot(), sea: sea.summary(), speed, tickMs: TICK_MS / Math.max(1, speed), waiting: waiting(), background: minds.map(m => m.background), ai: settings.status(), update: updates.found });
+const state = i => JSON.stringify({ island: i, game, ...sea.islands[i].snapshot(), sea: sea.summary(), speed, tickMs: TICK_MS / Math.max(1, speed), waiting: waiting(), background: minds.map(m => m.background), ai: settings.status(), update: updates.found });
 const which = url => url.searchParams.get('island') === '1' ? 1 : 0;
 function broadcast() {
   if (!clients.size) return;
@@ -106,7 +112,7 @@ function broadcast() {
 let lastSent = 0;
 function loop() {
   clearTimeout(timer);
-  if (speed > 0) {
+  if (speed > 0 && !held()) {
     try { if (think()) sea.tick(); } catch (e) { heart.error('tick', e); console.error('Tick failed:', e); speed = 0; }
     if (Date.now() - lastSent > (blockedSince ? 500 : 180)) { lastSent = Date.now(); broadcast(); }
   }
@@ -117,11 +123,13 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=
 const FILES = { '/': 'index.html', '/index.html': 'index.html', '/style.css': 'style.css', '/app.js': 'app.js', '/art.js': 'art.js' };
 const reply = (res, code, body) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(body)); };
 
-async function body(req) {
+async function body(req, most = 5000) {
   const refuse = (status, message) => { throw Object.assign(new Error(message), { status }); };
   if (!(req.headers['content-type'] || '').startsWith('application/json')) refuse(415, 'JSON only');
-  let text = '';
-  for await (const c of req) { text += c; if (text.length > 5000) refuse(413, 'Too large'); }
+  const parts = []; let size = 0;
+  for await (const c of req) { parts.push(c); size += c.length; if (size > most) refuse(413, 'Too large'); }
+  const text = Buffer.concat(parts).toString();
+  if (most > 5000) return text;
   return Object(JSON.parse(text || '{}'));
 }
 
@@ -140,16 +148,34 @@ const server = http.createServer(async (req, res) => {
       return reply(res, 200, { W, H, seed: sim.seed, tiles: sim.world.tiles, home: sim.home, trades: TRADES, effort: EFFORT, eras: ERAS, recipes: Object.values(RECIPES).map(r => ({ id: r.id, era: r.era, kind: r.kind, desc: r.desc })), raw: Object.fromEntries(Object.entries(RAW).map(([k, r]) => [k, { desc: r.desc, food: !!r.food }])) });
     if (req.method === 'GET' && url.pathname === '/api/stream') {
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
-      res.island = which(url); clients.add(res); watched = res.island; watch(); res.write(`data: ${state(res.island)}\n\n`);
+      res.island = which(url); res.who = url.searchParams.get('me'); res.menu = url.searchParams.get('menu') === '1'; clients.add(res); watched = res.island; watch(); res.write(`data: ${state(res.island)}\n\n`);
       return req.on('close', () => { clients.delete(res); watch(); });
     }
     if (req.method === 'POST' && url.pathname === '/api/control') {
       const b = await body(req);
       if ([0, 1, 2, 5, 10].includes(b.speed)) { speed = b.speed; loop(); }
-      if (b.newIsland === true) { adopt(new Sea({ ...options, ...(Number.isInteger(b.seed) && b.seed >= 0 ? { seed: b.seed } : {}) })); await save(); }
+      if (b.newIsland === true) await change(new Sea({ ...options, ...(Number.isInteger(b.seed) && b.seed >= 0 ? { seed: b.seed } : {}) }));
+      if (typeof b.menu === 'boolean') { for (const c of clients) if (c.who && c.who === b.me) c.menu = b.menu; blockedSince = 0; }
       broadcast();
       return reply(res, 200, { ok: true });
     }
+    if (req.method === 'GET' && url.pathname === '/api/saves') return reply(res, 200, { now: summary(sea), slots: await saves.list() });
+    if (req.method === 'POST' && url.pathname === '/api/saves') {
+      const b = await body(req);
+      if (b.do === 'save') { if (b.slot === KEPT) return reply(res, 400, { error: 'That slot is filled for you' }); await saves.write(b.slot, sea, b.name); }
+      else if (b.do === 'load') await change(open(await saves.read(b.slot), options));
+      else if (b.do === 'delete') await saves.remove(b.slot);
+      else return reply(res, 400, { error: 'Not something a slot can do' });
+      return reply(res, 200, { now: summary(sea), slots: await saves.list() });
+    }
+    // Export downloads a slot, or the running game if none is named. Import plays an exported file, or the island.json of an older version.
+    if (req.method === 'GET' && url.pathname === '/api/export') {
+      const slot = url.searchParams.get('slot'), text = slot ? await saves.read(slot === KEPT ? KEPT : +slot) : saves.pack(sea);
+      let info; try { info = JSON.parse(text).info; info.islands[0].name; } catch { return reply(res, 400, { error: 'That save is damaged' }); }
+      res.writeHead(200, { 'content-type': 'application/json', 'content-disposition': `attachment; filename="${fileName(info)}"` });
+      return res.end(text);
+    }
+    if (req.method === 'POST' && url.pathname === '/api/import') { await change(open(await body(req, LARGEST), options)); return reply(res, 200, { now: summary(sea), slots: await saves.list() }); }
     if (req.method === 'POST' && url.pathname === '/api/influence') {
       const b = await body(req), said = influence(sim, b);
       if (b.kind === 'unlock') heart.had?.[which(url)]?.add(b.id);   // the player's doing, not a discovery

@@ -1,3 +1,9 @@
+import { treat, drain, passes } from '../src/illness.js';
+import { might, through, shoot } from '../src/arms.js';
+import { steal, loot, brawl, foe, deeds, hearing, sentence, penalties, usual, shunned, penance } from '../src/crime.js';
+import { migrate, reason, canMove, meetAcross, abroad, settler } from '../src/moving.js';
+import { declare, decide, statecraft, muster, relations, peace, vex } from '../src/war.js';
+import { heard } from '../src/voice.js';
 import { PROVIDERS } from '../src/providers.js';
 import { influence, gifts } from '../src/influence.js';
 import { leadFor, spend, recall } from '../src/leads.js';
@@ -208,8 +214,8 @@ for (const seed of [21, 22]) test(`island pair ${seed}: contact, language, money
   const names = s.islands.flatMap(i => i.villagers.map(v => v.name));
   assert.equal(new Set(names).size, names.length, 'nobody shares a name');
   let met = 0, coinDay = 0, needDay = 0;
-  // Long enough for both to reach bronze and to share some words, which takes some villages longer than others.
-  for (let i = 0; i < DAY * 65 || (i < DAY * 125 && !(s.islands.every(i => i.knows('bronze ingot')) && Object.keys(s.islands[0].tie.words).length >= 8)); i++) {
+  // Long enough for both to reach bronze, share some words and keep a herd, which takes some villages longer than others.
+  for (let i = 0; i < DAY * 65 || (i < DAY * 125 && !(s.islands.every(i => i.knows('bronze ingot')) && Object.keys(s.islands[0].tie.words).length >= 8 && s.islands.some(i => herd(i).length > 2))); i++) {
     s.tick();
     const [a, b] = s.islands;
     if (!met && a.tie.contact) { met = a.day; assert.ok(a.boat() || b.boat(), 'contact needs a boat'); assert.ok(understanding(a, a.villagers[0]) < 0.2); }
@@ -1242,4 +1248,106 @@ test('a campfire can be built from logs, and burns them when sticks run short', 
   s.stock = { log: 3, stick: 4 }; assert.deepEqual(fuel(s, 144), { log: 2 }); s.stock = { log: 3, stick: 30 }; assert.ok(fuel(s, 144).stick); s.stock = { log: 9, stick: 30 }; assert.ok(fuel(s, 144).log);
   // It is seen to before it goes out, not after.
   s.finish(v); s.place('campfire', s.home); const f = s.structures.at(-1); f.fuel = 20; s.tickNo = 60; s.buildBoard(); assert.ok(s.board.find(j => j.kind === 'feed').urgent); f.fuel = 60; s.buildBoard(); assert.ok(!s.board.find(j => j.kind === 'feed').urgent);
+});
+
+// Two islands that know each other and both have a boat, with everybody well and nobody in the way.
+function neighbours(seed) {
+  const sea = new Sea({ seed }), [a, b] = sea.islands; for (const s of [a, b]) { influence(s, { kind: 'unlock', id: 'canoe' }); s.buildBoard(); }
+  a.tie.contact = { day: 1, by: 'x', from: a.name }; a.tie.goodwill = 40; return { sea, a, b };
+}
+const sound = s => { const ids = s.villagers.map(v => v.id); assert.equal(new Set(ids).size, ids.length); for (const v of s.villagers) { assert.ok(v.parents.every(p => s.person(p)), v.name); if (v.partner) assert.equal(s.v(v.partner).partner, v.id); } s.snapshot(); };
+
+test('people can move to the other island, and their new surname says where they are from', () => {
+  const { sea, a, b } = neighbours(31), [mum, dad] = a.villagers; assert.ok([...a.villagers].every(v => v.origin === 'Ember Isle')); b.villagers.length = 10; a.maxVillagers = b.maxVillagers = 40;
+  Object.assign(dad, { trade: 'toolmaker' }); mum.trade = 'forager'; marry(a, mum, dad); mum.partner = dad.id; dad.partner = mum.id; const was = dad.surname, kid = a.addVillager({ sex: 'f', age: 5, parents: [mum, dad] }), old = dad.id;
+  migrate(a, b, [dad, mum, kid], { why: 'work', trade: 'toolmaker' });
+  assert.equal(dad.surname, 'Embersmith'); assert.deepEqual([mum.surname, kid.surname], ['Embersmith', 'Embersmith']); assert.ok(b.villagers.includes(kid) && !a.villagers.includes(kid) && settler(b, dad)); assert.equal(understanding(b, dad), 1); assert.deepEqual(kid.parents, [mum.id, dad.id]); sound(a); sound(b);
+  const known = abroad(a).find(o => o.id === old); assert.equal(known.isle, 'Tide Isle'); assert.equal(known.there, dad.id);
+  // A second toolmaker from Ember takes another name, and a weaver from Tide is a Tideweaver.
+  const two = a.villagers[0]; two.trade = 'toolmaker'; migrate(a, b, [two], { why: 'work' }); assert.match(two.surname, /^Ember(?!smith)[a-z]+$/); const w = b.villagers.find(v => v.origin === 'Tide Isle'); w.trade = 'crafter'; migrate(b, a, [w], { why: 'work' }); assert.match(w.surname, /^Tideweaver$/);
+  // Going home again gives back the old name and the old place in the family.
+  migrate(b, a, [dad, mum, kid], { why: 'love' }); assert.equal(dad.surname, was); assert.equal(dad.id, old); assert.ok(!a.abroad.some(o => o.uid === dad.uid)); sound(a); sound(b);
+  const again = Sea.load(JSON.parse(JSON.stringify(sea))); for (const s of again.islands) sound(s); for (let i = 0; i < 300; i++) again.tick(); again.islands.forEach(sound);
+});
+
+test('love across the sea or a vacant trade gives a reason to move, and a whole family sails together', () => {
+  const { a, b } = neighbours(33), v = a.villagers[0], h = b.villagers.find(o => o.sex !== v.sex); Object.assign(v, { attracted: [h.sex], age: 24 }); Object.assign(h, { attracted: [v.sex], age: 25 }); b.villagers = [h, ...b.villagers.filter(o => o !== h).slice(0, 9)];
+  assert.equal(reason(a, v), null); for (let i = 0; i < 30; i++) meetAcross(a, b, v); a.tie.hearts = { [[v.uid, h.uid].sort().join('|')]: { aff: 60, rom: 70, met: 5 } }; const why = reason(a, v); assert.equal(why.why, 'love');
+  assert.ok(deeds(a, v).some(d => d.code === 'MOVE')); v.needs = Object.fromEntries(Object.keys(v.needs).map(k => [k, 100])); assert.ok(a.act(v, { kind: 'move' }));
+  for (let i = 0; i < 200 && a.villagers.includes(v); i++) { a.tick(); b.tick(); } assert.ok(b.villagers.includes(v)); assert.equal(v.partner, h.id); assert.match(v.surname, /^Ember/); sound(b);
+  // Not while the islands are at war, and never so many that an island empties.
+  const x = a.villagers.find(o => o.trade !== 'leader' && o.age >= 18); x.sick = false; x.away = false; assert.ok(canMove(a, x, [x])); a.tie.war = {}; assert.ok(!canMove(a, x, [x])); a.tie.war = null; a.villagers.length = 8; assert.ok(!canMove(a, a.villagers[0], [a.villagers[0]]));
+});
+
+test('thieves who are seen answer to the leader, and repeat offenders fare worse', () => {
+  const { a: s } = neighbours(35), [thief, owner, chief, ...rest] = s.villagers; chief.trade = 'leader'; for (const v of s.villagers) { v.x = thief.x; v.y = thief.y; }
+  s.rand = () => 1; const real = s.r; owner.gear.bed = 'reed bed'; thief.traits = ['proud']; const l = loot(s, thief); assert.ok(l && l.gear); s.r = () => 0;
+  steal(s, thief, { gear: 'bed', item: 'reed bed', n: 1, owner: owner.id }); s.r = real; assert.equal(thief.gear.bed, 'reed bed'); const c = s.crimes[0]; assert.ok(c.seen); assert.equal(usual(s, c), 'amends'); assert.ok(!penalties(s, c).includes('exile'));
+  hearing(s); assert.equal(c.penalty, 'amends'); assert.equal(owner.gear.bed, 'reed bed'); assert.ok(!thief.gear.bed); assert.equal(loot(s, thief), null, 'they have learned their lesson for now');
+  s.crimes.push({ ...c, id: 900, status: 'open', penalty: null }); hearing(s); assert.equal(s.crimes[1].penalty, 'labour'); assert.ok(penance(s, thief));
+  s.crimes.push({ ...c, id: 901, status: 'open', penalty: null }); assert.ok(penalties(s, s.crimes[2]).includes('exile')); sentence(s, s.crimes[2], 'shun'); assert.ok(shunned(s, thief) && s.coldShoulder(rest[0], thief)); assert.ok(!s.act(rest[0], { kind: 'talk', who: thief.id }));
+  s.crimes.push({ ...c, id: 902, status: 'open', penalty: null }); sentence(s, s.crimes[3], 'exile'); for (let i = 0; i < 200 && s.villagers.includes(thief); i++) s.tick(); assert.ok(s.peer.villagers.includes(thief));
+  // Unseen, only the loss is known. With no leader nothing is done.
+  chief.trade = null; s.crimes = [{ ...c, id: 903, by: rest[0].id, name: rest[0].name, seen: false, status: 'open', penalty: null }, { ...c, id: 904, by: rest[1].id, seen: true, status: 'open', penalty: null }]; s.r = () => 0.9; assert.equal(s.snapshot().crimes.find(x => x.by === rest[0].id).text, null); hearing(s); assert.equal(s.crimes[1].status, 'unanswered'); assert.equal(s.crimes[0].status, 'open');
+});
+
+test('rivals can come to blows, but a village fight never kills and children take no part', () => {
+  const s = new Sim({ seed: 36 }), [a, b] = s.villagers; s.bond(a, b).aff = -60; assert.equal(foe(s, a), b); b.age = 12; assert.equal(foe(s, a), null); b.age = 20;
+  for (let i = 0; i < 40; i++) { a.sick = b.sick = false; brawl(s, a, b); } assert.ok(a.health >= 20 && b.health >= 20 && s.villagers.includes(a) && s.villagers.includes(b)); assert.ok(s.crimes.some(c => c.kind === 'fight')); assert.equal(foe(s, a), null, 'not again so soon');
+});
+
+test('war needs a leader and a cause, stops trade, sends raids, and ends in peace', () => {
+  const { sea, a, b } = neighbours(37); for (const s of [a, b]) { s.led = { since: 1, votes: 1, of: 1 }; s.villagers[0].trade = 'leader'; } assert.ok(!statecraft(a).some(c => c.key === 'war')); vex(a, 50); assert.ok(statecraft(a).some(c => c.key === 'war'));
+  assert.ok(decide(a, 'war', 'Enough')); assert.ok(a.tie.war); for (const s of [a, b]) { s.buildBoard(); assert.ok(!s.board.some(j => j.kind === 'voyage')); }
+  assert.ok(decide(a, 'raid')); for (const v of a.villagers) { v.traits = ['brave']; v.sick = false; for (const k in v.needs) v.needs[k] = 95; } while (a.tickNo % DAY !== 48) a.tickNo = b.tickNo = a.tickNo + 1; muster(a); const band = a.raid.members.slice(); assert.ok(band.length >= 2);
+  const before = a.villagers.length + b.villagers.length; for (let i = 0; i < 200 && a.raid; i++) sea.tick(); assert.equal(a.tie.war?.raids ?? a.tie.wars[0].raids, 1); assert.equal(a.raid, null); assert.ok(band.map(i => a.v(i)).filter(Boolean).every(v => !v.away)); assert.ok(before - a.villagers.length - b.villagers.length <= 2);
+  a.tie.war ||= { since: a.day, by: a.name, raids: 1, won: [1, 0], lost: [0, 0], weary: [0, 0], last: [0, 0] }; a.tie.offer = null; assert.ok(decide(a, 'offer')); assert.ok(statecraft(b).some(c => c.key === 'accept')); assert.ok(decide(b, 'accept')); assert.equal(a.tie.war, null); vex(a, 90); assert.ok(!declare(a), 'there is a truce');
+  const again = Sea.load(JSON.parse(JSON.stringify(sea))); assert.equal(again.islands[0].tie.wars.length, 1); again.tick();
+});
+
+test('the player can add a villager and speak to one person or to all', async () => {
+  const s = new Sim({ seed: 38 }), n = s.villagers.length; assert.match(influence(s, { kind: 'newcomer', name: 'wilda', sex: 'f', age: 30 }), /Wilda, 30/); const v = s.villagers.at(-1); assert.deepEqual([s.villagers.length, v.name, v.age, v.origin], [n + 1, 'Wilda', 30, s.name]);
+  influence(s, { kind: 'newcomer', sex: 'm', age: 5 }); for (const b of [{ sex: 'x', age: 20 }, { sex: 'toString', age: 20 }, { sex: 'f' }, { sex: 'f', age: 20, name: '<b>' }, { sex: 'f', age: 20, name: 'Wilda' }]) assert.throws(() => influence(s, { kind: 'newcomer', ...b }), x => x.status === 400);
+  for (const o of s.villagers) o.plan = [{ kind: 'rest', text: 'rest' }]; influence(s, { kind: 'speak', who: v.id, text: '  Gather\nsome berries ' }); assert.equal(heard(s, v).text, 'Gather some berries'); assert.equal(heard(s, s.villagers[0]), null); assert.equal(v.plan.length, 0); assert.equal(s.villagers[0].plan.length, 1);
+  influence(s, { kind: 'speak', who: 'all', text: 'Be kind' }); assert.equal(heard(s, v).text, 'Be kind', 'the latest words count'); assert.equal(s.log.at(-1).words, 'Be kind'); assert.doesNotMatch(s.log.at(-1).text, /kind/); for (const b of [{ who: 'all', text: ' ' }, { who: 999, text: 'x' }, { who: 'all' }]) assert.throws(() => influence(s, { kind: 'speak', ...b }), x => x.status === 400);
+  s.tickNo += DAY + 1; assert.equal(heard(s, v), null);
+  // It reaches the AI, with matching work at the top of the list, and a plan thought up before the words is thrown away.
+  const t = new Sim({ seed: 39 }); let asked = [], go; const ai = { ready: true, free: 1, json: async (sys, usr) => { asked.push(usr); if (go) go(); return { do: ['J1', 'STEAL', 'FIGHT Nobody'], thought: 'ok' }; }, can: () => true }, m = new Mind(ai, t); t.buildBoard(); const o = t.villagers[0]; o.plan = [];
+  influence(t, { kind: 'speak', who: o.id, text: 'Go and gather stone' }); await m.plan({ who: [o.id] }); assert.match(asked[0], /Go and gather stone/); assert.match(asked[0], /J1 Gather stone/); assert.equal(o.plan[0].job, 'gather:stone'); assert.ok(o.plan[0].told);
+  o.plan = []; go = () => influence(t, { kind: 'speak', who: 'all', text: 'Stop' }); await m.plan({ who: [o.id] }); assert.equal(o.plan.length, 0);
+});
+
+test('the leader decides punishments and war through the AI', async () => {
+  const { a } = neighbours(40), chief = a.villagers[0], v = a.villagers[1], o = a.villagers[2]; chief.trade = 'leader'; a.led = { since: 1, votes: 1, of: 1 }; let said = {}, seen = []; const m = new Mind({ ready: true, free: 1, json: async (sys, usr) => { seen.push(sys + usr); return said; }, can: () => true }, a);
+  a.buildBoard(); a.crimes = [{ id: 1, kind: 'fight', by: v.id, name: v.name, against: o.id, victim: o.name, text: `started a fight with ${o.name}`, day: a.day, seen: true, status: 'open' }]; hearing(a); const ask = a.asks.find(x => x.type === 'trial'); assert.ok(ask); said = { penalty: 'A3', say: 'You will work.' }; await m.trial(ask); assert.equal(a.crimes[0].penalty, 'labour'); assert.match(a.log.at(-1).text, /You will work/); assert.match(seen[0], /started a fight/);
+  vex(a, 60); a.foodDays = 2; said = { focus: 'P1', say: 'Enough.', law: 'none', end: 'none', sea: 'none' }; await m.lead(); assert.match(seen.at(-1), /S1 Go to war/); assert.equal(a.tie.war, null); said.sea = 'S1'; await m.lead(); assert.ok(a.tie.war);
+  assert.equal(parseAction(`FIGHT ${o.name}`, [], a).who, o.id); assert.equal(parseAction('MOVE', [], a).kind, 'move');
+});
+
+test('soldiers and guards appear once there is trouble, and arm themselves with the best there is', () => {
+  const s = new Sim({ seed: 37 }), open = t => s.tradeOpen(t); assert.ok(!open('guard') && !open('soldier')); assert.match(s.tradeWhy('guard'), /peaceful/); s.known.push('bow', 'bronze ingot', 'cordage', 'sharp flake', 'bone needle');
+  const arms = () => s.frontier().map(r => r.id); assert.ok(arms().includes('arrows')); assert.ok(!arms().includes('bronze sword')); s.crimes.push({ id: 1, day: 1, status: 'closed' }); assert.ok(open('guard')); assert.ok(!open('soldier'), 'nobody to fight yet'); assert.ok(arms().includes('bronze sword') && arms().includes('leather armour'));
+  const [g, o] = s.adults(); g.trade = 'guard'; o.trade = 'forager'; s.known.push('bronze sword', 'iron sword', 'plate armour', 'leather armour', 'wooden shield', 'musket', 'bullets');
+  for (const i of ['bronze sword', 'iron sword', 'musket', 'plate armour', 'leather armour', 'wooden shield']) s.stock[i] = 1; s.equip(g); s.equip(o);
+  assert.deepEqual([g.gear.weapon, g.gear.armour, g.gear.shield], ['iron sword', 'plate armour', 'wooden shield'], 'a gun with no bullets is no use'); assert.ok(!o.gear.weapon); s.stock.bullets = 4; s.equip(g); assert.equal(g.gear.weapon, 'musket'); assert.equal(s.stock['iron sword'], 1);
+  assert.ok(might(s, g) > might(s, o)); assert.ok(through(s, g) < 0.7); shoot(s, [g]); assert.equal(s.stock.bullets, 2); g.trade = 'forager'; s.equip(g); assert.ok(!g.gear.weapon && !g.gear.armour); assert.equal(s.stock.musket, 1);
+  for (const i of ['musket', 'plate armour', 'arrows', 'iron shield']) assert.ok(effects(s, i).length > 1, i);
+});
+
+test('a guard on watch catches thieves, and soldiers go first on a raid', () => {
+  const s = new Sim({ seed: 37 }), [g, v, o] = s.adults(); g.trade = 'guard'; g.skills.guard = 100; s.crimes.push({ id: 1, day: 1, status: 'closed' }); s.buildBoard(); const job = s.board.find(j => j.kind === 'guard'); assert.ok(job); assert.ok(!s.mayWork(v, job)); assert.ok(s.startJob(g, job));
+  for (const p of [g, v, o]) { p.x = s.home.x; p.y = s.home.y; } s.r = () => 0.5; o.gear.fun = 'bone flute'; steal(s, v, { gear: 'fun', item: 'bone flute', n: 1, owner: o.id }); assert.equal(o.gear.fun, 'bone flute'); assert.ok(!v.gear.fun); const c = s.crimes.at(-1); assert.match(c.text, /tried to take/); assert.ok(c.seen); assert.ok(sentence(s, c, 'amends')); assert.equal(o.gear.fun, 'bone flute');
+  const { a } = neighbours(37); a.villagers[0].trade = 'leader'; vex(a, 50); assert.ok(decide(a, 'war')); assert.ok(decide(a, 'raid')); for (const p of a.villagers) { p.sick = false; p.traits = ['shy']; for (const k in p.needs) p.needs[k] = 95; } const two = a.villagers.filter(p => p.age >= 18 && p.age <= 50 && p.trade !== 'leader').slice(0, 2); for (const p of two) p.trade = 'soldier';
+  a.known.push('bronze sword'); a.stock['bronze sword'] = 2; muster(a); assert.deepEqual(a.raid.members.slice().sort(), two.map(p => p.id).sort()); assert.ok(two.every(p => p.gear.weapon === 'bronze sword'));
+  const old = JSON.parse(JSON.stringify(s)); for (const p of old.villagers) { delete p.skills.soldier; delete p.skills.guard; } const back = Sim.load(old); assert.ok(back.villagers.every(p => p.skills.soldier > 0 && p.skills.guard > 0)); back.tick();
+});
+
+test('bandages are for wounds and medicine for the ill', () => {
+  const s = new Sim({ seed: 37 }), [h, a, b] = s.adults(); h.skills.healer = 0; for (const v of s.villagers) { v.sick = false; v.health = 100; }
+  assert.equal(treat(s), null); s.known.push('sharp flake', 'bandages', 'herbal medicine'); s.stock.bandages = 3; assert.equal(treat(s), null, 'nobody needs help');
+  a.sick = { kind: 'water', name: 'water fever', cause: 'x', day: 1 }; assert.equal(treat(s), null, 'a bandage does nothing for a fever'); s.stock['herbal medicine'] = 2; assert.equal(treat(s).m.id, 'herbal medicine');
+  b.sick = { kind: 'battle', name: 'a battle wound', cause: 'x', day: 1 }; b.health = 40; assert.deepEqual([treat(s).p, treat(s).m.id], [b, 'bandages']); const open = drain(b), sleep = passes(b);
+  s.buildBoard(); s.r = () => 0.99; h.steps = []; assert.ok(s.startJob(h, s.board.find(j => j.kind === 'heal'))); assert.match(h.doing, /Bandaging/); s.runStep(h, h.steps.find(x => x.do === 'heal')); const st = h.steps.find(x => x.do === 'heal'); st.t = 0; h.steps = [st]; h.x = b.x; h.y = b.y; s.endStep?.(h, st);
+  for (let i = 0; i < 12 && !b.sick?.dressed; i++) s.tick(); assert.ok(b.sick.dressed); assert.ok(drain(b) < open && passes(b) > sleep); assert.equal(s.stock.bandages, 2); assert.notEqual(treat(s)?.m.id, 'bandages', 'one is enough');
+  b.sick = false; b.health = 60; b.hurt = s.tickNo; a.sick = false; assert.equal(treat(s).m.id, 'bandages', 'and for somebody knocked about in a fight'); assert.ok(effects(s, 'bandages').some(e => /Health/.test(e)));
 });

@@ -3,6 +3,8 @@ import { RAW } from './items.js';
 import { variant } from './food.js';
 import { Sim } from './sim.js';
 import { claimed } from './tasks.js';
+import { meetAcross, settler } from './moving.js';
+import { tieDefaults, vex } from './war.js';
 import { plainNames, ownNames } from './family.js';
 
 // Each island lacks things the other has, so neither can reach the Bronze Age alone.
@@ -21,12 +23,13 @@ export class Sea {
   link(tie) {
     const [a, b] = this.islands;
     a.peer = b; b.peer = a; a.tongueNo = 0; b.tongueNo = 1;
-    a.tie = b.tie = tie || { contact: null, deals: [], goodwill: 0, words: {}, tongue: null, friction: 0, moneyNeeded: false, currency: null };
+    a.tie = b.tie = tieDefaults(tie || { contact: null, deals: [], goodwill: 0, words: {}, tongue: null, friction: 0, moneyNeeded: false, currency: null });
   }
   tick() { for (const i of this.islands) i.tick(); }
   summary() {
     const [a, b] = this.islands;
-    return { ...a.tie, deals: a.tie.deals.slice(-20), concepts: CONCEPTS.length, islands: this.islands.map(i => ({ name: i.name, language: LANGUAGES[i.tongueNo].name, coins: i.stock.coin || 0, people: i.villagers.length, folk: i.villagers.map(v => [v.id, v.name, v.surname || '']), known: i.known.length })), lacks: this.islands.map(i => Object.keys(RAW).filter(r => !RAW[r].place && !i.local(r))), boats: [!!a.boat(), !!b.boat()] };
+    const { hearts, ...tie } = a.tie;
+    return { ...tie, deals: a.tie.deals.slice(-20), concepts: CONCEPTS.length, islands: this.islands.map(i => ({ name: i.name, language: LANGUAGES[i.tongueNo].name, coins: i.stock.coin || 0, people: i.villagers.length, anger: Math.round(a.tie.anger[i.tongueNo]), settlers: i.villagers.filter(v => settler(i, v)).length, folk: i.villagers.map(v => [v.id, v.name, v.surname || '']), known: i.known.length })), lacks: this.islands.map(i => Object.keys(RAW).filter(r => !RAW[r].place && !i.local(r))), boats: [!!a.boat(), !!b.boat()] };
   }
   toJSON() { return { version: 2, islands: this.islands, tie: this.islands[0].tie }; }
   static load(data, options = {}) {
@@ -52,6 +55,7 @@ export function wordFor(no, concept) {
 }
 // 0 to 1: how well this person can make themselves understood across the sea.
 export function understanding(sim, v) {
+  if (v && settler(sim, v)) return 1;   // they grew up speaking it
   const shared = Object.keys(sim.tie?.words || {}).length / CONCEPTS.length;
   return Math.min(1, Math.max(shared * 0.8, (v?.tongue || 0) / 100));
 }
@@ -163,6 +167,9 @@ export function land(from, to, v, hold) {
     both(from, 'contact', 'Unpaid debts are piling up between the islands. Somebody needs a better way than barter.');
   }
   tie.goodwill = Math.max(0, Math.min(100, tie.goodwill + (muddled ? -4 : uneven ? 1 : 3)));
+  // Being misunderstood or left out of pocket is remembered.
+  if (muddled) { vex(from, 7); vex(to, 7); } else if (uneven && !tie.currency) vex(got < paid ? from : to, 3);
+  meetAcross(from, to, v);
   const words = learnWords(from, to, v, u), gave = listed(hold), took = listed(back);
   tie.deals = [...tie.deals, { day: from.day, by: v.name, from: from.name, to: to.name, gave: hold, got: back, coins, muddled }].slice(-40);
   if (sent || took) {

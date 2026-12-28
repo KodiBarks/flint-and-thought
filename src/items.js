@@ -59,6 +59,8 @@ export const TRADES = {
   storyteller: { label: 'Storyteller', skill: 'Storytelling' },
   trader:      { label: 'Trader',      skill: 'Seafaring' },
   thinker:     { label: 'Thinker',     skill: 'Ingenuity' },
+  soldier:     { label: 'Soldier',     skill: 'Soldiering' },
+  guard:       { label: 'Guard',       skill: 'Guarding' },
   leader:      { label: 'Leader',      skill: 'Leadership' },   // chosen by the others, never taken up
 };
 
@@ -80,7 +82,7 @@ R(0, 'digging stick', 'carve', 'stick:1', 'toolmaker', 'The earth is too firm to
 R(0, 'fishing spear', 'carve', 'stick:1', 'toolmaker', 'Fish swim in the shallows but slip through our hands.', { kind: 'tool', caps: { fish: 1 }, cap: 'cut', desc: 'a barbed stick for spearing fish', words: 'fish harpoon barb' });
 R(0, 'cordage', 'weave', 'plant fibre:2', 'crafter', 'We have no way to tie one thing to another.', { qty: 2, desc: 'strong twine for tying and stringing', words: 'rope cord string twine binding' });
 R(0, 'stone axe', 'bind', 'stick:1, sharp flake|stone:1, cordage:1', 'toolmaker', 'Whole trees stand here but we can only collect fallen sticks.', { kind: 'tool', caps: { chop: 1 }, desc: 'fells trees', words: 'axe hatchet chop' });
-R(0, 'hunting spear', 'bind', 'stick:1, sharp flake:1, cordage:1', 'toolmaker', 'Hunting with a flake in the hand is slow and brings home little. We cannot strike from a distance.', { kind: 'tool', caps: { hunt: 1 }, desc: 'a stone-tipped spear', words: 'hunt spear javelin' });
+R(0, 'hunting spear', 'bind', 'stick:1, sharp flake:1, cordage:1', 'toolmaker', 'Hunting with a flake in the hand is slow and brings home little. We cannot strike from a distance.', { kind: 'tool', caps: { hunt: 1 }, arms: 1, desc: 'a stone-tipped spear', words: 'hunt spear javelin' });
 R(0, 'basket', 'weave', 'plant fibre:4', 'crafter', 'We can only carry what fits in two hands.', { kind: 'carry', value: 3, desc: 'lets one person carry more', words: 'basket bag carry sack' });
 R(0, 'reed bed', 'weave', 'plant fibre:5', 'crafter', 'We wake sore from sleeping on bare ground.', { kind: 'bed', value: 25, desc: 'better sleep', words: 'bed mat mattress sleep' });
 R(0, 'lean-to', 'build', 'stick:8, plant fibre|cordage:3', 'builder', 'There is no shelter from rain, and no room to raise children.', { kind: 'structure', home: 4, desc: 'a simple shelter for four', words: 'shelter hut tent roof house' });
@@ -100,9 +102,10 @@ R(1, 'garden plot', 'plant', 'wild grain:3', 'farmer', 'We walk far for food tha
 R(1, 'clay pot', 'heat', 'clay:2', 'crafter', 'We have nothing rigid to store or boil things in.', { kind: 'container', caps: { hold: 1, boil: 1 }, heat: 1, desc: 'a fired vessel', words: 'pot jar bowl vessel pottery' });
 // A way of doing things rather than an object: nothing to make or carry, just a pot and a fire.
 R(1, 'boiled water', 'heat', 'water:2', 'healer', 'Drinking straight from the river gives people fevers.', { kind: 'practice', cap: 'boil', heat: 1, qty: 0, desc: 'water made safe to drink', words: 'boil boiled boiling clean safe purified hot water' });
+R(1, 'bandages', 'bind', 'cloth|plant fibre|hide:2', 'healer', 'Cuts stay open, turn bad and will not stop bleeding.', { kind: 'bandage', late: true, value: 25, qty: 3, cap: 'cut', desc: 'clean strips that close a wound and keep the dirt out', words: 'bandage bandages dressing gauze plaster sling' });
 R(1, 'charcoal', 'heat', 'log:2', 'woodcutter', 'Wood burns too cool and too quickly.', { heat: 1, qty: 3, desc: 'burns hotter than wood, draws metal from ore', words: 'charcoal fuel' });
 R(1, 'drum', 'bind', 'log:1, hide:1, cordage:1', 'storyteller', 'We want to dance together but have no beat.', { kind: 'fun', value: 22, desc: 'a rhythm for dancing', words: 'drum music beat' });
-R(1, 'bow', 'bind', 'stick|log:1, cordage:1', 'toolmaker', 'Hunters must get dangerously close to their prey.', { kind: 'tool', caps: { hunt: 2 }, cap: 'cut', desc: 'strikes from afar', words: 'bow arrow archery' });
+R(1, 'bow', 'bind', 'stick|log:1, cordage:1', 'toolmaker', 'Hunters must get dangerously close to their prey.', { kind: 'tool', caps: { hunt: 2 }, cap: 'cut', arms: 2.5, ammo: 'arrows', desc: 'strikes from afar, best with proper arrows', words: 'bow archery' });
 R(1, 'fishing net', 'weave', 'cordage:4', 'crafter', 'Spearing fish one by one is slow.', { kind: 'tool', caps: { fish: 2 }, desc: 'catches many fish', words: 'net fishing trap' });
 R(1, 'canoe', 'carve', 'log:4', 'builder', 'The richest fishing lies beyond where we can wade.', { kind: 'structure', max: 1, cap: 'chop', bonus: 'fisher', desc: 'reaches deeper water', words: 'canoe boat dugout raft' });
 R(1, 'hut', 'build', 'log:5, clay:3, plant fibre:3', 'builder', 'Lean-tos leak and families need more room.', { kind: 'structure', home: 6, desc: 'a sturdy home for six', words: 'hut house home cabin' });
@@ -130,6 +133,11 @@ R(1, 'lasso', 'bind', 'cordage:2', 'toolmaker', 'Animals bolt when we come near.
 R(1, 'animal pen', 'build', 'log:4, cordage|stick:2', 'builder', 'Every hunt takes us further. What if the animals lived beside us?', { kind: 'structure', per: 10, desc: 'keeps a herd for milk, wool, eggs and meat', words: 'pen fence enclosure corral paddock stable barn' });
 R(1, 'cheese', 'heat', 'milk:2, salt:1', 'cook', 'Milk sours before we can drink it all.', { kind: 'food', food: 50, heat: 1, qty: 2, desc: 'milk that keeps', words: 'cheese curd' });
 
+// Arms. `gate: 'arms'`: only thought of once there has been trouble. Ammunition waits for something to shoot it. `value` is how good each is; `ammo` is what a weapon uses up.
+R(1, 'arrows', 'bind', 'stick:1, sharp flake|flint|bone:1', 'toolmaker', 'A bare stick flies crooked and bounces off a thick hide.', { kind: 'ammo', gate: 'bow', late: true, qty: 5, desc: 'sharp-tipped shafts that fly straight from a bow', words: 'arrow arrows arrowhead quiver bolt' });
+R(1, 'wooden shield', 'bind', 'log:1, hide|cordage:1', 'crafter', 'We have only our arms to stop a blow.', { kind: 'shield', gate: 'arms', late: true, value: 1, cap: 'cut', desc: 'turns aside spears and stones', words: 'shield buckler' });
+R(1, 'leather armour', 'bind', 'hide:3, cordage:1', 'crafter', 'A single blow leaves our people wounded for days.', { kind: 'armour', gate: 'arms', late: true, value: 1, cap: 'sew', desc: 'thick layered hide that softens blows', words: 'armour armor leather jerkin vest' });
+
 // ── Bronze Age
 R(2, 'bridle', 'bind', 'hide:1, cordage:1, bone:1', 'crafter', 'Wild horses outrun everything on the island. What if they ran for us?', { kind: 'tool', caps: { ride: 1 }, desc: 'lets a rider tame and steer a horse', words: 'bridle reins saddle harness ride horse' });
 R(2, 'coin', 'hammer', 'copper ingot|bronze ingot|tin ingot:1', 'trader', 'We keep owing the other island for goods nobody needs today. We want something everyone will always accept.', { kind: 'money', qty: 12, gate: 'money', desc: 'a small stamped token that stands for value', words: 'coin money currency token' });
@@ -138,7 +146,7 @@ R(2, 'tin ingot', 'heat', 'tin ore:2, charcoal:1', 'toolmaker', 'The heavy dark 
 R(2, 'bronze ingot', 'heat', 'copper ingot:2, tin ingot:1', 'toolmaker', 'Copper alone bends too easily to be a good tool.', { heat: 2, qty: 3, desc: 'hard durable alloy', words: 'bronze alloy' });
 R(2, 'bronze pick', 'hammer', 'bronze ingot:1, stick:1', 'toolmaker', 'Some rock is too hard for bone picks.', { kind: 'tool', caps: { mine: 2 }, desc: 'breaks the hardest rock', words: 'pick pickaxe mine' });
 R(2, 'bronze axe', 'hammer', 'bronze ingot:1, stick:1', 'toolmaker', 'Stone axes blunt after a few trees.', { kind: 'tool', caps: { chop: 2 }, desc: 'fells trees quickly', words: 'axe hatchet chop' });
-R(2, 'bronze knife', 'hammer', 'bronze ingot:1', 'toolmaker', 'Stone blades chip and snap, and only scratch tough bark.', { kind: 'tool', caps: { cut: 2 }, desc: 'a lasting blade, able to tap trees for sap', words: 'knife blade sword' });
+R(2, 'bronze knife', 'hammer', 'bronze ingot:1', 'toolmaker', 'Stone blades chip and snap, and only scratch tough bark.', { kind: 'tool', caps: { cut: 2 }, desc: 'a lasting blade, able to tap trees for sap', words: 'knife blade' });
 R(2, 'wheel', 'carve', 'log:2', 'builder', 'Heavy loads must be dragged over the ground.', { cap: 'chop', qty: 2, desc: 'a round disc that rolls', words: 'wheel roll disc' });
 R(2, 'cart', 'build', 'wheel:2, log:2', 'builder', 'Horses are strong and we carry everything ourselves.', { kind: 'structure', max: 1, carry: 1, desc: 'horses haul heavy loads', words: 'cart wagon barrow' });
 R(2, 'plough', 'build', 'log:2, bronze ingot:1', 'farmer', 'Turning soil by hand limits our fields.', { kind: 'structure', max: 1, bonus: 'farmer', desc: 'richer harvests', words: 'plough plow till' });
@@ -146,6 +154,10 @@ R(2, 'bellows', 'bind', 'hide:2, log|stick:1', 'crafter', 'Fires glow brighter i
 R(2, 'quicklime', 'heat', 'limestone:2', 'builder', 'Pale rock changes when baked. What is it good for?', { heat: 2, qty: 2, desc: 'caustic powder that sets like rock when wet with sand', words: 'lime quicklime powder' });
 R(2, 'mortar', 'mix', 'quicklime:1, sand:1, water:1', 'builder', 'Stacked stones shift and topple.', { qty: 3, desc: 'paste that sets hard as stone', words: 'mortar cement concrete plaster' });
 R(2, 'stone house', 'build', 'brick|stone:8, mortar:2, log:2', 'builder', 'Families have outgrown wooden huts.', { kind: 'structure', home: 9, desc: 'a warm lasting home for nine', words: 'house home brick building' });
+
+R(2, 'bronze sword', 'hammer', 'bronze ingot:2, stick|hide:1', 'toolmaker', 'Spears snap, and then we have nothing in our hands.', { kind: 'weapon', gate: 'arms', late: true, arms: 3, value: 3, desc: 'a long blade made only for fighting', words: 'sword blade' });
+R(2, 'bronze shield', 'hammer', 'bronze ingot:2, hide:1', 'toolmaker', 'Wooden shields split at the second blow.', { kind: 'shield', gate: 'arms', late: true, value: 2, desc: 'a round metal shield', words: 'shield buckler' });
+R(2, 'bronze armour', 'hammer', 'bronze ingot:3, hide:1', 'toolmaker', 'A metal blade goes straight through leather.', { kind: 'armour', gate: 'arms', late: true, value: 2, desc: 'a breastplate and helmet of bronze', words: 'armour armor breastplate helmet bronze' });
 
 // ── Iron Age
 R(3, 'bloomery', 'build', 'clay|brick:6, stone:4, bellows:1', 'builder', 'Red rock will not melt in our kiln.', { kind: 'structure', max: 1, heat_out: 3, desc: 'a blown furnace with fierce heat', words: 'furnace bloomery smelter forge kiln' });
@@ -158,6 +170,10 @@ R(3, 'plank', 'carve', 'log:1', 'woodcutter', 'We need flat even boards.', { cap
 R(3, 'gears', 'hammer', 'iron bar|bronze ingot:1', 'toolmaker', 'We cannot pass motion from one part to another.', { station: 'forge', qty: 2, desc: 'toothed wheels that pass on motion', words: 'gear cog toothed wheel' });
 R(3, 'glass', 'heat', 'sand:2, quicklime|salt:1', 'crafter', 'We cannot let light in without the wind.', { heat: 3, qty: 2, desc: 'clear, hard, airtight, bends light', words: 'glass window' });
 R(3, 'soap', 'mix', 'charcoal|quicklime:1, meat|fish|coconut:1', 'healer', 'Sickness spreads through dirty hands.', { kind: 'medicine', value: 30, hygiene: true, qty: 2, desc: 'washes sickness away', words: 'soap clean wash' });
+
+R(3, 'iron sword', 'hammer', 'iron bar:2, stick|hide:1', 'toolmaker', 'Bronze blades bend when they meet.', { kind: 'weapon', gate: 'arms', late: true, arms: 4, value: 4, station: 'forge', desc: 'a strong blade that keeps its edge', words: 'sword blade longsword' });
+R(3, 'iron shield', 'hammer', 'iron bar:2, plank|log:1', 'toolmaker', 'Bronze is too scarce to give everybody a shield.', { kind: 'shield', gate: 'arms', late: true, value: 3, station: 'forge', desc: 'a tall shield faced with iron', words: 'shield' });
+R(3, 'plate armour', 'hammer', 'iron bar:4, hide:1', 'toolmaker', 'An iron sword finds every gap in a breastplate.', { kind: 'armour', gate: 'arms', late: true, value: 3, station: 'forge', desc: 'fitted iron plates from head to foot', words: 'plate armour armor knight mail' });
 
 // ── Age of Learning
 R(4, 'paper', 'mix', 'plant fibre:2, water:1', 'crafter', 'Clay tablets are heavy and break.', { qty: 3, desc: 'thin light sheets', words: 'paper sheet papyrus pulp' });
@@ -180,6 +196,9 @@ R(5, 'blast furnace', 'build', 'brick:8, mortar:2, bellows:2', 'builder', 'Iron 
 R(5, 'steel', 'heat', 'iron bar:2, coal|charcoal:1', 'toolmaker', 'Iron is too brittle to hold great pressure.', { heat: 4, qty: 2, desc: 'the strongest metal, holds pressure', words: 'steel' });
 R(5, 'steam engine', 'assemble', 'steel:4, gears:2, rubber:1', 'thinker', 'Boiling pots rattle their lids. Could that push do work?', { kind: 'structure', max: 1, work: 0.4, desc: 'turns fire into motion', words: 'steam engine boiler piston' });
 
+R(5, 'bullets', 'assemble', 'tin ingot|copper ingot:1, gunpowder:1', 'toolmaker', 'A flash of powder could throw something small very hard.', { kind: 'ammo', gate: 'musket|rifle', late: true, qty: 6, desc: 'metal shot packed with powder', words: 'bullet bullets cartridge shot ball' });
+R(5, 'musket', 'assemble', 'iron bar|steel:2, plank|log:1, gunpowder:1', 'toolmaker', 'Armour stops our swords and arrows alike.', { kind: 'weapon', gate: 'arms', late: true, arms: 6, value: 6, ammo: 'bullets', station: 'forge', desc: 'a long gun, loud and slow to load, that uses bullets', words: 'musket gun firearm' });
+
 // ── Electrical Age
 R(6, 'petrol', 'heat', 'crude oil:2', 'miner', 'The black seep burns too wildly to be useful as it is.', { heat: 2, qty: 3, desc: 'light fuel that explodes in a spark', words: 'petrol fuel gasoline kerosene' });
 R(6, 'combustion engine', 'assemble', 'steel:3, gears:2, copper wire:1', 'thinker', 'Steam engines are far too heavy to move themselves.', { station: 'steam engine', desc: 'a light engine driven by small explosions', words: 'combustion engine motor' });
@@ -192,4 +211,6 @@ R(6, 'power station', 'build', 'dynamo:1, copper wire:4, brick|steel:4', 'builde
 R(6, 'electric lights', 'assemble', 'light bulb:3, copper wire:3', 'builder', 'The village goes dark at sunset.', { kind: 'structure', max: 1, station: 'power station', cheer: 0.3, desc: 'the village glows at night', words: 'electric street lights lighting grid' });
 R(6, 'telegraph', 'assemble', 'battery:1, copper wire:3, iron bar:1', 'thinker', 'News travels only as fast as we can run.', { kind: 'structure', max: 1, lore: 2, desc: 'sends clicks along a wire', words: 'telegraph signal message' });
 R(6, 'penicillin', 'mix', 'bread:1, glass:1, water:1', 'healer', 'Some fevers defeat every herb, yet mouldy bread keeps wounds clean.', { kind: 'medicine', value: 100, desc: 'cures deadly fevers', words: 'penicillin antibiotic mould culture' });
+R(6, 'rifle', 'assemble', 'steel:2, plank:1, gears:1', 'toolmaker', 'Muskets miss more often than they hit.', { kind: 'weapon', gate: 'arms', late: true, arms: 8, value: 8, ammo: 'bullets', station: 'forge', desc: 'an accurate gun that uses bullets', words: 'rifle gun firearm' });
+R(6, 'modern armour', 'assemble', 'steel:2, cloth:2, rubber:1', 'crafter', 'Plate armour is slow and heavy, and bullets go through it.', { kind: 'armour', gate: 'arms', late: true, value: 5, desc: 'a light vest and helmet that can stop a bullet', words: 'armour armor vest helmet modern bulletproof' });
 R(6, 'radio', 'assemble', 'battery:1, copper wire:3, light bulb|glass:1, lodestone:1', 'thinker', 'Is anybody else out there beyond the sea?', { kind: 'lore', value: 3, station: 'telegraph', desc: 'voices through the empty air', words: 'radio wireless transmitter receiver' });

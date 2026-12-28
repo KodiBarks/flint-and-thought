@@ -8,6 +8,7 @@ export const SURNAMES = {
   toolmaker: ['Smith', 'Turner', 'Hammer', 'Edge', 'Wright', 'Carver'], crafter: ['Weaver', 'Reed', 'Potter', 'Webb', 'Thread', 'Tanner'],
   builder: ['Mason', 'Thatcher', 'Post', 'Beam', 'Roper', 'Wall'], healer: ['Healer', 'Sorrel', 'Moss', 'Balm', 'Root', 'Leech'],
   storyteller: ['Teller', 'Singer', 'Bell', 'Piper', 'Lark', 'Harper'], trader: ['Chapman', 'Sailor', 'Porter', 'Carter', 'Mercer', 'Ferry'], thinker: ['Sage', 'Wise', 'Bright', 'Owl', 'Lore', 'Sharpe'],
+  soldier: ['Spear', 'Shields', 'Banner', 'Marshal', 'Steele', 'Drummond'], guard: ['Ward', 'Watch', 'Gates', 'Sentry', 'Keeper', 'Garrison'],
   leader: ['Chief', 'Elder', 'Reeve', 'Steward', 'Warden', 'Noble'],
 };
 const ANYONE = ['Hill', 'Brook', 'Marsh', 'Vale', 'Dale', 'Ridge', 'Glen', 'Frost', 'Snow', 'Winter', 'Summers', 'Day', 'Rivers', 'Heath', 'Wood', 'Banks'];
@@ -28,7 +29,9 @@ export const called = (sim, v) => sim.villagers.some(o => o !== v && o.name === 
 export function marry(sim, a, b) {
   const head = a.sex !== b.sex ? (a.sex === 'm' ? a : b) : a.age >= b.age ? a : b, other = head === a ? b : a;
   head.surname ||= newSurname(sim, head);
-  return other.surname = head.surname;
+  // Somebody who came from the other island keeps the name that says so.
+  if (!(other.surname && other.origin !== sim.name && other.origin)) other.surname = head.surname;
+  return head.surname;
 }
 export const inherit = (mum, dad) => dad?.surname || mum?.surname || null;
 
