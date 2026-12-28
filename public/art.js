@@ -1,0 +1,266 @@
+// Every picture in the game, drawn on a 24 by 24 grid in the same outlined style as the villagers.
+const { pic, leaderHome, seasonal, stamp, outfit, wear, fire } = (() => {
+const INK = '#10302f';
+const p = (d, f = 'none', x = '') => `<path d="${d}" fill="${f}" ${x}/>`;
+const c = (x, y, r, f) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${f}"/>`;
+const o = (x, y, rx, ry, f, t = 0) => `<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="${f}" transform="rotate(${t} ${x} ${y})"/>`;
+const b = (x, y, w, h, f, r = 1.5) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${f}"/>`;
+const thin = (d, f = INK, w = 1) => `<path d="${d}" fill="none" stroke="${f}" stroke-width="${w}"/>`;      // a plain line
+const bar = (d, f, w = 2) => thin(d, INK, w + 2) + thin(d, f, w);                                          // an outlined line
+const dot = (x, y, r, f) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${f}" stroke="none"/>`;
+const flat = (d, f) => `<path d="${d}" fill="${f}" stroke="none"/>`;
+const WOOD = '#a8743f', DARK = '#7a5230', STRAW = '#dcb964', GREEN = '#5c9a4c', LEAF = '#3f7d43', CLAY = '#bf6f45', GREY = '#a9b0ac', IRON = '#8d9aa3', STEEL = '#c3d0d8', BRONZE = '#cf9040', COPPER = '#d5793f', TIN = '#d5dbdc', BONE = '#f3ecd8', HIDE = '#b88455', RED = '#c9453b', FIRE = '#f08a2c', GOLD = '#f3c74c', BLUE = '#5fa8c7', SKY = '#bfe0ea', CREAM = '#f8f1df', COAL = '#3d4446', PURPLE = '#7c5a96';
+
+// shapes that several things share
+const rock = f => p('M4 17 5 10 10 5 16 6 20 12 19 18 12 20Z', f) + thin('M10 5 11 11 5 13M11 11 17 14', '#0003');
+const ore = f => rock('#9aa09a') + [[9, 9, 1.7], [14, 10, 1.5], [8, 15, 1.4], [13, 16, 1.8], [17, 14, 1.2]].map(a => dot(...a, f)).join('');
+const heap = f => p('M3 19Q6 10 12 7Q18 10 21 19Z', f) + [[9, 14], [13, 11], [15, 16], [11, 17]].map(([x, y]) => dot(x, y, .8, '#0002')).join('');
+const ingot = f => p('M3 17 6 10H18L21 17Z', f) + thin('M6 10 8 13H16L18 10M8 13 6.5 17M16 13 17.5 17', '#0004');
+const bricks = f => b(3, 13, 8.5, 6, f, .8) + b(12.5, 13, 8.5, 6, f, .8) + b(7.5, 6, 9, 6, f, .8);
+const axe = f => bar('M7 21 15 5', WOOD) + p('M12 4Q18 1 21 6Q21 11 17 13L11.5 9Z', f);
+const pick = f => bar('M6 21 14 8', WOOD) + p('M5 7Q13 1 21 11Q14 7 5 7Z', f);
+const knife = f => p('M10 14 18 3Q21 8 13 16Z', f) + bar('M11 15 6 20', DARK, 2.4);
+const spear = (f, barbs = '') => bar('M4 21 16 8', WOOD, 1.6) + p('M14 7 21 2 18 10Z', f) + barbs;
+const coil = f => [9, 6, 3].map(r => `<circle cx="12" cy="12" r="${r}" fill="none" stroke="${INK}" stroke-width="3.4"/><circle cx="12" cy="12" r="${r}" fill="none" stroke="${f}" stroke-width="1.8"/>`).join('') + bar('M20 14 21 20', f, 1.8);
+const pot = f => p('M8 4H16L15 8Q20 11 19 16Q17 21 12 21Q7 21 5 16Q4 11 9 8Z', f) + thin('M6 13Q12 16 18 13', '#0004', 1.2);
+const bottle = (glass, f) => p('M10 3H14V9L19 18Q19 21 16 21H8Q5 21 5 18L10 9Z', glass) + flat('M8 14H16L18 18Q18 20 16 20H8Q6 20 6 18Z', f) + b(9, 2, 6, 2.5, WOOD, 1);
+const tunic = f => p('M8 4 3 8 5 12 7 11V20H17V11L19 12 21 8 16 4Q12 8 8 4Z', f);
+const bed = f => b(2, 12, 20, 6, f, 2) + b(3, 9, 6, 4, CREAM, 1.5) + thin('M4 18V21M20 18V21', INK, 2);
+const house = (wall, roof) => b(5, 11, 14, 10, wall, 0) + p('M2 12 12 3 22 12Z', roof) + b(10, 14, 4, 7, DARK, 0);
+const wheel = (x, y, r, f = WOOD) => c(x, y, r, f) + thin(`M${x - r} ${y}H${x + r}M${x} ${y - r}V${y + r}`) + dot(x, y, r * .3, INK);
+const scroll = p('M6 4H18V17Q18 20 15 20H5Q8 19 6 16Z', CREAM) + thin('M9 8H15M9 11H15M9 14H13', '#8a7a5c');
+const bookArt = f => p('M3 6Q8 4 12 7Q16 4 21 6V18Q16 16 12 19Q8 16 3 18Z', CREAM) + thin('M12 7V19') + thin('M3 19Q8 17 12 20Q16 17 21 19', f, 2) + thin('M6 9 9 9.5M6 12 9 12.5M15 9.5 18 9M15 12.5 18 12', '#8a7a5c');
+const flame = p('M12 2Q18 8 17 14Q16 19 12 19Q7 19 7 14Q7 10 10 8Q10 10 11 10Q13 7 12 2Z', FIRE) + flat('M12 10Q15 13 14 16Q13 18 12 18Q10 18 10 15Q10 13 12 10Z', GOLD);
+const bolt = p('M13 2 5 13H11L9 22 19 10H13L16 2Z', GOLD);
+const bulb = p('M12 2Q19 3 18 10Q17 13 15 15V17H9V15Q7 13 6 10Q5 3 12 2Z', '#ffe995') + b(9, 17, 6, 4, IRON, 1) + thin('M10 10 11 13H13L14 10', '#b5762a');
+const gear = (x, y, r, f) => [0, 45, 90, 135].map(t => `<rect x="${x - r * 1.25}" y="${y - r * .28}" width="${r * 2.5}" height="${r * .56}" fill="${f}" transform="rotate(${t} ${x} ${y})"/>`).join('') + c(x, y, r, f) + c(x, y, r * .35, INK);
+const canoe = p('M1 11Q12 16 23 11Q21 19 12 19Q3 19 1 11Z', WOOD) + thin('M4 14Q12 18 20 14', '#0003') + bar('M9 4 15 20', DARK, 1.2);
+const ship = p('M3 15H21Q19 21 15 21H8Q5 21 3 15Z', WOOD) + bar('M12 3V15', DARK, 1.2) + p('M13 3Q20 7 19 13H13Z', CREAM) + p('M11 5Q6 9 5 13H11Z', CREAM);
+const basket = p('M4 10H20L18 20H6Z', STRAW) + thin('M5 14H19M6 17H18M9 10V20M15 10V20', '#9a7630') + thin('M6 10Q12 0 18 10', INK, 3.4) + thin('M6 10Q12 0 18 10', STRAW, 1.6);
+const speech = p('M3 4H21V15H12L7 20V15H3Z', '#fff') + [8, 12, 16].map(x => dot(x, 9.5, 1.2, INK)).join('');
+const thought = p('M7 14Q2 13 4 9Q3 5 8 5Q11 1 15 4Q21 4 20 9Q22 14 16 14Q12 17 7 14Z', '#fff') + c(7, 18, 1.8, '#fff') + c(4, 21, 1.1, '#fff');
+const thermometer = b(10, 2, 4, 14, '#fff', 2) + c(12, 18, 4, RED) + flat('M11 7H13V16H11Z', RED);
+const mill = p('M8 21 10 9H14L16 21Z', CREAM) + [0, 90, 180, 270].map(t => `<g transform="rotate(${t + 20} 12 9)">${b(12, 7.8, 9, 3, STRAW, .5)}</g>`).join('') + c(12, 9, 1.5, DARK);
+const factory = (f, smoke) => p('M3 21V11L9 14V11L15 14V5H20V21Z', f) + (smoke ? c(18, 3, 1.8, '#d9dedc') : '') + b(6, 16, 3, 3, GOLD, 0) + b(12, 16, 3, 3, GOLD, 0);
+const furnace = f => p('M5 21Q5 8 9 4H15Q19 8 19 21Z', f) + p('M9 21V16Q12 12 15 16V21Z', COAL) + flat('M10 20Q10 16 12 15Q14 17 14 20Z', FIRE);
+const ball = f => c(12, 13, 7.5, f) + thin('M6 10Q12 15 18 9M7 17Q12 13 19 15', '#0004', 1.2);
+const lens = bar('M15 15 21 21', DARK, 2.4) + c(10, 10, 7, SKY) + thin('M6 9Q7 6 10 6', '#fff', 1.6);
+const reeds = thin('M6 21Q7 12 5 6M12 21V4M18 21Q17 13 19 7', LEAF, 1.8) + o(5, 6, 1.6, 3, DARK) + o(12, 5, 1.6, 3.2, DARK) + o(19, 7, 1.6, 3, DARK);
+const wheat = thin('M12 22V6M6 22Q8 16 7 9M18 22Q16 16 17 9', '#b08a35', 1.5) + [[12, 4], [12, 8], [6.5, 8], [7, 12], [17.5, 8], [17, 12]].map(([x, y]) => o(x, y, 1.9, 2.5, GOLD)).join('');
+const herb = thin('M12 21V9', LEAF, 1.8) + o(8, 14, 4, 2, GREEN, 30) + o(16, 14, 4, 2, GREEN, -30) + o(9, 8, 3.6, 1.9, GREEN, 50) + o(15, 8, 3.6, 1.9, GREEN, -50) + o(12, 5, 1.8, 3.2, GREEN);
+const bush = p('M3 17Q1 11 6 10Q7 4 13 6Q19 4 19 10Q24 12 20 18Q12 22 3 17Z', LEAF) + [[7, 14], [11, 10], [15, 14], [17, 10], [11, 17]].map(([x, y]) => c(x, y, 1.7, '#4c63b8')).join('');
+const palm = bar('M12 22Q14 15 12 9', WOOD, 2) + ['M12 9Q6 3 1 9Q7 8 12 9Z', 'M12 9Q18 3 23 9Q17 8 12 9Z', 'M12 9Q5 9 4 16Q8 11 12 9Z', 'M12 9Q19 9 20 16Q16 11 12 9Z', 'M12 9Q9 3 13 1Q15 5 12 9Z'].map(d => p(d, GREEN)).join('') + c(10, 11, 1.7, DARK) + c(14, 11, 1.7, DARK);
+const gum = b(10, 11, 4, 11, WOOD, 1) + c(12, 8, 7, LEAF) + dot(9, 6, 2.6, GREEN) + thin('M10 15 14 17', CREAM, 1.4) + p('M14 17H18L17 20H15Z', CREAM);
+const drops = f => p('M9 3Q15 11 13 15Q9 19 5 15Q3 11 9 3Z', f) + p('M17 10Q21 16 19 19Q17 21 15 19Q13 16 17 10Z', f);
+const fishArt = p('M8 12 2 7V17Z', BLUE) + o(13.5, 12, 7.5, 4.6, BLUE) + dot(17.5, 10.8, 1, INK) + thin('M13 9Q11 12 13 15', '#0004');
+const meatArt = f => p('M5 14Q3 6 12 5Q21 5 20 12Q19 19 12 18Q8 21 5 14Z', f) + p('M10 12Q11 8 14 9Q17 10 15 13Q12 15 10 12Z', BONE);
+const loaf = f => p('M3 16Q2 8 12 8Q22 8 21 16Q21 18 19 18H5Q3 18 3 16Z', f) + thin('M8 10 9 14M12 9 13 13M16 10 17 14', '#0004', 1.4);
+const bowl = f => p('M3 11H21Q20 20 12 20Q4 20 3 11Z', CLAY) + o(12, 11, 9, 2.6, f);
+const cog = gear(9, 10, 5, IRON) + gear(17, 17, 3.2, BRONZE);
+const wire = f => b(8, 3, 8, 3, WOOD, 1) + b(9, 6, 6, 12, f, 0) + thin('M9 8H15M9 10H15M9 12H15M9 14H15M9 16H15', '#0004') + b(8, 18, 8, 3, WOOD, 1);
+const box = (f, x = '') => b(3, 7, 18, 13, f, 2) + x;
+
+const ART = {
+  // raw materials
+  stick: bar('M4 20 19 5M12 12 11 6', WOOD, 1.8), stone: rock(GREY), berries: c(8, 14, 4.4, '#4c63b8') + c(15.5, 15, 4.4, '#5a73c9') + c(12, 8.5, 4.4, '#4c63b8') + o(14, 4, 3, 1.5, GREEN, -25),
+  coconut: c(12, 13, 8, DARK) + p('M5 11Q12 16 19 11Q17 5 12 5Q7 5 5 11Z', CREAM), 'plant fibre': thin('M7 21Q4 12 8 3M12 21V2M17 21Q20 12 16 3', GREEN, 2) + thin('M10 21Q8 12 11 5M14 21Q16 12 13 5', LEAF, 1.4) + bar('M7 14H17', STRAW, 1.6),
+  herbs: herb, 'wild grain': wheat, latex: drops(CREAM), log: b(2, 8, 17, 9, WOOD, 4) + o(18, 12.5, 3.4, 4.5, '#e0b983') + thin('M18 10.5V14.5') + thin('M5 11H12M7 14H13', '#0003'),
+  clay: heap(CLAY), sand: heap('#e9d49a'), salt: heap('#fbfbf7'), fish: fishArt, meat: meatArt('#d0584e'), hide: p('M5 4 9 6H15L19 4 18 9 20 14 17 20 12 18 7 20 4 14 6 9Z', HIDE), bone: p('M5 16Q2 15 4 13Q5 12 7 14L14 7Q12 5 14 4Q16 3 17 5Q19 5 19 7Q19 9 17 9L10 16Q12 18 10 19Q8 21 7 18Q5 18 5 16Z', BONE),
+  water: drops(BLUE), limestone: rock('#ece8d8'), 'copper ore': ore('#3c9c80'), 'tin ore': ore('#eef2f2'), sulphur: rock('#eed44e'), saltpetre: heap('#eae6f2'), 'iron ore': ore('#b2452f'), coal: rock(COAL),
+  milk: p('M8 3H16V7L18 11V20Q18 21 17 21H7Q6 21 6 20V11L8 7Z', '#fff') + flat('M6.7 13H17.3V20H6.7Z', '#e8eef4'), eggs: o(8.5, 14, 4.6, 6, CREAM) + o(16, 15, 4.4, 5.6, '#e9c9a0'), wool: p('M6 18Q1 16 4 12Q3 7 8 7Q11 3 15 6Q21 6 20 11Q23 16 18 18Q12 21 6 18Z', '#fbf8ee') + thin('M8 11Q11 9 12 12M14 14Q17 12 18 14', '#0003', 1.3),
+  'crude oil': b(5, 3, 14, 18, COAL, 2) + thin('M5 8H19M5 16H19', '#8a9492', 1.4) + p('M12 9Q15 13 12 15Q9 13 12 9Z', GOLD), lodestone: rock('#59626a') + thin('M6 4 4 2M12 3V1M18 5 20 3', RED, 1.6),
+  // stone age and village
+  'sharp flake': p('M12 2 18 12 13 22 7 13Z', '#b9c1be') + thin('M12 2 12 13 13 22M7 13 12 13 18 12', '#0004'), campfire: bar('M4 20 20 17M4 17 20 20', DARK, 2) + flame, 'digging stick': bar('M7 3 13 15', WOOD, 2) + p('M11 14 15 13 16 22Z', DARK) + heap('#8a5f3a').replace('M3 19', 'M9 22').replace('Q6 10 12 7Q18 10 21 19Z', 'Q15 17 22 22Z').replace(/<circle.*$/, ''),
+  'fishing spear': bar('M4 21 14 10', WOOD, 1.6) + bar('M12 7 14 10 17 12M14 10 20 4M12 7 15 2M17 12 22 9', BONE, 1), cordage: coil(STRAW), 'stone axe': axe(GREY) + thin('M11 8 14 11M12 7 15 10', STRAW, 1.4), 'hunting spear': spear(GREY), basket, 'reed bed': bed(STRAW) + thin('M10 14H20M10 16H20', '#9a7630'),
+  'lean-to': p('M10 20.5 19.5 5.5V20.5Z', DARK) + p('M13.4 20.5Q15 17 19.5 17.4V20.5Z', STRAW) + bar('M20.3 20.8V4', WOOD, 1.5) + p('M1 18 7 5H18.2L9.6 20.2 8 18.7 6.2 19.9 4.2 18.3 2.4 19.2Z', GREEN) + flat('M5.6 9.6 7.3 5.8H16.8L14.9 9.2 13 10.6 11 9.3 9.2 10.7 7.4 9.4Z', '#7cb65e') + flat('M3.6 13.9 5.4 15.2 7.2 13.9 9 15.3 11.6 13.9 9.3 18.9 8 17.8 6.2 19 4.2 17.4 2.4 18.3 1.8 17.8Z', LEAF) + bar('M10.4 20.6 19 5.4', WOOD, 1) + bar('M5 4.6H22', WOOD, 1.4) + thin('M19.4 3.4 21.2 5.8M21.2 3.4 19.4 5.8', STRAW, .9),
+  'grilled food': bar('M3 21 21 3', WOOD, 1.2) + `<g transform="rotate(-45 12 12)">${o(7, 12, 2.8, 3.6, '#9a5a33')}${o(13, 12, 2.8, 3.6, '#b06a3a')}${o(18.5, 12, 2.2, 3, '#9a5a33')}</g>`,
+  'bone needle': p('M4 21 17 5Q20 2 21 4Q21 6 19 8Z', BONE) + thin('M18 5 19 6', INK, 1.2) + thin('M18 6Q24 12 16 15Q10 18 14 22', RED, 1.2), 'hide clothes': tunic(HIDE) + thin('M7 17 9 20 11 17 13 20 15 17 17 20', '#0004'), waterskin: p('M9 4H13L14 8Q21 12 18 18Q14 23 8 20Q3 16 8 9Z', HIDE) + b(9, 2, 4, 3, BONE, 1) + thin('M8 6Q2 8 4 14', INK, 1.4),
+  'bone flute': bar('M4 19 20 5', BONE, 3) + [[9, 14.6], [12, 12], [15, 9.4]].map(a => dot(...a, 1, INK)).join(''), 'carved figurine': c(12, 6, 3.8, WOOD) + p('M8 10H16L18 17 15 21H9L6 17Z', WOOD) + dot(10.7, 5.6, .8, INK) + dot(13.3, 5.6, .8, INK) + thin('M9 14H15', '#0005'), 'bone pick': pick(BONE),
+  'garden plot': b(2, 13, 20, 8, '#7a5532', 1.5) + thin('M6 13V8M12 13V6M18 13V8', LEAF, 1.8) + [[6, 7], [12, 5], [18, 7]].map(([x, y]) => o(x - 2, y, 2.2, 1.3, GREEN, 25) + o(x + 2, y, 2.2, 1.3, GREEN, -25)).join(''), 'clay pot': pot(CLAY), charcoal: rock(COAL) + thin('M8 14 11 15M13 9 16 11', '#e07a3a', 1.3), drum: p('M4 8V17Q12 23 20 17V8Z', CLAY) + o(12, 8, 8, 3.2, CREAM) + thin('M4 10 8 19 12 11 16 19 20 10', CREAM, 1.2),
+  bow: thin('M7 3Q21 5 19 20', INK, 4) + thin('M7 3Q21 5 19 20', WOOD, 2) + thin('M7 3 19 20', CREAM, 1.3) + bar('M4 19 17 8', DARK, 1) + p('M16 5 21 4 19 9Z', GREY), 'fishing net': p('M4 5H20L17 19Q12 23 7 19Z', '#e8dfc4') + thin('M8 5 9 20M12 5V21M16 5 15 20M5 10H19M6 15H18', '#8a7a5c', 1.1), canoe, hut: b(5, 11, 14, 10, '#c99a5f', 1) + p('M2 12Q9 9 12 2Q15 9 22 12Z', STRAW) + p('M10 21V16Q12 13 14 16V21Z', DARK), kiln: furnace(CLAY), brick: bricks('#c4603f'),
+  loom: bar('M4 3V21M20 3V21M4 5H20M4 19H20', WOOD, 1.6) + b(7, 7, 10, 7, RED, 0) + thin('M8 14V18M11 14V18M14 14V18M16.5 14V18', CREAM, 1), cloth: b(3, 7, 18, 11, '#5b86b8', 3) + c(18, 12.5, 4, '#7fa6d3') + thin('M18 10.5Q20 12.5 18 14.5'), 'woven clothes': tunic('#5b86b8') + thin('M7 14H17M7 17H17', CREAM, 1.3), flour: p('M6 7Q4 4 8 5H16Q20 4 18 7Q22 15 18 20H6Q2 15 6 7Z', CREAM) + thin('M6 7H18', '#a88b55', 1.6) + wheatMark(), bread: loaf('#d79a4e'),
+  'herbal medicine': p('M4 11H20Q19 20 12 20Q5 20 4 11Z', GREY) + bar('M13 12 19 3', WOOD, 2) + o(8, 10, 3.6, 1.8, GREEN, -20) + o(12, 9, 3, 1.6, LEAF, 30), bridge: flat('M1 15H23V22H1Z', BLUE) + bar('M5 14V20M19 14V20', DARK, 2) + p('M1 15Q12 7 23 15L22 18Q12 11 2 18Z', WOOD) + thin('M7 12.5 7.6 15M12 11V13.5M17 12.5 16.4 15', DARK) + bar('M2 11Q12 3 22 11', DARK, 1.2), river: p('M2 7Q7 2 12 7T22 7V18Q17 22 12 18T2 18Z', BLUE) + thin('M4 11Q8 8 12 11T20 11M4 15.5Q8 12.5 12 15.5T20 15.5', '#fff', 1.4),
+  'work yard': b(2, 5, 20, 15, '#b99a68', 1) + [[5, 16], [9.5, 16], [7.2, 12]].map(([x, y]) => c(x, y, 2.3, WOOD) + dot(x, y, .9, CREAM)).join('') + p('M13 18 14 13 18 12 20.5 15 20 18Z', GREY) + thin('M2 9H22', DARK, 1.6),
+ workshop: b(3, 10, 18, 11, '#b98a55', 0) + p('M1 11 5 4H19L23 11Z', '#8a5a3a') + b(6, 14, 12, 3, CREAM, .5) + bar('M8 21V17M16 21V17', DARK, 1) + thin('M10 14V11.8M9 11.8H11.4', INK, 1.6),
+ cookhouse: b(4, 10, 16, 11, '#d0a878', 0) + p('M2 11 12 4 22 11Z', CLAY) + b(15, 2, 3.4, 6, GREY, .5) + p('M8 21V17Q12 12 16 17V21Z', DARK) + flat('M10 21Q9 18 12 16Q15 18 14 21Z', FIRE),
+ 'healing hut': b(5, 11, 14, 10, '#e6dcc3', 1) + p('M2 12Q9 9 12 3Q15 9 22 12Z', GREEN) + p('M10 21V17Q12 15 14 17V21Z', DARK) + thin('M12 12V6M12 9Q9 9 8.5 7M12 8Q15 8 15.5 6', CREAM, 1.4),
+ market: b(3, 13, 18, 6, WOOD, 1) + bar('M4 21V8M20 21V8', DARK, 1) + p('M1 9 4 3H20L23 9Z', CREAM) + flat('M4.6 3H8L7 9H2Z', '#c4603f') + flat('M10.6 3H13.4L14 9H10Z', '#c4603f') + flat('M16 3H19.4L22 9H17Z', '#c4603f') + dot(8, 13, 1.7, '#d2523f') + dot(12, 13, 1.7, GREEN) + dot(16, 13, 1.7, STRAW),
+ pile: b(3, 11, 9, 9, WOOD, 1) + thin('M3 15.5H12M7.5 11V20', '#0004') + p('M13 20Q11 14 14 12H19Q22 14 20 20Z', '#d8c7a0') + thin('M14.5 12H18.5', DARK, 1.6) + b(7, 4, 8, 7, STRAW, 1) + thin('M7 7.5H15', '#0004'),
+ 'boiled water': bar('M4 21 20 19M4 19 20 21', DARK, 1.2) + flat('M8 19Q7 15 10 16Q12 13 14 16Q17 15 16 19Z', FIRE) + p('M5 8H19Q20 15 16 16H8Q4 15 5 8Z', CLAY) + o(12, 8, 7, 2, BLUE) + thin('M8.5 5Q7.5 3.5 8.5 1.5M12 5Q11 3.5 12 1.5M15.5 5Q14.5 3.5 15.5 1.5', '#8b9b96', 1.3), 'preserved food': p('M4 6Q8 3 11 6T18 6L20 17Q16 20 13 17T6 18Z', '#b9473d') + thin('M6 9Q9 7 12 9T18 9M7 14Q10 12 13 14T19 14', '#f3cbb5', 1.7), well: p('M4 13H20V21H4Z', GREY) + thin('M4 17H20M9 13V17M15 13V17M12 17V21') + bar('M5 13V6M19 13V6', DARK, 1.4) + p('M2 7 12 2 22 7Z', CLAY),
+  ale: b(4, 7, 12, 14, WOOD, 2) + thin('M8 8V21M12 8V21', '#0004') + thin('M16 10Q22 10 21 14Q20 17 16 17', INK, 2.4) + p('M3 8Q3 4 7 5Q10 2 13 5Q18 4 17 8Z', '#fff'), writing: scroll, lasso: thin('M9 13Q2 12 4 7Q8 2 15 5Q21 8 17 12Q13 14 9 13Q9 19 17 21', INK, 3.4) + thin('M9 13Q2 12 4 7Q8 2 15 5Q21 8 17 12Q13 14 9 13Q9 19 17 21', STRAW, 1.7), 'animal pen': bar('M4 6V20M12 5V20M20 6V20M2 10H22M2 15H22', WOOD, 1.7), cheese: p('M2 14 16 5Q21 7 22 14V19H2Z', GOLD) + thin('M2 14H22') + dot(8, 16.5, 1.3, '#c99a2e') + dot(15, 17, 1.1, '#c99a2e') + dot(15, 10, 1.3, '#c99a2e'), bridle: thin('M6 3Q4 12 9 16M6 5H16Q18 10 16 14M9 16 16 14', INK, 3.6) + thin('M6 3Q4 12 9 16M6 5H16Q18 10 16 14M9 16 16 14', HIDE, 1.8) + c(9, 17, 2.4, IRON) + c(17, 15, 2.4, IRON) + thin('M10 19Q14 23 20 17', DARK, 1.6),
+  // metals and craft
+  coin: c(12, 12, 8.5, GOLD) + thin('M12 7V17M8.5 10H15.5M8.5 14H15.5', '#a87c1f', 1.6), 'copper ingot': ingot(COPPER), 'tin ingot': ingot(TIN), 'bronze ingot': ingot(BRONZE), 'bronze pick': pick(BRONZE), 'bronze axe': axe(BRONZE), 'bronze knife': knife(BRONZE), wheel: wheel(12, 12, 9) + thin('M5.6 5.6 18.4 18.4M18.4 5.6 5.6 18.4'), cart: p('M2 8H18L16 15H4Z', WOOD) + thin('M3 11H17', '#0004') + bar('M18 9 23 7', DARK, 1.3) + wheel(10, 17, 4, '#caa06a'), plough: bar('M2 5Q9 6 12 15M8 8 21 9', WOOD, 1.8) + p('M9 13 18 15 11 21Z', IRON),
+  bellows: p('M3 12Q3 5 10 7L17 11V13L10 17Q3 19 3 12Z', HIDE) + bar('M17 12H22', IRON, 1.6) + thin('M4 9 14 11M4 15 14 13', '#0004'), quicklime: heap('#f4f3ee') + rockChip(), mortar: p('M3 9H21L18 20H6Z', WOOD) + o(12, 9, 9, 2.6, '#c9c9c0') + bar('M14 8 19 2', IRON, 1.6), 'stone house': house('#b7bdb8', CLAY) + thin('M5 15H9M15 15H19M7 11V15M17 15V19', '#0004'), bloomery: furnace('#8d6b52'), 'iron bar': `<g transform="rotate(-25 12 12)">${b(2, 9, 20, 6, IRON, 1)}${thin('M3 11H21', '#fff8')}</g>`,
+  forge: p('M3 8H17Q21 8 22 6V10Q19 13 15 13V16H18V20H6V16H9V13Q4 13 3 8Z', IRON) + flat('M10 8Q9 4 12 2Q14 5 14 8Z', FIRE), 'iron pick': pick(IRON), 'iron axe': axe(IRON), 'iron saw': p('M2 9 17 6V13L15 11.5 13 14 11 12 9 14.5 7 12.5 5 15 2 13Z', STEEL) + p('M16 5H22V15H16Z', WOOD) + flat('M18 8H20V12H18Z', INK), plank: `<g transform="rotate(-12 12 12)">${b(2, 6, 20, 5, '#cf9b60', .8)}${b(2, 13, 20, 5, WOOD, .8)}${thin('M5 8.5H15M8 15.5H18', '#0003')}</g>`, gears: cog, glass: p('M7 3H17L16 14Q15 17 13 17V20H16V21.5H8V20H11V17Q9 17 8 14Z', SKY) + thin('M9.5 6 10 12', '#fff', 1.6), soap: b(3, 9, 18, 10, '#e7b8cf', 4) + c(8, 6, 2.4, '#fff') + c(14, 5, 1.8, '#fff') + c(18, 7, 1.3, '#fff') + thin('M8 14H16', '#b67f9b', 1.5),
+  paper: p('M5 3H15L19 7V21H5Z', '#fff') + thin('M15 3V7H19') + thin('M8 11H16M8 14H16M8 17H13', '#a9b5b0'), ink: p('M5 12H15L17 15V21H3V15Z', '#2d4358') + bar('M11 12 20 2', CREAM, 1.8), book: bookArt(RED), 'printing press': b(4, 17, 16, 4, WOOD, 1) + bar('M6 17V4M18 17V4M5 4H19', DARK, 1.6) + bar('M12 4V10', IRON, 1.8) + b(8, 10, 8, 3, IRON, 1) + b(8, 14.5, 8, 2.5, '#fff', 0), school: house('#d98d5f', '#5b86b8') + bar('M12 4V1', DARK, 1) + p('M12 1H17V4H12Z', RED), lens, telescope: bar('M8 14 5 22M9 14 14 22', DARK, 1.4) + p('M2 12 17 4 20 9 5 16Z', BRONZE) + p('M16 4 20 2 23 8 20 10Z', SKY), compass: c(12, 12, 9, CREAM) + p('M12 5 14.5 12H9.5Z', RED) + p('M12 19 9.5 12H14.5Z', IRON) + dot(12, 12, 1, INK), mill, clock: b(5, 2, 14, 20, WOOD, 3) + c(12, 9, 5, CREAM) + thin('M12 6V9L14 10.5', INK, 1.3) + thin('M12 15V18') + dot(12, 18.5, 1.6, GOLD),
+  // industry
+  'sailing ship': ship, gunpowder: b(5, 6, 14, 15, WOOD, 3) + thin('M5 10H19M5 17H19', IRON, 1.6) + thin('M12 6Q12 2 17 3', INK, 1.4) + flat('M17 0 18 2 20.5 3 18 4 17 6 16 4 13.8 3 16 2Z', FIRE), fireworks: [0, 45, 90, 135, 180, 225, 270, 315].map((t, i) => `<g transform="rotate(${t} 12 12)">${thin('M12 8V4', [RED, GOLD, '#4f9fd0', '#d06fb0'][i % 4], 2)}${dot(12, 2, 1.3, [RED, GOLD, '#4f9fd0', '#d06fb0'][i % 4])}</g>`).join('') + dot(12, 12, 2, GOLD), rubber: ball('#4a4f52'), 'blast furnace': b(3, 12, 6, 9, IRON, 0) + p('M9 21 10 5H18L20 21Z', '#8a5a48') + p('M12 21V16H16V21Z', FIRE) + c(14, 3, 2, '#d9dedc'), steel: ingot(STEEL) + thin('M9 11.5H14', '#fff', 1.4), 'steam engine': p('M2 9H14V17H2Z', LEAF) + b(14, 4, 6, 13, RED, 1) + b(4, 4, 3.4, 5, COAL, .5) + c(6, 2.4, 1.6, '#d9dedc') + b(15.6, 6.5, 3, 4, SKY, .5) + wheel(6, 18.5, 3, IRON) + wheel(16, 18.5, 3, IRON), petrol: b(4, 7, 14, 14, RED, 2) + thin('M7 11 15 18M15 11 7 18', '#fff', 1.4) + thin('M7 7V4H13V7', INK, 1.8) + bar('M17 8 21 4', IRON, 1.6),
+  'combustion engine': b(4, 10, 14, 10, IRON, 1.5) + b(6, 5, 4, 5, STEEL, .8) + b(12, 5, 4, 5, STEEL, .8) + gear(19, 16, 3, BRONZE) + thin('M7 13V17M10 13V17M13 13V17'), 'motor car': p('M1 13 5 12 8 6H16L19 12 23 13V18H1Z', RED) + p('M8.5 7.5H11.5V12H6.5Z', SKY) + p('M13 7.5H15.5L17.5 12H13Z', SKY) + wheel(6.5, 18, 3, COAL) + wheel(17.5, 18, 3, COAL), 'copper wire': wire(COPPER), battery: b(4, 7, 16, 13, '#46705a', 1.5) + b(6, 4, 3, 3, IRON, .5) + b(15, 4, 3, 3, COPPER, .5) + thin('M6 12H10M14 12H18M16 10V14', '#fff', 1.6), dynamo: c(12, 11, 8, COPPER) + c(12, 11, 3, IRON) + thin('M6 6 9 9M18 6 15 9M6 16 9 13M18 16 15 13', '#7d3f1c', 1.6) + b(5, 19, 14, 2.5, COAL, .8), 'light bulb': bulb, 'power station': factory('#b7bdb8', true) + `<g transform="translate(1 1) scale(.42)">${bolt}</g>`,
+  'electric lights': bar('M12 9V21M8 21H16', COAL, 1.6) + p('M7 3H17L15 11H9Z', '#ffe995') + thin('M4 4 2 3M4 9 2 10M20 4 22 3M20 9 22 10', GOLD, 1.5), telegraph: bar('M12 3V21M5 6H19M7 10H17', WOOD, 1.6) + thin('M0 7Q3 9 5 6M19 6Q22 9 24 7', INK, 1) + [5, 19].map(x => dot(x, 4.6, 1.4, SKY)).join(''), penicillin: `<g transform="rotate(45 12 12)">${b(9, 6, 6, 11, SKY, 1)}${flat('M10 10H14V16H10Z', '#7fc4a0')}${thin('M12 17V23M12 6V2M8 2H16M8 6H16', INK, 1.6)}</g>`, radio: b(3, 8, 18, 12, WOOD, 2.5) + c(9, 14, 3.6, CREAM) + thin('M7 14H11M9 12V16', '#8a7a5c') + b(14.5, 11, 4.5, 2.4, GOLD, .5) + dot(16.8, 16.5, 1.4, INK) + thin('M16 8 20 2', INK, 1.4),
+  // things villagers invent for themselves, matched by name or kind
+  bead: thin('M4 6Q12 24 20 6', DARK, 1.4) + [[5.5, 10, RED], [8.5, 14.4, GOLD], [12, 16.4, '#4f9fd0'], [15.5, 14.4, GOLD], [18.5, 10, RED]].map(([x, y, f]) => c(x, y, 2.2, f)).join(''), pendant: thin('M5 3Q12 15 19 3', DARK, 1.4) + p('M12 9 17 14 12 21 7 14Z', CLAY) + dot(12, 14.5, 1.6, GOLD), windbreak: [3, 8, 13, 18].map(x => b(x, 5 + (x % 2), 4, 14, x % 2 ? WOOD : '#bd8850', 1.5)).join('') + bar('M2 10H22M2 16H22', STRAW, 1), rattle: bar('M9 14 5 21', WOOD, 2) + c(13, 9, 6.4, CLAY) + thin('M8 7Q13 11 18 7', CREAM, 1.4) + dot(12, 12, 1, INK) + dot(15, 11.4, 1, INK), cushion: p('M4 6Q12 9 20 6Q18 12 20 18Q12 15 4 18Q6 12 4 6Z', '#c98a5b') + thin('M9 11 15 13M15 11 9 13', CREAM, 1.3), glue: pot(CLAY) + flat('M8 4H16L15.5 7Q14 12 13 8Q11 13 10 8L8.4 7Z', CREAM), torch: bar('M12 13 12 22', WOOD, 2.2) + `<g transform="translate(2 -2) scale(.85)">${flame}</g>`, hammer: bar('M6 21 13 9', WOOD, 2) + `<g transform="rotate(30 14 7)">${b(7, 4, 14, 6, GREY, 1.5)}</g>`, food: bowl('#d9913f') + thin('M8 7Q7 5 8 3M12 6Q11 4 12 2M16 7Q15 5 16 3', '#8b9b96', 1.3), gem: p('M7 4H17L22 10 12 21 2 10Z', '#6fc0cf') + thin('M2 10H22M7 4 9 10 12 21 15 10 17 4', '#0004'), medicine: bottle('#e7f2ef', '#69a86a'), sack: p('M9 6Q3 12 5 19Q12 23 19 19Q21 12 15 6Z', HIDE) + p('M8 3H16L15 7H9Z', HIDE) + thin('M8.5 7H15.5', STRAW, 1.8), block: box('#c79a68', thin('M3 12H21M9 7V12M15 12V20', '#0004')), rug: b(3, 6, 18, 12, '#b5653f', 0) + thin('M6 6V18M18 6V18', GOLD, 1.5) + thin('M3 7H1M3 10H1M3 14H1M3 17H1M21 7H23M21 10H23M21 14H23M21 17H23', INK, 1.1) + p('M12 8 15 12 12 16 9 12Z', CREAM),
+  // plants on the map
+  bush, palm, reeds, herb, grain: wheat, gum, crop: wheat,
+  // trades
+  forager: basket + c(9, 10, 1.8, RED) + c(13, 9.5, 1.8, '#4c63b8'), fisher: thin('M4 21 17 3', INK, 3.6) + thin('M4 21 17 3', WOOD, 1.8) + thin('M17 3Q22 8 20 14') + `<g transform="translate(12 13) scale(.48)">${fishArt}</g>`, farmer: wheat, cook: p('M3 10H21V16Q21 21 16 21H8Q3 21 3 16Z', COAL) + o(12, 10, 9, 2.6, '#d9913f') + thin('M8 6Q7 4 8 2M12 6Q11 4 12 2M16 6Q15 4 16 2', '#8b9b96', 1.3), crafter: c(11, 12, 8, RED) + thin('M4 9Q11 11 18 8M4 14Q11 17 19 12M8 5Q13 11 10 19', '#f0b3a6', 1.3) + thin('M18 16Q23 18 20 22', RED, 1.6), builder: `<g transform="translate(0 6) scale(.75)">${bricks('#c4603f')}</g>` + `<g transform="translate(7 -1) scale(.72)">${bar('M6 21 13 9', WOOD, 2)}<g transform="rotate(30 14 7)">${b(7, 4, 14, 6, IRON, 1.5)}</g></g>`, storyteller: p('M3 5Q8 7 13 5V12Q12 18 8 18Q4 18 3 12Z', GOLD) + p('M11 8Q16 10 21 8V15Q20 21 16 21Q12 21 11 15Z', PURPLE) + thin('M6 10H7M9 10H10M6 14Q8 16 10 14M14 13H15M17 13H18M14 18Q16 16 18 18', INK, 1.4),
+  // marks and chronicle
+  sleep: thin('M3 13H10L3 21H10M13 3H20L13 11H20', INK, 4) + thin('M3 13H10L3 21H10M13 3H20L13 11H20', '#8fc3ff', 2.2), ill: thermometer, test: bottle(SKY, '#c26fb5'), think: thought, talk: speech, contact: c(12, 12, 9, BLUE) + flat('M6 7Q9 4 13 5L12 9 8 12 5 11ZM13 12 18 11 19 15 15 19 13 16Z', GREEN), word: speech.replace(/<circle.*$/, '') + thin('M8 13 11 6 14 13M9 11H13M16 9V13', INK, 1.4), arrival: p('M1 19Q2 7 11 6Q18 6 18 12Q17 9 13 11Q10 14 14 17Q18 19 23 18V21H1Z', BLUE) + thin('M4 16Q5 10 10 9', '#fff', 1.4), trade: b(3, 9, 18, 11, RED, 1.5) + thin('M8 9V5H16V9', INK, 1.8) + thin('M3 14H21') + b(10, 12.5, 4, 3, GOLD, .5), fail: [[8, 14, 5], [15, 15, 4.6], [12, 9, 5]].map(([x, y, r]) => c(x, y, r, '#cdd4d1')).join('') + flat('M8 10H16V17H8Z', '#cdd4d1'), discovery: p('M12 1 14.8 9.2 23 12 14.8 14.8 12 23 9.2 14.8 1 12 9.2 9.2Z', GOLD), era: b(3, 18, 18, 3.5, CREAM, .5) + p('M2 8 12 2 22 8Z', CREAM) + [5, 10.5, 16].map(x => b(x, 8, 3, 10, CREAM, 0)).join(''), love: p('M12 21Q1 13 3 7Q5 2 9.5 4Q12 5 12 8Q12 5 14.5 4Q19 2 21 7Q23 13 12 21Z', '#d94f63'), bond: `<circle cx="9" cy="12" r="5.5" fill="none" stroke="${INK}" stroke-width="4"/><circle cx="15" cy="12" r="5.5" fill="none" stroke="${INK}" stroke-width="4"/><circle cx="9" cy="12" r="5.5" fill="none" stroke="${GOLD}" stroke-width="2"/><circle cx="15" cy="12" r="5.5" fill="none" stroke="${GOLD}" stroke-width="2"/>`, strife: bolt, birth: p('M5 13Q5 6 12 6Q19 6 19 13Q19 22 12 22Q5 22 5 13Z', '#f2d9a8') + c(12, 9.5, 5, '#e2ab7e') + dot(10.3, 9.5, .8, INK) + dot(13.7, 9.5, .8, INK) + thin('M10.5 11.8Q12 13 13.5 11.8M12 4.5Q14 3 12.5 2', INK, 1.1) + thin('M6 16 18 19', '#c9a562', 1.5), death: p('M5 21V10Q5 3 12 3Q19 3 19 10V21Z', GREY) + thin('M12 7V14M9 9.5H15', INK, 1.6) + thin('M3 21H21', LEAF, 2.4), isle: o(12, 18, 11, 4.5, BLUE) + o(12, 17, 8, 3, '#ecd9a0') + `<g transform="translate(4 -1) scale(.8)">${palm}</g>`,
+};
+// Resources on the map. Each has four pictures, from used up (0) to full (3), so a deposit visibly shrinks as it's worked.
+const lump = (x, y, k, f, extra = '') => `<g transform="translate(${x} ${y}) scale(${k})">${p('M-7 4Q-8 -1 -5 -4L-1 -7 4 -6 7 -2 7 4Q0 6.5 -7 4Z', f)}${flat('M-4.5 -3.5 -1 -6 3.5 -5.2 0 -2.5Z', '#fff6')}${flat('M0 -2.5 4 -5 6.3 -1.7V3.6Q3 4.8 1 4.8Z', '#0002')}${extra}</g>`;
+const spike = (x, y, h, w, f, t = 0) => `<g transform="translate(${x} ${y}) rotate(${t})">${p(`M${-w} 0V${-h * .65}L0 ${-h} ${w} ${-h * .65}V0Z`, f)}${flat(`M0 ${-h + 1.2} ${w - .6} ${-h * .62}V-.6H0Z`, '#0002')}${thin(`M${-w * .4} -1.5V${-h * .6}`, '#fff9', .9)}</g>`;
+const three = (n, make) => [[12, 9.5, .85], [6.5, 16, .85], [16.5, 16.5, 1]].slice(3 - n).map(([x, y, k], i) => make(x, y, k, i)).join('');
+const rubble = f => [[5, 18, 1.7], [10, 20, 1.3], [15, 18, 1.9], [19, 20, 1.2]].map(([x, y, k]) => o(x, y, k * 1.3, k, f)).join('');
+const veined = (stone, vein, shine) => n => n ? three(n, (x, y, k) => lump(x, y, k, stone, p('M-5 1 -2.5 -2 0 0 -1.5 3 -4 3Z', vein, 'stroke-width=".8"') + p('M2 -4 4.5 -3 4 -.5 1.5 -1Z', vein, 'stroke-width=".8"') + dot(3.5, 2.5, 1.2, vein) + dot(-3, .8, .7, shine))) : rubble(stone);
+const crystals = (rockColour, f) => n => n ? lump(12, 17.5, 1.25, rockColour) + [[12, 14, 12, 2.8, 0], [7, 15.5, 9, 2.3, -22], [17, 15.5, 9.5, 2.3, 20]].slice(0, n).map(([x, y, h, w, t]) => spike(x, y, h, w, f, t)).join('') : rubble(rockColour);
+const mound = (f, dark, extra) => n => { const h = [3, 6.5, 10.5, 14.5][n]; return p(`M1.5 20Q4 ${20 - h * .6} 9 ${20 - h}Q12 ${18.5 - h} 15 ${20 - h}Q20 ${20 - h * .6} 22.5 20Q12 23 1.5 20Z`, f) + flat(`M13 ${20.3 - h}Q19 ${20 - h * .55} 21.5 19.7Q18 21 13.5 21.2Q17 ${20 - h * .4} 13 ${20.3 - h}Z`, dark) + extra(n, 20 - h); };
+const DEPOSITS = {
+  rock: n => n ? three(n, (x, y, k, i) => lump(x, y, k, ['#b3bab6', '#9fa7a3', '#aab2ae'][i])) + thin('M3 21 4 18.5M5 21V19M20 21.5 21 19', LEAF, 1.2) : rubble('#aab2ae'),
+  limestone: n => n ? [[3, 16, 18], [5, 11, 15], [7, 6, 10]].slice(0, n).map(([x, y, w], i) => b(x, y, w, 5, ['#e4dfc9', '#f1edda', '#fbf8ea'][i], 1.5) + thin(`M${x + 3} ${y + 2.5}H${x + 7}M${x + w - 6} ${y + 3}H${x + w - 3}`, '#b9b08d', 1)).join('') : rubble('#ece8d8'),
+  copper: veined('#8f8577', '#35b08c', '#f29a5b'), tin: veined('#6f7683', '#e6edf2', '#fff'), iron: veined('#b9593c', '#7c2f22', '#f0a98a'),
+  coal: n => n ? three(n, (x, y, k) => lump(x, y, k, '#343a40', thin('M-4 0 -1.5 -2.5 1 0M2 2 4 -1', '#9fb4c4', .9))) : rubble('#343a40'),
+  lodestone: n => (n ? three(n, (x, y, k) => lump(x, y, k, '#54506e')) : rubble('#54506e')) + (n ? thin('M3 7Q1.5 4.5 4 2.5M21 7Q22.5 4.5 20 2.5M6.5 7.5Q6 6 7 5M17.5 7.5Q18 6 17 5', '#e05548', 1.5) : ''),
+  flint: n => n ? three(n, (x, y, k) => lump(x, y, k, '#4b525c', flat('M-3 -1 0 -3.5 .8 0 -1.8 2Z', '#9aa6b3'))) : rubble('#4b525c'), chunk: n => n ? lump(12, 15, 1 + n * .12, '#8a5a48', dot(-2, -1, 1.3, '#d08a45') + dot(2.5, 1.5, 1.5, '#d08a45') + dot(1, -2.6, .8, '#f0b888')) : rubble('#8a5a48'),
+  sulphur: crystals('#a89a6a', '#f4d93d'), saltpetre: crystals('#8e8a94', '#efe6fa'),
+  salt: n => n ? [[8, 13.5, 8.5, 8], [2, 16, 6.5, 5.5], [15.5, 15.5, 7, 6]].slice(0, n).map(([x, y, w, h]) => b(x, y, w, h, '#fff', .8) + flat(`M${x + w * .6} ${y + .7}H${x + w - .7}V${y + h - .7}H${x + w * .6}Z`, '#cfe0ea')).join('') + (n > 2 ? b(9, 8, 6, 5.5, '#fff', .8) : '') : rubble('#f4f7f7'),
+  clay: mound('#c06b45', '#0002', (n, top) => n ? thin(`M7 ${top + 4}Q10 ${top + 2.5} 13 ${top + 4}M5 18Q9 16.5 12 18`, '#8c4327', 1.3) + flat(`M8.5 ${top + 1.6}Q11 ${top} 12.5 ${top + 1.3}Q10.5 ${top + 1.6} 9 ${top + 3}Z`, '#f0b08f') : ''),
+  sand: mound('#f0d793', '#c9a65055', (n, top) => (n ? thin(`M6 18.5Q9 17 12 18.5T18 18.5M8 ${top + 4.5}Q10 ${top + 3.3} 12 ${top + 4.5}`, '#c79f50', 1.2) : '') + p('M17 20.5Q16.5 17.5 19 17.5Q21.5 17.5 21 20.5Z', '#f7b9a0', 'stroke-width=".9"')),
+  oil: n => { const k = [.45, .65, .85, 1][n]; return o(12, 15, 10.5 * k, 6 * k, '#1f1a26') + o(9.5, 13.5, 4 * k, 1.5 * k, '#6a4f9a').replace('/>', ' stroke="none"/>') + o(14.5, 16, 3 * k, 1 * k, '#3f8f94').replace('/>', ' stroke="none"/>') + (n > 1 ? c(14, 11.5, 2.2, '#2c2536') + dot(13.4, 10.8, .7, '#cfc4e6') + c(18, 13, 1.4, '#2c2536') : ''); },
+  spring: () => o(12, 14, 10, 6.5, GREY) + o(12, 13.5, 7.5, 4.3, BLUE) + thin('M8 13Q10 11.5 12 13T16 13M10 15.5Q11.5 14.5 13 15.5', '#fff', 1.2),
+  tree: n => n ? b(10.3, 14, 3.4, 8, WOOD, .8) + (n > 1 ? c(7.5, 11.5, 4.8, LEAF) : '') + (n > 2 ? c(16.5, 11.5, 4.8, LEAF) : '') + c(12, 7.5, 6, LEAF) + dot(10, 5.5, 2.3, GREEN) + (n > 1 ? dot(6.5, 10.5, 1.5, GREEN) : '') : b(8, 16, 8, 6, WOOD, 1) + o(12, 16, 4, 1.8, '#e0b983') + thin('M11 16H13'),
+  bush: n => p('M3 17Q1 11 6 10Q7 4 13 6Q19 4 19 10Q24 12 20 18Q12 22 3 17Z', LEAF) + flat('M6.5 11.5Q8 6.5 12.5 7.5Q9 9 8.5 12Z', GREEN) + [[7, 14.5], [15, 14], [11, 10], [17, 10], [11, 17.5], [19, 15]].slice(0, n * 2).map(([x, y]) => c(x, y, 1.9, '#d24a5c')).join(''),
+  palm: n => bar('M12 22Q14 15 12 9', WOOD, 2) + thin('M12 18H14M12.5 14.5H14', DARK, 1) + ['M12 9Q6 3 1 9Q7 8 12 9Z', 'M12 9Q18 3 23 9Q17 8 12 9Z', 'M12 9Q5 9 4 16Q8 11 12 9Z', 'M12 9Q19 9 20 16Q16 11 12 9Z', 'M12 9Q9 3 13 1Q15 5 12 9Z'].map(d => p(d, GREEN)).join('') + [[10, 11], [14, 11], [12, 12.5]].slice(0, n).map(([x, y]) => c(x, y, 1.9, DARK)).join(''),
+  reeds: n => thin(['M9 21V17M13 21V18', 'M7 21Q8 13 6 8M15 21Q15 15 16 11', 'M6 21Q7 12 5 6M12 21V6M17 21Q17 13 19 8', 'M6 21Q7 12 5 6M10 21Q9 14 10 8M14 21V4M18 21Q17 13 20 7'][n], INK, 3) + thin(['M9 21V17M13 21V18', 'M7 21Q8 13 6 8M15 21Q15 15 16 11', 'M6 21Q7 12 5 6M12 21V6M17 21Q17 13 19 8', 'M6 21Q7 12 5 6M10 21Q9 14 10 8M14 21V4M18 21Q17 13 20 7'][n], '#6fae54', 1.5) + [[], [[6, 7], [16, 10]], [[5, 6], [12, 5], [19, 7]], [[5, 6], [10, 8], [14, 4], [20, 7]]][n].map(([x, y]) => o(x, y, 1.5, 2.9, DARK)).join(''),
+  herb: n => thin('M12 21V' + [17, 13, 9, 7][n], INK, 3) + thin('M12 21V' + [17, 13, 9, 7][n], LEAF, 1.6) + [[8, 16, 30], [16, 16, -30], [8.5, 10.5, 45], [15.5, 10.5, -45]].slice(0, [1, 2, 4, 4][n]).map(([x, y, t]) => o(x, y, 4, 2, '#6fb86a', t)).join('') + (n > 2 ? [[12, 5], [9.5, 6], [14.5, 6]].map(([x, y]) => c(x, y, 1.6, '#c79be0')).join('') : ''),
+  grain: n => [[12, 5], [6, 8], [18, 8]].slice(0, n || 1).map(([x, y]) => n ? thin(`M12 22Q${x} 17 ${x} ${y + 3}`, INK, 2.8) + thin(`M12 22Q${x} 17 ${x} ${y + 3}`, '#d3a83e', 1.4) + [[-1.7, 3], [1.7, 3], [-1.7, 0], [1.7, 0], [0, -2.6]].map(([a, q]) => o(x + a, y + q, 1.4, 2, GOLD)).join('') : thin('M9 21V18M12 21V17M15 21V18', '#b08a35', 1.5)).join(''),
+  latex: n => b(10, 11, 4, 11, WOOD, 1) + c(12, 7.5, 6.8, '#2f6f5c') + dot(9.5, 5.5, 2.5, '#4f9a82') + thin('M10 14.5 14 16.5', CREAM, 1.5) + p('M13.5 17H18.5L17.5 21H14.5Z', '#c98a5b') + (n ? flat(`M14.2 ${19.5 - n * .7}H17.8L17.2 20.3H14.8Z`, CREAM) : ''),
+};
+for (const [type, draw] of Object.entries(DEPOSITS)) for (let n = 0; n < 4; n++) ART[`map ${type} ${n}`] = draw(n);
+// Plants change with the seasons: [leaf, light leaf] colours, several where neighbours should differ. Summer is the drawing as it is.
+const FOLIAGE = { Spring: [['#5a9f48', '#8cc665'], ['#5a9f48', '#8cc665'], ['#e29bb4', '#f7cbd8']], Autumn: [['#c9662b', '#ec9a45'], ['#d59a2b', '#f1c654'], ['#a8432f', '#d9703f']], Winter: [['#71877f', '#93a69e']] };
+const SNOW = { tree: n => n ? flat('M6.3 7Q6.5 1.6 12 1.6Q17.5 1.6 17.7 7Q15 5 12.5 6.4Q9.5 4.6 6.3 7Z', '#fff') + (n > 1 ? flat('M3 11Q3.6 7.4 6.4 7.2Q6 10 7 10.6Q5 9.8 3 11Z', '#fff') : '') + (n > 2 ? flat('M21 11Q20.4 7.4 17.6 7.2Q18 10 17 10.6Q19 9.8 21 11Z', '#fff') : '') : '', bush: () => flat('M4 11.5Q5 9.5 7.5 9.8Q8 5.2 13 6.8Q17.5 5.2 18.5 9.5Q15.5 8.6 13 10Q9.5 8.6 8 11.4Q6 10.4 4 11.5Z', '#fff'), latex: () => flat('M5.4 7Q6 1 12 1Q18 1 18.6 7Q15.5 4.8 12.5 6Q9 4.4 5.4 7Z', '#fff'), rock: n => n ? flat('M8 7.5Q10 4.6 13 5.4Q15.5 6 16 8.4Q12 6.8 8 7.5Z', '#fff') : '' };
+const EVERGREEN = ['palm'];
+for (const [season, tints] of Object.entries(FOLIAGE)) for (const type of ['tree', 'bush', 'herb', 'reeds', 'latex', 'rock', ...EVERGREEN]) for (let n = 0; n < 4; n++) tints.forEach(([leaf, light], i) => {
+  const [a, b] = EVERGREEN.includes(type) || (i === 2 && season === 'Spring' && type !== 'tree') ? [LEAF, GREEN] : [leaf, light];
+  ART[`${season}${i} map ${type} ${n}`] = ART[`map ${type} ${n}`].replaceAll(LEAF, a).replaceAll('#2f6f5c', a).replaceAll(GREEN, b).replaceAll('#4f9a82', b).replaceAll('#6fae54', season === 'Spring' ? '#8cc665' : season === 'Autumn' ? '#c9a04a' : '#b9ad8c').replaceAll('#6fb86a', season === 'Spring' ? '#8cc665' : season === 'Autumn' ? '#c9a04a' : '#9fae9c') + (season === 'Winter' ? SNOW[type]?.(n) || '' : '');
+});
+// Which version of a plant to draw. `pick` is any number that stays the same for that plant.
+const seasonal = (id, season, pick) => { const k = `${season}${pick % (FOLIAGE[season]?.length || 1)} ${id}`; return Object.hasOwn(ART, k) ? k : id; };
+ART['one z'] = thin('M6 5H18L6 19H18', INK, 6) + thin('M6 5H18L6 19H18', '#8fc3ff', 3.2);
+function wheatMark() { return thin('M12 18V11M12 13 9.5 11M12 13 14.5 11M12 16 9.5 14M12 16 14.5 14', '#b08a35', 1.2); }
+function rockChip() { return p('M8 19 10 14 14 13 16 19Z', '#dedbd0'); }
+ART['fire logs'] = bar('M4 20 20 17M4 17 20 20', DARK, 2);      // the map draws moving flames on top of these
+ART.bow = thin('M8 2.5 5.5 12 8 21.5', '#e8dfc4', 1.2) + p('M7 1.5Q20 5 20 12Q20 19 7 22.5L6.6 20.6Q16.6 17.5 16.6 12Q16.6 6.5 6.6 3.4Z', WOOD) + bar('M2 12H19', STRAW, 1.1) + p('M18.5 9 23.3 12 18.5 15Z', GREY);
+Object.assign(ART, { flint: p('M3 16 6 8 12 4 19 7 21 14 16 20 8 20Z', '#4b525c') + flat('M7 9 12 5.5 13 11 8.5 14Z', '#8b96a3') + thin('M13 11 18.5 9M13 11 14 18', '#aab4bf', 1), 'iron chunk': p('M3 15 5 8 10 5 15 6.5 20 9 21 16 16 20 7 19.5Z', '#8a5a48') + [[9, 10, 1.5], [15, 11, 1.8], [11, 15.5, 1.7], [17, 16, 1.1]].map(a => dot(...a, '#c9803f')).join('') + thin('M6 9.5 10 7', '#d8b7a6', 1.2),
+  'flint and iron': p('M2 19 4 13 9 11 12 15 10 20 5 21.5Z', '#4b525c') + flat('M5 14 8.5 12.5 9 16 6 17.5Z', '#8b96a3') + p('M13 9 16 4 21 5 22 10 18 13Z', '#8a5a48') + thin('M12 8.5 9.5 5.5M10.5 10 6.5 8.5M14.5 14.5 16 18M13 12.5 18 16', GOLD, 1.5) });
+Object.assign(ART, { hunter: ART.bow, woodcutter: ART['iron axe'], miner: ART['iron pick'], toolmaker: ART.hammer, healer: ART['herbal medicine'], trader: ART['sailing ship'], thinker: thought, sea: ART['sailing ship'], idea: thought, build: ART.hut, home: ART.hut, sick: thermometer, latexTree: gum });
+
+// Prepared and spoilt food is the same drawing, changed by what was done to it.
+const tint = (art, to) => art.replace(/fill="#[0-9a-f]{3,6}"/gi, `fill="${to}"`);
+const foodArt = (id, state) => state === 'cooked' ? `<g transform="translate(2.4 6) scale(.8)">${ART[id]}</g>` + thin('M7 5.5Q5.5 4 7 2.5T7 0M12 5.5Q10.5 4 12 2.5T12 0M17 5.5Q15.5 4 17 2.5T17 0', '#e0662f', 1.7)
+  : state === 'preserved' ? ART[id] + [[5, 5], [19, 6], [6, 19], [18, 19], [12, 3]].map(([x, y]) => p(`M${x - 1.7} ${y - 1.7}h3.4v3.4h-3.4Z`, '#ffffff')).join('')
+  : tint(ART[id], '#8b9a4b') + [[5, 5], [18.5, 4], [20, 17]].map(([x, y]) => c(x, y, 1.5, INK)).join('') + thin('M3.4 3.4 5 5 6.6 3.4M16.9 2.4 18.5 4 20.1 2.4M18.4 15.4 20 17 21.6 15.4', INK, 1);
+for (const id of ['fish', 'meat', 'eggs', 'milk', 'berries', 'coconut', 'wild grain', 'bread', 'cheese']) if (ART[id]) for (const state of ['cooked', 'preserved', 'rotten']) ART[`${id} (${state})`] = foodArt(id, state);
+ART.rot = ART['fish (rotten)'];
+ART.leader = p('M7 15Q1 10 3 4Q8 7 9 14Z', CREAM) + p('M17 15Q23 10 21 4Q16 7 15 14Z', CREAM) + p('M9 15Q8 6 12 1.5Q16 6 15 15Z', '#fff') + p('M10.2 5.6Q11 3 12 1.5Q13 3 13.8 5.6Z', RED) + p('M4 14Q12 17.5 20 14V19Q12 22.5 4 19Z', GOLD) + c(12, 18.3, 1.8, '#6fc0cf');
+// The leader's home wears the leader's feathers and gem, with a string of pennants under the roof.
+const crest = (x, y, k) => `<g transform="translate(${x} ${y}) scale(${k})">${p('M-1 0Q-7 -2 -6 -7Q-2 -5 0 -1Z', CREAM)}${p('M1 0Q7 -2 6 -7Q2 -5 0 -1Z', CREAM)}${p('M-1.8 0Q-2.6 -6 0 -9.5Q2.6 -6 1.8 0Z', RED)}${c(0, 1, 3, GOLD)}${dot(0, 1, 1.3, '#6fc0cf')}</g>`;
+const pennants = (y, xs) => xs.map((x, i) => p(`M${x - 1.5} ${y}H${x + 1.5}L${x} ${y + 3.4}Z`, i % 2 ? GOLD : RED, 'stroke-width=".8"')).join('');
+Object.assign(ART, { 'leader lean-to': ART['lean-to'] + pennants(6, [8.5, 12, 15.5]) + crest(20.3, 5.7, .6), 'leader hut': ART.hut + pennants(12.4, [6.5, 17.5]) + crest(12, 8.6, .75), 'leader stone house': ART['stone house'] + pennants(12.4, [6.5, 17.5]) + crest(12, 8.6, .75) });
+// What lets the smoke out of a home: a squat clay chimney, or a slim pipe with a cap.
+Object.assign(ART, { 'clay stack': p('M6.5 22 7.5 6H16.5L17.5 22Z', CLAY) + p('M5.5 2.5H18.5V7H5.5Z', CLAY) + thin('M8 12H12M12.5 16.5H16.5', '#0004'), 'pipe stack': bar('M12 22V7', WOOD, 4) + p('M5.5 7.5Q12 -1.5 18.5 7.5Z', STRAW) });
+const leaderHome = id => { const k = `leader ${artFor(id, 'structure')}`; return Object.hasOwn(ART, k) ? k : id; };
+ART.male = thin('M14.2 9.8 20 4M14.5 4H20V9.5', '#2b6cb0', 2.8) + `<circle cx="9.5" cy="14.5" r="5.8" fill="none" stroke="#2b6cb0" stroke-width="2.8"/>`;
+ART.female = thin('M12 14.5V22M8.3 18.4H15.7', '#b0375a', 2.8) + `<circle cx="12" cy="8.5" r="5.8" fill="none" stroke="#b0375a" stroke-width="2.8"/>`;
+const BY_NAME = [[/\(rotten\)$/, 'fish (rotten)'], [/bead|necklace|bracelet/, 'bead'], [/pendant|charm|amulet|jewel/, 'pendant'], [/windbreak|wall|fence|screen/, 'windbreak'], [/rattle|shaker/, 'rattle'], [/cushion|pillow/, 'cushion'], [/mat\b|rug|carpet/, 'rug'], [/glue|adhesive|resin|paste|binding/, 'glue'], [/torch|lamp|lantern|candle/, 'torch'], [/fire|hearth|hood/, 'campfire'], [/axe/, 'stone axe'], [/knife|blade|scraper|cutter/, 'sharp flake'], [/spear|harpoon/, 'hunting spear'], [/needle|awl/, 'bone needle'], [/net|trap/, 'fishing net'], [/basket|carrier|bag|pack/, 'basket'], [/sack|pouch/, 'sack'], [/pot|jar|vase|jug/, 'clay pot'], [/bowl|cup|dish/, 'food'], [/drum/, 'drum'], [/flute|pipe|whistle|horn/, 'bone flute'], [/doll|figur|statue|toy/, 'carved figurine'], [/rope|cord|string|twine/, 'cordage'], [/bed|hammock|bunk/, 'reed bed'], [/cloak|coat|cape|shirt|tunic|dress|hat|shoe|sandal|glove|wrap/, 'hide clothes'], [/hammer|mallet|club/, 'hammer'], [/pick|hoe/, 'bone pick'], [/stew|soup|porridge/, 'food'], [/bread|cake/, 'bread'], [/tea|salve|tonic|balm|remedy/, 'medicine'], [/brick|tile/, 'brick'], [/raft|boat/, 'canoe'], [/cart|sled/, 'cart']];
+const BY_KIND = { tool: 'hammer', food: 'food', fun: 'gem', clothing: 'hide clothes', bed: 'cushion', carry: 'basket', container: 'clay pot', medicine: 'medicine', lore: 'writing', material: 'block', structure: 'hut' };
+// Chooses the drawing for anything in the game, including things villagers made up.
+function artFor(id, kind) {
+  if (Object.hasOwn(ART, id)) return id;
+  return BY_NAME.find(([test]) => test.test(String(id).toLowerCase()))?.[1] || BY_KIND[kind] || 'sack';
+}
+const svg = (id, size = 24) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-1 -1 26 26" width="${size}" height="${size}" stroke="${INK}" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round">${ART[id]}</svg>`;
+const artUrls = {};
+const artUrl = id => artUrls[id] ||= `data:image/svg+xml,${encodeURIComponent(svg(id, 64))}`;
+const pic = (id, kind) => `<img class="pic" src="${artUrl(artFor(id, kind))}" alt="">`;
+// On the map each drawing is kept as a bitmap near the size it's shown, which stays sharp and quick.
+const stamps = {};
+function stamp(g, id, x, y, size, scale) {
+  id = artFor(id, 'structure');
+  const need = size * scale, px = need <= 32 ? 32 : need <= 64 ? 64 : need <= 128 ? 128 : 256, key = `${id}@${px}`;
+  let s = stamps[key];
+  if (!s) {
+    s = stamps[key] = document.createElement('canvas'); s.width = s.height = px;
+    const img = new Image(); img.onload = () => { s.getContext('2d').drawImage(img, 0, 0, px, px); };
+    img.src = `data:image/svg+xml,${encodeURIComponent(svg(id, px))}`;
+  }
+  g.drawImage(s, x - size / 2, y - size / 2, size, size);
+}
+
+// What each trade wears, measured from the middle of the villager: head at 0,-9 and body from -4 down to 10.
+// Shapes are [path, fill]; plain lines are [path, null, colour, width].
+const line = (d, f, w = 1) => [[d, null, f, w]], rod = (d, f, w = 1.4) => [[d, null, INK, w + 1.4], [d, null, f, w]];
+const brim = (f, band) => [['M-5 -12.5Q-5 -18 0 -18Q5 -18 5 -12.5Z', f], ...line('M-4.8 -13.6H4.8', band, 1.6), ['M-9 -12Q0 -14.6 9 -12Q0 -9.6 -9 -12Z', f]];
+const cap = f => [['M-6.2 -11Q-6.4 -17 0 -17Q6.4 -17 6.2 -11Q0 -13 -6.2 -11Z', f]];
+const band = f => rod('M-5.7 -11.6Q0 -13.4 5.7 -11.6', f, 1.5);
+const apron = f => [['M-3.4 -3H3.4V1L4.6 8Q0 9.6 -4.6 8L-3.4 1Z', f]];
+const belt = f => line('M-5.6 4H5.6', f, 1.8);
+const handle = 'M8 9V-7';
+const OUTFITS = {
+  forager: { body: [...line('M-4.5 -3 5 4', DARK, 1.4), ['M2.5 3H9.5L8.5 9H3.5Z', STRAW], ['M4 3A1.3 1.3 0 0 1 6 3ZM6 3A1.3 1.3 0 0 1 8 3Z', RED]], hat: [...band(LEAF), ['M-4 -12.5Q-7 -15 -4.5 -17Q-2 -15 -4 -12.5Z', GREEN], ['M0 -13Q-2 -16.5 0 -18Q2 -16.5 0 -13Z', GREEN], ['M4 -12.5Q7 -15 4.5 -17Q2 -15 4 -12.5Z', GREEN]] },
+  fisher: { body: [...line('M-5.5 0H5.5M-5.5 3.5H5.5M-5 7H5', CREAM, 1.3)], hat: brim('#e2d6ae', '#2c7fa3'), tool: [...rod('M7 9 9 -13', WOOD, 1.1), ...line('M9 -13Q12.5 -8 12 -1', '#eef4ee', .7)] },
+  hunter: { body: [['M-6 -2 -2 -4 2 -4 6 -2 4 1 2 -1 0 2 -2 -1 -4 1Z', HIDE], ...line('M-5 -2 5 6', DARK, 1.5), ...belt(DARK)], hat: [['M3 -13Q3 -20 7 -20Q7.5 -15 4.5 -12Z', CREAM], ...band(RED)], tool: [...line('M7 -8V8', CREAM, .7), ...rod('M7 -8Q13 0 7 8', WOOD, 1.3)] },
+  farmer: { body: [['M-4 1H4V9Q0 10.5 -4 9Z', '#5b7fa6'], ...line('M-3.5 1 -4 -3M3.5 1 4 -3', '#5b7fa6', 1.6)], hat: brim(STRAW, RED), tool: [...rod(handle, WOOD, 1.2), ...rod('M5.5 -11V-8Q8 -5 10.5 -8V-11M8 -11V-7', IRON, .8)] },
+  cook: { body: apron('#fff'), hat: [['M-5 -12Q-9 -15 -5.5 -17.5Q-3 -20 0 -18.5Q3 -20 5.5 -17.5Q9 -15 5 -12Z', '#fff'], ...line('M-4.5 -13.3H4.5', '#cfd8d4', 1)], tool: [...rod('M8 8V-3', WOOD, 1.2), ['M5.3 -6H10.7Q10.5 -2.5 8 -2.5Q5.5 -2.5 5.3 -6Z', IRON]] },
+  herder: { body: [['M-6 -2Q-7 0 -6 2Q-7 4 -6 6Q-4 8 -2 6V-3Q-4 -5 -6 -2ZM6 -2Q7 0 6 2Q7 4 6 6Q4 8 2 6V-3Q4 -5 6 -2Z', '#fbf8ee']], hat: [['M-6.5 -10.5Q-8 -13 -5.5 -14.5Q-5 -17.5 -2 -16.8Q0 -18.5 2 -16.8Q5 -17.5 5.5 -14.5Q8 -13 6.5 -10.5Q0 -13 -6.5 -10.5Z', '#fbf8ee']], tool: rod('M8 9V-9Q8 -13 10.5 -12.5Q12.5 -11.5 11 -9', WOOD, 1.2) },
+  trader: { body: [['M-6 -1 -3 -4 6 5 4 8Z', GOLD], ...belt(DARK), ['M2 4H7Q8.5 8.5 4.5 9Q1 8.5 2 4Z', HIDE]], hat: [['M-6 -11.5Q-8 -18 0 -17.5Q9 -18 7 -12.5Q0 -14 -6 -11.5Z', RED], ['M3 -13Q5 -20 9 -19Q8 -15 5 -12.5Z', GOLD]] },
+  woodcutter: { body: [...line('M-3 -3.5V9M0 -4V9.5M3 -3.5V9M-5.5 0H5.5M-5.5 6H5.5', '#1f3f29', 1), ...belt(DARK)], hat: [...cap(RED), ...line('M-5.5 -12Q0 -13.9 5.5 -12', '#fbe9dc', 1.4)], tool: [...rod(handle, WOOD, 1.3), ['M7 -9Q12 -11 12.5 -6Q12 -3 7 -4Z', GREY]] },
+  miner: { body: [...line('M-3 -3.5 -3 4M3 -3.5 3 4', DARK, 1.6), ...belt(DARK)], hat: [['M-7 -11.5Q-6.5 -18 0 -18Q6.5 -18 7 -11.5Q0 -13.5 -7 -11.5Z', GOLD], ['M-1.8 -14.5A1.8 1.8 0 1 1 1.8 -14.5A1.8 1.8 0 1 1 -1.8 -14.5Z', '#fffbe0']], tool: [...rod(handle, WOOD, 1.3), ['M3 -5Q8 -12 13 -5Q8 -8 3 -5Z', IRON]] },
+  toolmaker: { body: apron(DARK), hat: band(CREAM), tool: [...rod('M8 8V-4', WOOD, 1.4), ['M4.5 -7.5H11.5V-3.5H4.5Z', GREY]] },
+  crafter: { body: [...line('M-5 6 -2.5 3 0 6 2.5 3 5 6', GOLD, 1.3), ['M-4 -3Q0 2 4 -3L3 -4Q0 -1 -3 -4Z', '#4f9fd0']], hat: [...cap('#4f9fd0'), ['M5 -12Q10 -13 9.5 -9Q7 -8.5 5 -12Z', '#4f9fd0'], ...line('M-3.5 -14.5H-3.4M0 -15.5H.1M3.5 -14.5H3.6', '#fff', 1.5)], tool: [['M5 4A3.3 3.3 0 1 1 11.6 4A3.3 3.3 0 1 1 5 4Z', RED], ...line('M6 3Q8.5 5 11 2.5M7 6.5Q8 3 10 1.5', '#f0b3a6', .8)] },
+  builder: { body: [['M-5.8 -3H-2.5V9H-5.5ZM5.8 -3H2.5V9H5.5Z', FIRE], ...belt(DARK)], hat: [['M-6 -12Q-6 -18.5 0 -18.5Q6 -18.5 6 -12Z', GOLD], ...line('M0 -18V-13', '#c4962a', 1.3), ['M-8 -12.8H8V-11H-8Z', GOLD]], tool: [...rod('M8 8V-4', WOOD, 1.4), ['M4.5 -8.5H11.5V-3.5H4.5Z', WOOD]] },
+  healer: { body: [...line('M-4 -3Q0 3 4 -3', LEAF, 1.5), ['M0 8Q-4.5 5 0 1.5Q4.5 5 0 8Z', GREEN]], hat: [['M-6.3 -9Q-7.5 -17.5 0 -17.5Q7.5 -17.5 6.3 -9Q5 -13 0 -13Q-5 -13 -6.3 -9Z', '#f7faf6'], ['M0 -13.5Q-2.5 -15 0 -17Q2.5 -15 0 -13.5Z', GREEN]], tool: [['M5.5 3H11.5Q11.5 8.5 8.5 8.5Q5.5 8.5 5.5 3Z', GREY], ...rod('M9 3 11 -1', WOOD, 1)] },
+  storyteller: { body: [['M-6 -3Q-9 4 -8 10H-3.5Q-4 2 -2 -4ZM6 -3Q9 4 8 10H3.5Q4 2 2 -4Z', PURPLE], ...line('M-3 -3Q0 0 3 -3', GOLD, 1.6)], hat: [['M-7.5 -11.5Q-7 -14 -5 -14Q-4 -18.5 1 -18Q6 -17 5.5 -13.5Q7.5 -13 7.5 -11.5Q0 -13.5 -7.5 -11.5Z', PURPLE], ['M4 -14Q6 -20.5 11 -19Q10 -14.5 5 -12.5Z', GOLD]] },
+  leader: { body: [...line('M-4.5 -3Q0 3.5 4.5 -3', GOLD, 1.6), ['M0 .2 1.9 2.4 0 5 -1.9 2.4Z', '#6fc0cf'], ...belt(GOLD)], hat: [['M-5.5 -12Q-9.5 -16 -8 -19.5Q-4.5 -17.5 -3.5 -12.5Z', CREAM], ['M5.5 -12Q9.5 -16 8 -19.5Q4.5 -17.5 3.5 -12.5Z', CREAM], ['M-2.6 -12.5Q-3.2 -19 0 -22.5Q3.2 -19 2.6 -12.5Z', '#fff'], ['M-1.6 -18.6Q-1 -21 0 -22.5Q1 -21 1.6 -18.6Z', RED], ...band(GOLD)], tool: [...rod('M8 9V-11', WOOD, 1.4), ['M5.4 -12.5A2.6 2.6 0 1 1 10.6 -12.5A2.6 2.6 0 1 1 5.4 -12.5Z', GOLD]] },
+  thinker: { body: [['M-1.5 -4H1.5V10H-1.5Z', CREAM], ...line('M-5.5 7.5H-1.5M1.5 7.5H5.5', GOLD, 1.3)], hat: [...band(GOLD), ['M0 -10.8 -2 -13 0 -15.2 2 -13Z', '#6fc0cf']], tool: [['M5.5 -1H11V7H5.5Z', CREAM], ...line('M7 1.5H9.5M7 4H9.5', '#8a7a5c', .8)] },
+};
+const partsSvg = parts => parts.map(([d, f, colour, w]) => f ? `<path d="${d}" fill="${f}" stroke="${INK}" stroke-width=".9"/>` : `<path d="${d}" fill="none" stroke="${colour}" stroke-width="${w}"/>`).join('');
+const paths = new Map();
+// Puts one part of an outfit (body, hat or tool) on a villager on the map.
+function wear(g, trade, part, x, y, size) {
+  const parts = OUTFITS[trade]?.[part]; if (!parts) return;
+  g.save(); g.translate(x, y); g.scale(size, size); g.lineJoin = g.lineCap = 'round';
+  for (const [d, f, colour, w] of parts) {
+    let path = paths.get(d); if (!path) paths.set(d, path = new Path2D(d));
+    if (f) { g.fillStyle = f; g.fill(path); g.strokeStyle = INK; g.lineWidth = .9; } else { g.strokeStyle = colour; g.lineWidth = w; }
+    g.stroke(path);
+  }
+  g.restore();
+}
+const outfit = (trade, part) => partsSvg(OUTFITS[trade]?.[part] || []);
+
+// A living flame standing on x, y: three layers that sway and leap out of step, with sparks and smoke for open fires.
+function fire(g, x, y, size, now, seed = 0, open = true) {
+  const t = now / 1000 + seed * 1.7;
+  g.save(); g.translate(x, y); g.scale(size, size); g.lineJoin = 'round';
+  if (open) for (let i = 0; i < 3; i++) {
+    const k = (t * .33 + i / 3) % 1;
+    g.fillStyle = `rgba(225,228,224,${.3 * Math.sin(k * Math.PI)})`; g.beginPath(); g.arc(Math.sin(t + i * 2) * 2 + k * 5, -17 - k * 20, 1.6 + k * 3.2, 0, 7); g.fill();
+  }
+  [[5.4, 16, '#e8612a'], [3.9, 11.5, FIRE], [2.2, 7, '#ffe07a']].forEach(([w, h, f], i) => {
+    const tall = h * (1 + Math.sin(t * 9 + i * 2) * .1 + Math.sin(t * 14.3 + i) * .08), sway = Math.sin(t * 5.5 + i * 1.3) * 1.7, lick = Math.sin(t * 7.7 + i * 2.4);
+    g.beginPath(); g.moveTo(-w * .55, 0);
+    g.bezierCurveTo(-w * 1.5, -tall * .3, -w * .9 + lick, -tall * .5, -w * .55 + sway * .4, -tall * (.66 + lick * .06));
+    g.quadraticCurveTo(-w * .25, -tall * .5, sway * .3, -tall * .62);
+    g.quadraticCurveTo(w * .1 + sway * .5, -tall * .85, sway, -tall);
+    g.bezierCurveTo(w * .9 + sway * .5, -tall * .65, w * 1.55 - lick * .5, -tall * .3, w * .55, 0); g.closePath();
+    g.fillStyle = f; g.fill(); if (!i) { g.strokeStyle = INK; g.lineWidth = 1.1; g.stroke(); }
+  });
+  if (open) for (let i = 0; i < 4; i++) {
+    const k = (t * .8 + i * .27) % 1;
+    g.fillStyle = `rgba(255,205,96,${1 - k})`; g.beginPath(); g.arc(Math.sin(t * 3 + i * 2.6) * (2 + k * 4), -8 - k * 17, .75, 0, 7); g.fill();
+  }
+  g.restore();
+}
+return { pic, leaderHome, seasonal, stamp, outfit, wear, fire };
+})();

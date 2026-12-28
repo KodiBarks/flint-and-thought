@@ -1,0 +1,1069 @@
+import { fires, lighting, stoke, burnDown } from '../src/fire.js';
+import { effects, cosy } from '../src/originals.js';
+import { marry, SURNAMES } from '../src/family.js';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import { ease } from '../src/homes.js';
+import { Sim, DAY, NAMES } from '../src/sim.js';
+import { RECIPES, RAW, TRADES, PROCESSES } from '../src/items.js';
+import { leader, election, setFocus, agenda, guide } from '../src/leader.js';
+import { wanted } from '../src/problems.js';
+import { makeLaw, dropLaw, settleLaws, settleQuarrels, gather } from '../src/laws.js';
+import { Mind, cleanIdea, parseAction } from '../src/mind.js';
+import { Sea, land, understanding } from '../src/sea.js';
+import { herd } from '../src/animals.js';
+import { ChatAI, AISettings, extractJSON } from '../src/ai.js';
+
+const idea = (name, process, ingredients, purpose = '') => ({ name, process, ingredients, purpose });
+
+test('every recipe is made of real things and reachable from bare hands', () => {
+  const have = new Set(), caps = {}, places = new Set(); let heat = 0;
+  const rawOk = i => (!RAW[i].place || places.has(RAW[i].place)) && (!RAW[i].cap || (caps[RAW[i].cap] || 0) >= (RAW[i].lvl || 1));
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const i in RAW) if (!have.has(i) && rawOk(i)) { have.add(i); grew = true; }
+    for (const r of Object.values(RECIPES)) {
+      assert.ok(TRADES[r.trade] && PROCESSES[r.process], r.id);
+      if (have.has(r.id) || r.heat > heat || (r.cap && !caps[r.cap]) || (r.station && !places.has(r.station)) || !r.needs.every(n => n.any.some(a => have.has(a)))) continue;
+      have.add(r.id); grew = true;
+      for (const [c, l] of Object.entries(r.caps || {})) caps[c] = Math.max(caps[c] || 0, l);
+      if (r.kind === 'structure') { places.add(r.id); heat = Math.max(heat, r.heat_out || 0); }
+    }
+  }
+  assert.deepEqual(Object.keys(RECIPES).filter(r => !have.has(r)), []);
+});
+
+test('the island begins with only bare-handed materials', () => {
+  assert.deepEqual(new Sim({ seed: 1 }).materials().sort(), ['berries', 'coconut', 'flint', 'iron chunk', 'stick', 'stone']);
+});
+
+test('ideas are judged by how the world works', () => {
+  const s = new Sim({ seed: 1 });
+  assert.equal(s.judge(idea('stone knife', 'strike', { stone: 2 }, 'cut things'), 'sharp flake').recipe.id, 'sharp flake');
+  assert.ok(!s.judge(idea('sharp knife', 'heat', { stone: 2 }), 'sharp flake').recipe);
+  for (const k of ['sharp flake', 'cordage']) s.known.push(k);
+  assert.match(s.judge(idea('stone axe', 'bind', { stick: 1, stone: 1 }), 'stone axe').near, /tying/);
+  assert.equal(s.judge(idea('stone axe', 'bind', { stick: 1, 'sharp flake': 1, cordage: 1 }), 'stone axe').recipe.id, 'stone axe');
+  assert.match(s.judge(idea('iron bar', 'heat', { 'iron ore': 2, charcoal: 1 }), 'iron bar').near, /hot enough/);
+  assert.equal(s.judge(idea('woven fish trap', 'weave', { 'plant fibre': 3 }), 'fishing spear').near, undefined);
+  assert.deepEqual(s.judge(idea('moon ladder', 'mix', { berries: 1 }), 'free'), {});
+});
+
+for (const seed of [11, 12]) test(`island ${seed} thrives, specialises and raises children`, () => {
+  const s = new Sim({ seed });
+  for (let i = 0; i < DAY * 50; i++) {
+    s.tick();
+    for (const [k, n] of Object.entries(s.stock)) assert.ok(n > 0 && Number.isFinite(n), `${k}: ${n}`);
+  }
+  assert.ok(s.villagers.length >= 12, `population ${s.villagers.length}`);
+  assert.ok(s.stats.births >= 3);
+  assert.ok(s.known.length > 25);
+  assert.ok(new Set(s.adults().map(v => v.trade)).size >= 8);
+  for (const v of s.villagers) if (v.partner) { const p = s.v(v.partner); assert.ok(v.age >= 18 && p.age >= 18 && !s.isKin(v, p)); }
+});
+
+test('romance is never possible for anyone under 18 or between relatives', () => {
+  const s = new Sim({ seed: 3 }), [f, m] = s.villagers;
+  f.attracted = ['m']; m.attracted = ['f']; m.age = 20; f.age = 17.9;
+  assert.equal(s.couldPair(f, m), false);
+  f.age = 18; assert.equal(s.couldPair(f, m), true);
+  m.parents = f.parents = [999]; assert.equal(s.couldPair(f, m), false);
+});
+
+test('an original invention can be the first answer to a problem', () => {
+  const s = new Sim({ seed: 1 }), v = s.villagers[0];
+  s.known.push('sharp flake'); s.buildBoard();
+  const e = { idea: idea('fish trap', 'weave', { 'plant fibre': 3 }), puzzle: 'fishing spear', byName: v.name };
+  s.discoverCustom(v, e, { kind: 'tool', cap: 'fish', value: 60 });
+  assert.ok(s.knows('fish trap') && s.accessible('fish'));
+  s.discoverCustom(v, { ...e, idea: idea('ore smasher', 'bind', { stone: 2 }) }, { kind: 'tool', cap: 'mine', value: 100 });
+  assert.ok(!s.knows('ore smasher'));
+});
+
+test('a saved island carries on', () => {
+  const s = new Sim({ seed: 5 });
+  for (let i = 0; i < DAY * 6; i++) s.tick();
+  const t = Sim.load(JSON.parse(JSON.stringify(s)));
+  assert.equal(t.day, s.day); assert.deepEqual(t.known, s.known);
+  for (let i = 0; i < DAY * 3; i++) t.tick();
+  assert.ok(t.villagers.length >= 8);
+});
+
+test('model replies are parsed and cleaned safely', () => {
+  assert.deepEqual(extractJSON('<think>{no}</think>Sure! ```json\n{"a": "x}y", "b": [1,],}\n```'), { a: 'x}y', b: [1] });
+  assert.equal(extractJSON('no json'), null);
+  const sm = new Sim({ seed: 1 }), jobs = [{ key: 'gather:stick', text: 'Gather stick' }];
+  assert.equal(parseAction('J1', jobs, sm).job, 'gather:stick'); assert.equal(parseAction('J9', jobs, sm), null);
+  assert.equal(parseAction(`TALK ${sm.villagers[2].name}`, jobs, sm).who, sm.villagers[2].id); assert.equal(parseAction('constructor', jobs, sm), null);
+  assert.equal(parseAction(`TALK to ${sm.villagers[3].name} (friend)`, jobs, sm).who, sm.villagers[3].id);
+  const mats = ['stick', 'stone', 'plant fibre'];
+  assert.deepEqual(cleanIdea({ name: 'Axe', process: 'Bind', ingredients: { Sticks: 1, stones: '2' } }, mats).ingredients, { stick: 1, stone: 2 });
+  assert.equal(cleanIdea({ name: 'Laser', process: 'bind', ingredients: { uranium: 1 } }, mats), null);
+  assert.equal(cleanIdea({ name: 'x', process: 'constructor', ingredients: { stick: 1 } }, mats), null);
+});
+
+// A stand-in for NVIDIA's API, so the whole AI path is exercised without a key.
+async function fakeNvidia(handler, run) {
+  const srv = http.createServer(async (q, r) => { let t = ''; for await (const c of q) t += c; const [code, body, h] = handler(JSON.parse(t), q); r.writeHead(code, h); r.end(typeof body === 'string' ? body : JSON.stringify(body)); });
+  await new Promise(ok => srv.listen(0, '127.0.0.1', ok));
+  try { return await run(`http://127.0.0.1:${srv.address().port}/v1`); } finally { srv.closeAllConnections(); srv.close(); }
+}
+const answer = o => [200, { choices: [{ message: { content: JSON.stringify(o) } }], usage: { total_tokens: 10 } }];
+const settle = () => new Promise(r => setTimeout(r, 4));
+
+// Plays a sensible hand: reads each person's needs from the prompt and answers in codes.
+function planner(usr) {
+  const hour = +usr.match(/time is (\d+)/)[1], people = usr.split('YOU ARE\n')[1].split('\n\n')[0].split('\n'), jobs = usr.match(/^J\d+/gm) || [];
+  assert.equal(people.length, 1, 'one villager per call');
+  assert.ok(!/EAT|DRINK|SLEEP/.test(usr), 'the body looks after itself');
+  let plan;
+  people.forEach(l => {
+    const i = l.charCodeAt(0) + l.charCodeAt(1), act = [];
+    if (hour >= 18) { const m = l.match(/Could TALK to: ([\w ]+) \(/); act.push(m ? `TALK ${m[1]}` : 'PLAY', 'PLAY'); }
+    else act.push(/Too small/.test(l) ? 'PLAY' : jobs[(i * 3) % jobs.length], jobs[i % jobs.length], 'REST');
+    plan = { do: act.slice(0, 6), thought: 'I will work', goal: 'Be useful', trade: l.match(/(?:"keep"|"trade"): (\w+)/)?.[1] };
+  });
+  return plan;
+}
+const rig = (base, extra = {}) => new ChatAI({ NVIDIA_API_KEY: 'test', NVIDIA_BASE_URL: base, AI_REQUESTS_PER_MINUTE: '100000', AI_CONCURRENCY: '8', ...extra });
+async function play(s, m, ticks, limit = 20000) {
+  let done = 0;
+  for (let i = 0; i < limit && done < ticks; i++) { if (m.ready()) { s.tick(); done++; } else await new Promise(r => setTimeout(r, 1)); }
+  return done;
+}
+
+test('the AI plans every action, talks, takes trades, invents and judges', async () => {
+  const kinds = { plan: 0, talk: 0, invent: 0, judge: 0 };
+  await fakeNvidia((b, q) => {
+    assert.equal(q.headers.authorization, 'Bearer test'); assert.equal(q.url, '/v1/chat/completions');
+    assert.equal(b.chat_template_kwargs.enable_thinking, false);
+    const [sys, usr] = b.messages.map(m => m.content);
+    assert.ok(!/undefined|NaN|\[object/.test(sys + usr), usr);
+    if (sys.includes('You control')) { kinds.plan++; return answer(planner(usr)); }
+    if (sys.includes('laws of nature')) { kinds.judge++; return answer({ works: true, reason: 'ok', kind: 'fun', value: 50, description: 'a game' }); }
+    if (sys.includes('inventive mind')) { kinds.invent++; return answer(kinds.invent % 2 ? { thought: 'hm', name: 'sharp edge knife', purpose: 'cut', process: 'strike', ingredients: { stone: 2 } } : { thought: 'fun', name: `pebble game ${kinds.invent}`, purpose: 'play', process: 'grind', ingredients: { coconut: 1, berries: 1 } }); }
+    if (sys.includes('conversations')) { kinds.talk++; return answer({ talks: [...usr.matchAll(/CONVERSATION (\d+): (\w+)/g)].map(m => ({ n: +m[1], lines: [{ who: m[2], text: 'Hello <b>friend</b>' }], feeling: 3, memory: 'We talked' })) }); }
+    return answer({});
+  }, async base => {
+    const s = new Sim({ seed: 4 }), m = new Mind(rig(base), s);
+    s.chooseTask = s.instinctIdea = () => assert.fail('instinct must never act');
+    assert.equal(await play(s, m, DAY * 4), DAY * 4, 'time kept moving');
+    for (const [k, n] of Object.entries(kinds)) assert.ok(n > 0, `${k} never asked`);
+    assert.ok(s.knows('sharp flake'));
+    assert.ok(Object.keys(s.custom).length > 0, 'an original invention was accepted');
+    assert.ok(s.adults().every(v => v.trade), 'everyone chose a trade');
+    assert.ok(s.villagers.length >= 14, 'people looked after themselves');
+    assert.ok(s.villagers.every(v => v.needs.energy > 0), 'people sleep');
+    assert.ok(new Set(s.adults().map(v => v.trade)).size >= 9, 'trades are spread out');
+    assert.ok(s.log.some(l => l.type === 'talk'), 'conversations reach the chronicle');
+    assert.ok(kinds.plan < 15 * 4 * 12, `calls stay reasonable: ${kinds.plan}`);
+  });
+});
+
+test('time stands still while the AI is slow, throttled, silent or off, then resumes', async () => {
+  let mode = 'throttle', hits = 0;
+  await fakeNvidia(b => {
+    hits++;
+    if (mode === 'throttle') return [429, 'slow down', { 'retry-after': '30' }];
+    if (mode === 'nonsense') return answer({ do: ['FLY'] });
+    return b.messages[0].content.includes('You control') ? answer(planner(b.messages[1].content)) : answer({});
+  }, async base => {
+    const ai = rig(base), s = new Sim({ seed: 4 }), m = new Mind(ai, s), t0 = s.tickNo;
+    s.chooseTask = s.instinctIdea = () => assert.fail('instinct must never act');
+    assert.equal(await play(s, m, 5, 150), 0); assert.equal(s.tickNo, t0);
+    assert.match(ai.error, /rate limit/); assert.ok(hits <= 8, `kept hammering: ${hits}`);
+    // Answers that make no sense hold time up only briefly. People then take it easy, and never do work the AI didn't choose.
+    mode = 'nonsense'; ai.pauseUntil = 0;
+    assert.equal(await play(s, m, 5, 3000), 5); assert.ok(s.villagers.every(v => !v.job));
+    for (const v of s.villagers) { v.plan = []; v.steps = []; }
+    mode = 'ok'; ai.enabled = false;
+    assert.equal(await play(s, m, 5, 100), 0);
+    ai.enabled = true; ai.pauseUntil = 0;
+    assert.equal(await play(s, m, 100), 100);
+  });
+  await fakeNvidia(() => [401, 'no'], async base => {
+    const ai = rig(base), s = new Sim({ seed: 4 }), m = new Mind(ai, s);
+    assert.equal(await play(s, m, 5, 100), 0); assert.equal(ai.ready, false); assert.match(ai.error, /rejected/);
+  });
+});
+
+test('calls stay under the per-minute limit, and time waits for it', async () => {
+  let hits = 0;
+  await fakeNvidia(b => { hits++; return b.messages[0].content.includes('You control') ? answer(planner(b.messages[1].content)) : answer({}); }, async base => {
+    const s = new Sim({ seed: 4 }), m = new Mind(rig(base, { AI_REQUESTS_PER_MINUTE: '7' }), s);
+    assert.ok(await play(s, m, DAY, 1500) < DAY);
+    assert.equal(hits, 7);
+  });
+});
+for (const seed of [21, 22]) test(`island pair ${seed}: contact, language, money, herds and saving`, () => {
+  let s = new Sea({ seed });
+  const goods = () => s.islands.every(i => Object.values(i.stock).every(n => n > 0 && Number.isFinite(n)));
+  assert.ok(!s.islands[0].accessible('tin ore') && !s.islands[0].local('tin ore') && !s.islands[1].local('copper ore'));
+  const names = s.islands.flatMap(i => i.villagers.map(v => v.name));
+  assert.equal(new Set(names).size, names.length, 'nobody shares a name');
+  let met = 0, coinDay = 0, needDay = 0;
+  // Long enough for both to reach bronze and to share some words, which takes some villages longer than others.
+  for (let i = 0; i < DAY * 65 || (i < DAY * 95 && !(s.islands.every(i => i.knows('bronze ingot')) && Object.keys(s.islands[0].tie.words).length >= 8)); i++) {
+    s.tick();
+    const [a, b] = s.islands;
+    if (!met && a.tie.contact) { met = a.day; assert.ok(a.boat() || b.boat(), 'contact needs a boat'); assert.ok(understanding(a, a.villagers[0]) < 0.2); }
+    if (!met) assert.ok(!a.knows('bronze ingot') && !b.knows('bronze ingot'), 'bronze needs both islands');
+    if (!needDay && a.tie.moneyNeeded) needDay = a.day;
+    if (!coinDay && (a.knows('coin') || b.knows('coin'))) { coinDay = a.day; assert.ok(needDay, 'money only follows need'); }
+    if (i % DAY === 0) assert.ok(goods());
+    if (i === DAY * 40) s = Sea.load(JSON.parse(JSON.stringify(s)));
+  }
+  const [a, b] = s.islands;
+  assert.equal(a.tie, b.tie, 'both islands share one history after loading');
+  assert.ok(met && a.tie.deals.length > 3);
+  assert.ok(Object.keys(a.tie.words).length >= 8);
+  for (const w of Object.values(a.tie.words)) assert.match(w.word, /^[a-z]{4,5}$/);
+  assert.ok(s.islands.every(i => i.knows('bronze ingot')));
+  assert.ok(s.islands.some(i => herd(i).length > 2));
+  for (const i of s.islands) { assert.ok(i.animals.length < 160, `herd of ${i.animals.length}`); assert.ok(i.villagers.every(v => i.walkable(v.x, v.y)), 'nobody is stranded at sea'); JSON.stringify(i.snapshot()); }
+});
+
+test('an old single-island save gains a neighbour and keeps its people', () => {
+  const old = JSON.parse(JSON.stringify(new Sim({ seed: 9 })));
+  delete old.animals; delete old.name; old.world.nodes = old.world.nodes.filter(n => n.type !== 'oil');
+  const s = Sea.load(old, { villagers: 6 });
+  assert.deepEqual(s.islands[0].villagers.map(v => v.name), old.villagers.map(v => v.name));
+  for (let i = 0; i < DAY * 3; i++) s.tick();
+  assert.ok(s.islands[0].animals.length > 20 && s.islands[1].villagers.length >= 5);
+});
+
+test('AI voices meetings and names the shared tongue', async () => {
+  await fakeNvidia(b => {
+    const [sys, usr] = b.messages.map(m => m.content);
+    assert.ok(!/undefined|NaN|\[object/.test(sys + usr), usr);
+    if (sys.includes('different islands')) return answer({ lines: [{ who: usr.match(/HOST: (\w+)/)[1], text: 'You. Boat. Good?' }], goodwill: 1 });
+    return answer({ name: 'Takeli' });
+  }, async base => {
+    const s = new Sea({ seed: 21 }), [a, b] = s.islands, m = new Mind(rig(base), a), v = a.villagers[0];
+    land(a, b, v, {});
+    const parley = a.asks.find(q => q.type === 'parley');
+    assert.ok(parley); await m.handle(parley);
+    assert.ok(a.log.concat(b.log).filter(l => l.type === 'talk' && l.text.includes('You. Boat.')).length === 2, 'both islands hear it');
+    for (let i = 0; i < 40 && !a.tie.tongue; i++) land(a, b, v, {});
+    const naming = a.asks.find(q => q.type === 'name');
+    assert.ok(naming, 'enough voyages settle a common tongue'); await m.handle(naming);
+    assert.equal(a.tie.tongue.name, 'Takeli');
+  });
+});
+
+test('other providers and local models work, and never see the NVIDIA key', async () => {
+  const seen = [];
+  await fakeNvidia((b, q) => { seen.push([b, q.headers.authorization]); return answer({ ok: 1 }); }, async base => {
+    const ai = new ChatAI({ NVIDIA_API_KEY: 'secret', AI_BASE_URL: base, AI_MODEL: 'small', AI_REQUESTS_PER_MINUTE: '1' });
+    assert.ok(ai.ready && ai.local && ai.name === 'Local AI');
+    for (let i = 0; i < 3; i++) { assert.ok(ai.free, 'no call limit on this computer'); await ai.json('a', 'b'); }
+    assert.equal(seen[0][0].model, 'small'); assert.equal(seen[0][1], undefined);
+  });
+  const far = new ChatAI({ NVIDIA_API_KEY: 'secret', AI_BASE_URL: 'https://ai.example/v1', AI_MODEL: 'm' });
+  assert.equal(far.ready, false); assert.match(far.error, /No key for ai\.example/); assert.equal(far.key, '');
+  assert.equal(new ChatAI({ NVIDIA_API_KEY: 'k' }).name, 'NVIDIA');
+});
+
+test('bodies look after themselves between planned actions, then the plan carries on', () => {
+  const s = new Sim({ seed: 4 }), v = s.villagers[0];
+  s.aiOn = true; s.tickNo = 10 * 6; v.steps = []; v.needs.water = 30; v.needs.energy = 80; v.needs.food = 90;
+  v.plan = [{ kind: 'play', text: 'play' }];
+  assert.ok(!s.prepare().includes(v)); assert.match(v.doing, /drink/i); assert.equal(v.plan.length, 1, 'plan is kept');
+  v.steps = []; v.needs.water = 100;
+  s.prepare(); assert.equal(v.plan.length, 0, 'then it carries on');
+  v.steps = []; assert.ok(s.prepare().includes(v), 'then ready to think');
+  s.tickNo = 22 * 6; v.needs.energy = 40; v.plan = [{ kind: 'play', text: 'play' }];
+  assert.ok(!s.prepare().includes(v)); assert.equal(v.steps.at(-1).do, 'sleep'); assert.equal(v.plan.length, 0);
+});
+
+test('a local model and the cloud share the work, and either can carry on alone', async () => {
+  const seen = { cloud: {}, local: {} }; let down = '';
+  const serve = who => (b, q) => {
+    const [sys, usr] = b.messages.map(m => m.content), k = sys.includes('You control') ? 'plan' : sys.includes('inventive') ? 'invent' : 'other';
+    if (down === who) return [429, 'busy', { 'retry-after': '30' }];
+    if (who === 'local') assert.equal(q.headers.authorization, undefined);
+    seen[who][k] = (seen[who][k] || 0) + 1;
+    return answer(k === 'plan' ? planner(usr) : k === 'invent' ? { thought: 'hm', name: 'sharp edge knife', purpose: 'cut', process: 'strike', ingredients: { stone: 2 } } : {});
+  };
+  await fakeNvidia(serve('cloud'), cloud => fakeNvidia(serve('local'), async local => {
+    const { ai } = new AISettings({ NVIDIA_API_KEY: 'test', NVIDIA_BASE_URL: cloud, AI_REQUESTS_PER_MINUTE: '100000', LOCAL_AI_URL: local, LOCAL_AI_MODEL: 'small' });
+    const s = new Sim({ seed: 4 }), m = new Mind(ai, s);
+    assert.equal(await play(s, m, DAY), DAY);
+    assert.ok(seen.local.plan > 10 && seen.cloud.invent > 0, JSON.stringify(seen));
+    assert.ok(!seen.local.invent && !seen.local.other, 'the small model only plans');
+    for (const who of ['cloud', 'local']) {
+      down = who; assert.equal(await play(s, m, 40), 40, `time moves with ${who} throttled`);
+      ai.cloud.pauseUntil = ai.helper.pauseUntil = 0;
+    }
+    down = 'cloud'; ai.cloud.backoff = 40000; ai.cloud.pauseUntil = Date.now() + 1e5; seen.local = {};
+    // Nobody has to have an idea on any one day, so allow a few.
+    for (let d = 0; d < 10 && !seen.local.invent; d++) assert.equal(await play(s, m, DAY), DAY);
+    assert.ok(seen.local.invent > 0, 'the Mac covers inventing while the cloud is out');
+    ai.cloud.backoff = ai.cloud.pauseUntil = 0;
+    down = ''; ai.enabled = false; assert.equal(await play(s, m, 5, 60), 0, 'off means off');
+    ai.enabled = true; assert.equal(await play(s, m, 5), 5);
+    assert.ok(ai.status().ok > 0);
+  }));
+});
+
+test('after being throttled, calls resume one at a time and more slowly', async () => {
+  let busy = true;
+  await fakeNvidia(() => busy ? [429, 'busy'] : answer({ ok: 1 }), async base => {
+    const ai = rig(base, { AI_REQUESTS_PER_MINUTE: '30' });
+    await Promise.allSettled([1, 2, 3, 4].map(() => ai.json('a', 'b')));
+    assert.equal(ai.pace, 21, 'one burst counts once');
+    ai.pauseUntil = 0; busy = false; assert.ok(ai.free);
+    const probe = ai.json('a', 'b'); assert.equal(ai.free, false, 'one test call only');
+    await probe; assert.ok(ai.free && ai.pace > 21 && ai.pace < 30);
+  });
+});
+
+test('everyone wakes with a plan already made, even when the AI is slow', async () => {
+  await fakeNvidia(b => b.messages[0].content.includes('You control') ? answer(planner(b.messages[1].content)) : answer({}), async base => {
+    const ai = rig(base, { AI_CONCURRENCY: '2' }), s = new Sim({ seed: 4 }), m = new Mind(ai, s), json = ai.json.bind(ai);
+    ai.json = async (...a) => { const r = await json(...a); await new Promise(ok => setTimeout(ok, 8)); return r; };
+    let woke = 0, unready = 0, asleep = new Set();
+    for (let t = 0, i = 0; t < DAY * 3 && i < 60000; i++) {
+      if (!m.ready()) { await new Promise(ok => setTimeout(ok, 1)); continue; }
+      const h = s.hour; s.tick(); t++;
+      for (const v of s.villagers) {
+        const now = v.steps.some(x => x.do === 'sleep');
+        if (asleep.has(v.id) && !now && h >= 5 && h < 12) { woke++; if (!v.plan?.length) unready++; }
+        now ? asleep.add(v.id) : asleep.delete(v.id);
+      }
+    }
+    assert.ok(woke > 25, `woke ${woke}`); assert.equal(unready, 0, `${unready} of ${woke} woke with no plan`);
+  });
+});
+
+test('a slow local model gets shorter work: compact plans and one conversation at a time', async () => {
+  let talks = 0, plans = 0;
+  await fakeNvidia(b => {
+    const [sys, usr] = b.messages.map(m => m.content);
+    if (sys.includes('You control')) { plans++; assert.match(sys, /separated by commas/); const p = planner(usr); return answer({ ...p, do: p.do.join(', ') }); }
+    if (sys.includes('conversations')) { talks++; assert.equal(usr.match(/CONVERSATION \d/g).length, 1); }
+    return answer({});
+  }, async base => {
+    const s = new Sim({ seed: 4 }), m = new Mind(new ChatAI({ AI_BASE_URL: base, AI_MODEL: 'small' }), s);
+    assert.equal(await play(s, m, DAY), DAY); assert.ok(plans > 15 && talks > 0, `${plans} ${talks}`);
+  });
+});
+
+test('an island in the background needs one call a day, never two at once, and swaps back cleanly', async () => {
+  const calls = { whole: 0, solo: 0, talk: 0, other: 0 }; let open = 0, most = 0; const days = [];
+  await fakeNvidia(b => {
+    const [sys, usr] = b.messages.map(m => m.content);
+    if (sys.includes('whole survival village')) {
+      calls.whole++; days.push(+usr.match(/day (\d+)/)[1]); assert.ok(!/undefined|NaN|\[object/.test(sys + usr), usr);
+      const jobs = usr.match(/^J\d+/gm), lines = usr.split('EVERYONE\n')[1].split('\n'), plans = {}, trades = {};
+      lines.forEach((l, i) => { const n = l.split(':')[0]; plans[n] = [jobs[i % jobs.length], jobs[(i + 1) % jobs.length], `TALK ${lines[(i + 1) % lines.length].split(':')[0]}`, 'PLAY'].join(', '); const t = l.match(/"trade": (\w+)/)?.[1]; if (t) trades[n] = t; });
+      return answer({ plans, trades });
+    }
+    if (sys.includes('You control')) { calls.solo++; return answer(planner(usr)); }
+    if (sys.includes('conversations')) { calls.talk++; return answer({ talks: [] }); }
+    calls.other++; return answer({ name: 'sharp edge knife', purpose: 'cut', process: 'strike', ingredients: { stone: 2 } });
+  }, async base => {
+    const ai = rig(base), s = new Sim({ seed: 4 }), m = new Mind(ai, s), json = ai.json.bind(ai);
+    ai.json = async (...a) => { most = Math.max(most, ++open); try { return await json(...a); } finally { open--; } };
+    s.chooseTask = s.instinctIdea = () => assert.fail('instinct must never act');
+    m.background = true;
+    for (let t = 0, i = 0; t < DAY * 4 && i < 20000; i++) { if (m.ready()) { s.tick(); t++; } await new Promise(ok => setTimeout(ok, 1)); }
+    assert.equal(calls.solo, 0); assert.equal(calls.talk, 0); assert.equal(most, 1, 'one call at a time');
+    assert.ok(calls.whole >= 4 && calls.whole <= 6, `${calls.whole} island calls in 4 days: ${days}`);
+    assert.ok(s.villagers.length >= 14 && s.villagers.every(v => v.needs.energy > 0));
+    m.background = false;
+    assert.equal(await play(s, m, DAY), DAY); assert.ok(calls.solo > 15, 'watched again: one call each');
+    const json2 = JSON.parse(JSON.stringify(s)); assert.ok(json2);
+  });
+});
+
+test('illness has a name and a true cause, and old saves gain one', () => {
+  const s = new Sim({ seed: 4 }), v = s.villagers[0], causes = new Set();
+  for (let i = 0; i < 60; i++) { v.trade = null; v.sick = false; s.fallIll(v); causes.add(v.sick.cause); assert.ok(v.sick.name && v.sick.kind); }
+  assert.ok(![...causes].some(c => /cut|winter|caught/.test(c)), [...causes].join());
+  assert.match(s.log.at(-1).text, /falls ill with .+, from .+\./);
+  const o = s.villagers[1]; o.sick = { kind: 'cold', name: 'a bad cold', cause: 'x', day: 1 }; causes.clear();
+  for (let i = 0; i < 60; i++) { v.sick = false; s.fallIll(v); causes.add(v.sick.cause); }
+  assert.ok(causes.has(`caught from ${o.name}`)); assert.ok(!s.log.some(l => l.text.includes('from caught')));
+  s.recover(v, 'herbal medicine', o); assert.equal(v.sick, false); assert.match(s.log.at(-1).text, /recovers from .+, treated with herbal medicine by /);
+  const old = JSON.parse(JSON.stringify(s)); old.villagers[2].sick = true;
+  const w = Sim.load(old).villagers[2]; assert.ok(w.sick.name && w.sick.cause);
+});
+
+test('the map can say what each resource is good for and how much is left', () => {
+  const s = new Sim({ seed: 7 }), before = s.snapshot();
+  const of = (snap, node, item) => snap.resources[node].find(g => g.item === item);
+  assert.deepEqual(of(before, 'bush', 'berries').uses, ['eating']);
+  assert.deepEqual(of(before, 'copper', 'copper ore'), { item: 'copper ore', uses: [], can: false });
+  assert.deepEqual(of(before, 'rock', 'stone').uses, []);
+  s.known.push('sharp flake');
+  assert.deepEqual(of(s.snapshot(), 'rock', 'stone').uses, ['sharp flake']);
+  assert.equal(of(s.snapshot(), 'reeds', 'plant fibre').can, true);
+  const n = s.world.nodes.find(n => n.type === 'rock'); n.amount = 12.7;
+  assert.deepEqual(s.snapshot().nodes.find(x => x[0] === n.id).slice(6), [12, n.max, n.regrow]);
+});
+
+test('raw flesh can poison, cooked food never does, and the village learns from it', () => {
+  const s = new Sim({ seed: 6 }), v = s.villagers[0], meals = (item, n) => { let ill = 0; for (let i = 0; i < n; i++) { s.stock = { [item]: 5 }; v.sick = false; v.needs.food = 10; s.rawLesson = null; s.eat(v); if (v.sick) { ill++; assert.equal(v.sick.cause, `eating raw ${item}`); } } return ill; };
+  s.known.push('campfire', 'grilled food', 'preserved food');
+  assert.ok(meals('fish', 200) > 20); assert.ok(meals('meat', 200) > 20);
+  for (const safe of ['fish (cooked)', 'meat (preserved)', 'berries', 'coconut']) assert.equal(meals(safe, 100), 0, safe);
+  // Safe food goes first, and once bitten people leave raw flesh alone unless they're starving.
+  s.stock = { fish: 5, berries: 9 }; v.sick = false; v.needs.food = 60; s.eat(v); assert.equal(s.stock.fish, 5);
+  s.rawLesson = { item: 'fish', name: v.name, day: 1 };
+  s.stock = { fish: 5 }; v.needs.food = 45; s.eat(v); assert.equal(s.stock.fish, 5);
+  v.needs.food = 10; s.eat(v); assert.ok((s.stock.fish || 0) < 5);
+  // The lesson becomes the problem inventors most often work on.
+  const t = new Sim({ seed: 6 }); t.known.push('sharp flake', 'campfire', 'fishing spear', 'digging stick', 'lean-to'); t.structures.push({ id: 999, type: 'campfire', x: 1, y: 1 }); t.stock = { fish: 30, stone: 5 }; t.rawLesson = { item: 'fish', name: 'Ada', day: 1 };
+  const picks = Array.from({ length: 60 }, () => t.choosePuzzle(t.villagers[0])).filter(p => p.id === 'grilled food');
+  assert.ok(picks.length > 15, `${picks.length}`); assert.match(picks[0].text, /Ada fell ill from eating raw fish/);
+});
+
+test('what grows comes back, what is mined does not, and a village copes when it runs out', () => {
+  const s = new Sim({ seed: 3 }), of = t => s.world.nodes.filter(n => n.type === t);
+  of('rock')[0].amount = 5; of('bush')[0].amount = 0;
+  s.villagers = s.villagers.slice(0, 2); for (let i = 0; i < DAY; i++) s.tick();
+  assert.ok(of('rock')[0].amount <= 5); assert.ok(of('bush')[0].amount > 0);
+  // Every stone gone: nobody is sent to look for it, but stores and imports still count.
+  for (const n of of('rock')) n.amount = 0;
+  for (let i = 0; i < DAY; i++) s.tick();
+  s.stock.stone = 0; s.imports = []; s.buildBoard();
+  assert.equal(s.accessible('stone'), false); assert.ok(!s.board.some(j => j.kind === 'gather' && j.item === 'stone'));
+  s.stock.stone = 2; assert.equal(s.accessible('stone'), true);
+  // Older saves had refilling deposits.
+  const old = JSON.parse(JSON.stringify(new Sim({ seed: 3 }))), n = old.world.nodes.find(n => n.type === 'salt'); Object.assign(n, { amount: 20, max: 30, regrow: 15 });
+  const m = Sim.load(old).world.nodes.find(x => x.id === n.id); assert.deepEqual([m.amount, m.max, m.regrow], [150, 160, 0]);
+});
+
+test('families claim homes together and avoid strangers', async () => {
+  const { settle, residents, unwelcome, nightAtHome, unsettled } = await import('../src/homes.js');
+  const s = new Sim({ seed: 8 }); s.known.push('lean-to'); s.villagers = s.villagers.filter(v => v.age >= 18).slice(0, 5); s.rel = {}; s.structures = [];
+  const [a, b, c, d, e] = s.villagers; a.partner = b.id; b.partner = a.id; for (const v of s.villagers) v.house = null;
+  const kid = s.addVillager({ sex: 'f', age: 4, parents: [a, b] });
+  s.place('lean-to', { x: s.home.x + 1, y: s.home.y }); const first = s.structures.at(-1);
+  // The family fits together; one place is left over.
+  assert.ok([a, b, kid].every(v => v.house === first.id)); assert.equal(residents(s, first).length, 4); assert.ok(s.crowded > 0);
+  const lodger = [c, d, e].find(v => v.house === first.id); assert.deepEqual(unwelcome(s, lodger).map(o => o.id).sort(), [a, b, kid].map(o => o.id).sort());
+  const fun = (lodger.needs.fun = 50); nightAtHome(s); assert.ok(lodger.needs.fun < fun);
+  // With more homes built, the lodger moves out and nobody lives with a stranger or in an overfull home.
+  for (let i = 2; i < 6; i++) s.place('lean-to', { x: s.home.x + i, y: s.home.y });
+  assert.notEqual(lodger.house, a.house); assert.ok([a, b, kid].every(v => v.house === a.house)); assert.equal(unsettled(s), 0); assert.equal(s.crowded, 0);
+  for (const h of s.structures) assert.ok(residents(s, h).length <= 4);
+  // They stay put rather than hopping about, and new couples move in together.
+  const before = s.villagers.map(v => v.house).join(); settle(s); assert.equal(s.villagers.map(v => v.house).join(), before);
+  c.partner = d.id; d.partner = c.id; settle(s); assert.equal(c.house, d.house);
+  const old = JSON.parse(JSON.stringify(s)); delete old.crowded; for (const v of old.villagers) delete v.house;
+  assert.ok(Sim.load(old).villagers.every(v => v.house != null)); assert.match(s.log.filter(l => l.type === 'home').at(-1).text, /move into a lean-to/);
+});
+
+test('surnames come from the father at marriage, pass down, and children lean to family trades', () => {
+  const s = new Sim({ seed: 12 }), men = s.villagers.filter(v => v.sex === 'm' && v.age >= 18), women = s.villagers.filter(v => v.sex === 'f' && v.age >= 18);
+  assert.ok(s.villagers.every(v => !v.surname));
+  const wed = (a, b) => { a.attracted = [b.sex]; b.attracted = [a.sex]; a.age = b.age = 25; const x = s.bond(a, b); x.aff = 60; x.rom = 90; s.shift(a, b, 2); assert.equal(a.partner, b.id); };
+  const [dad, spare] = men, [mum, other] = women; dad.trade = 'fisher'; mum.trade = 'healer'; wed(mum, dad);
+  assert.equal(dad.surname, 'Fisher'); assert.equal(mum.surname, 'Fisher'); assert.match(s.log.filter(l => l.type === 'love').at(-1).text, /taking the name Fisher/);
+  dad.trade = 'miner';   // a later change of trade doesn't rename the family
+  const son = s.addVillager({ sex: 'm', age: 16, parents: [mum, dad] }), girl = s.addVillager({ sex: 'f', age: 16, parents: [mum, dad] });
+  assert.equal(son.surname, 'Fisher'); assert.equal(girl.surname, 'Fisher');
+  // A son carries the name on whatever his own trade; a daughter takes her husband's.
+  son.trade = 'cook'; wed(other, son); assert.equal(other.surname, 'Fisher');
+  spare.trade = 'builder'; wed(girl, spare); assert.equal(girl.surname, 'Mason');
+  assert.equal(s.addVillager({ sex: 'f', age: 0, parents: [other, son] }).surname, 'Fisher');
+  // A trade nobody does comes first, whatever the parents did.
+  const heir = s.addVillager({ sex: 'f', age: 15, parents: [mum, dad] }), held = t => s.villagers.some(v => v.trade === t);
+  for (let i = 0; i < 20; i++) assert.ok(!held(s.scoreTrades(heir)[0].trade)); s.villagers.pop();
+  // Once every trade is filled and equally needed, many follow a parent, but not all.
+  const open = s.tradeNeed().map(t => t.trade); for (const t of open) if (!held(t)) s.addVillager({ sex: 'f', age: 40 }).trade = t;
+  let followed = 0;
+  for (let i = 0; i < 40; i++) { const k = s.addVillager({ sex: 'f', age: 15, parents: [mum, dad] }); s.board = []; if (['miner', 'healer'].includes(s.scoreTrades(k)[0].trade)) followed++; s.villagers.pop(); }
+  assert.ok(followed > 12 && followed < 40, `${followed}`);
+  const old = JSON.parse(JSON.stringify(s)); delete old.surnames; for (const v of old.villagers) delete v.surname;
+  const m = Sim.load(old); assert.equal(m.v(mum.id).surname, 'Digger'); assert.ok(m.villagers.filter(v => !v.partner && !v.parents.length).every(v => !v.surname));
+});
+
+test('a fire and a clay pot let a village boil water, which ends water fever', () => {
+  const s = new Sim({ seed: 9 }), v = s.villagers[0], fevers = () => { let n = 0; for (let i = 0; i < 80; i++) { v.sick = false; v.trade = null; s.fallIll(v); if (v.sick.kind === 'water') n++; } v.sick = false; return n; };
+  const can = () => s.frontier().some(r => r.id === 'boiled water');
+  s.known.push('waterskin'); s.place('campfire'); s.known.push('campfire'); assert.ok(!can(), 'a waterskin cannot go on the fire');
+  s.known.push('clay pot'); assert.ok(can()); s.structures = s.structures.filter(x => x.type !== 'campfire'); assert.ok(!can(), 'no fire'); s.place('campfire');
+  s.stock['clay pot'] = 1; assert.ok(fevers() > 5);
+  assert.equal(s.choosePuzzle && s.judge({ name: 'boil water', purpose: 'make it safe', process: 'heat', ingredients: { water: 2, 'clay pot': 1 } }, 'boiled water').recipe?.id, 'boiled water');
+  s.discover(v, s.recipe('boiled water') || s.frontier().find(r => r.id === 'boiled water'), { byName: v.name, puzzle: 'boiled water' });
+  assert.ok(s.boils()); assert.equal(fevers(), 0); assert.ok(!s.materials().includes('boiled water') && !s.stock['boiled water']);
+  s.buildBoard(); assert.ok(!s.board.some(j => j.recipe === 'boiled water'));
+  // Lose the last pot and the river is risky again.
+  s.stock['clay pot'] = 0; for (const o of s.villagers) { o.gear = {}; o.inv = {}; } assert.ok(!s.boils() && fevers() > 5);
+});
+
+test('nobody keeps building tents for a family that no tent can hold', async () => {
+  const { settle } = await import('../src/homes.js');
+  const s = new Sim({ seed: 8 }); s.known.push('lean-to'); s.villagers = s.villagers.slice(0, 2); s.structures = [];
+  const [a, b] = s.villagers; a.age = b.age = 30; a.partner = b.id; b.partner = a.id; for (let i = 0; i < 5; i++) s.addVillager({ sex: 'm', age: 3, parents: [a, b] });
+  for (let i = 0; i < 3; i++) s.place('lean-to', { x: s.home.x + i, y: s.home.y }); settle(s);
+  assert.ok(s.villagers.every(v => v.house != null)); assert.equal(s.crowded, 0); assert.equal(s.split, false);
+  s.known.push('hut', 'stone house'); settle(s); assert.equal(s.split, true, 'a bigger home would help');
+});
+
+test('goods have a place: larders, workplaces, market, and nobody carries more than they can', async () => {
+  const { inventory, heft, shelf, spotOf } = await import('../src/stores.js');
+  const s = new Sim({ seed: 9 }), total = () => { const t = {}; for (const x of Object.values(inventory(s))) for (const [i, n] of Object.entries(x)) t[i] = (t[i] || 0) + n; return t; };
+  const smith = s.villagers[0]; s.place('lean-to'); smith.trade = 'toolmaker'; for (const v of s.villagers.slice(1)) if (v.trade === 'toolmaker') v.trade = null;
+  s.known.push('sharp flake'); assert.equal(s.recipe('sharp flake').trade, 'toolmaker'); assert.equal(+shelf(s, 'sharp flake'), smith.house, 'a toolmaker keeps tools at home');
+  s.stock.stone = 30; s.add('sharp flake', 2); assert.deepEqual(total(), s.stock, 'a direct change to the total is noticed');
+  s.place('workshop'); const shop = s.structures.at(-1); assert.equal(s.stores[shop.id]['sharp flake'], 2, 'and moves them to the workshop'); assert.deepEqual(total(), s.stock);
+  s.add('stone', -30); assert.deepEqual(total(), s.stock);
+  assert.ok(s.canCarry({ age: 30, gear: {} }) > s.canCarry({ age: 8, gear: {} })); assert.ok(s.canCarry({ age: 30, gear: { carry: 'basket' } }) > s.canCarry({ age: 30, gear: {} }));
+  // Weeks of ordinary life: loads stay within limits and nothing appears or vanishes between places.
+  let homeCooked = 0, carried = 0;
+  for (let i = 0; i < DAY * 30; i++) {
+    s.tick();
+    for (const v of s.villagers) { if (/^Cooking at (home|the fire)/.test(v.doing)) homeCooked++; const w = heft({ ...v.bag, ...v.load }); if (w) carried++; if (!v.steps.some(x => ['sail', 'barter', 'unload', 'gather'].includes(x.do)) && v.age > 6) assert.ok(w <= Math.max(2, s.canCarry(v) + 12), `${v.name} carries ${w}`); }
+    if (i % 100 === 0) assert.deepEqual(total(), s.stock);
+  }
+  assert.ok(homeCooked > 0 && carried > 0); assert.ok(s.villagers.length >= 15);
+  const back = Sim.load(JSON.parse(JSON.stringify(s))); assert.deepEqual(back.stores, s.stores);
+  const old = JSON.parse(JSON.stringify(s)); delete old.stores; const m = Sim.load(old); inventory(m); assert.ok(Object.keys(m.stores).length > 1, 'old saves are sorted into places');
+});
+
+test('people swap spare food at the market', async () => {
+  const { swapChoice, market } = await import('../src/stores.js');
+  const s = new Sim({ seed: 9 }); s.place('lean-to'); s.place('market'); const v = s.villagers.find(v => v.house != null), m = market(s);
+  s.add('berries', 9, v.house); s.add('coconut', 6, m.id); assert.equal(swapChoice(s, v).get, 'coconut');
+  s.buildBoard(); const job = s.board.find(j => j.kind === 'swap'); assert.ok(job && s.startJob(v, job));
+  for (let i = 0; i < 200 && v.steps.length; i++) { v.needs.food = v.needs.water = v.needs.energy = 90; while (v.steps[0]) { const x = v.steps[0]; if (s.runStep(v, x) && v.steps[0] === x) v.steps.shift(); else break; } }
+  assert.ok(s.stores[v.house].coconut > 0 && s.stores[m.id].berries > 0); assert.equal(s.stock.berries, 9); assert.equal(s.stock.coconut, 6);
+});
+
+test('no two people share a full name, and old numbered names become plain', async () => {
+  const s = new Sea({ seed: 5, villagers: 6 }), a = s.islands[0], [mum, dad] = a.villagers, { called } = await import('../src/family.js');
+  mum.surname = dad.surname = 'Fisher'; for (let i = 0; i < 90; i++) a.addVillager({ sex: i % 2 ? 'm' : 'f', age: 1, parents: [mum, dad] });
+  const full = a.villagers.map(v => `${v.name} ${v.surname}`); assert.equal(new Set(full).size, full.length); assert.ok(!full.some(n => / I+ /.test(n)));
+  const o = JSON.parse(JSON.stringify(new Sea({ seed: 5, villagers: 6 }))), [x, y] = o.islands[0].villagers;
+  Object.assign(x, { name: 'Cora', surname: 'Cook' }); Object.assign(y, { name: 'Cora II', surname: 'Farmer', sex: 'f' }); o.islands[0].log.push({ id: 1, tick: 1, day: 1, type: 'birth', text: 'Cora II is born.', who: [y.id] });
+  const save = JSON.stringify(o), m = Sea.load(JSON.parse(save)).islands[0]; assert.equal(m.v(y.id).name, 'Cora'); assert.equal(called(m, m.v(y.id)), 'Cora Farmer'); assert.equal(m.log.at(-1).text, 'Cora is born.');
+  const again = JSON.parse(save); again.islands[0].villagers[1].surname = 'Cook'; const n = Sea.load(again).islands[0].v(y.id).name; assert.ok(n !== 'Cora' && !/ I/.test(n));
+});
+
+test('everyone with a home sleeps in it, even when given a new one at night', async () => {
+  const { homeOf, inside } = await import('../src/homes.js');
+  const s = new Sim({ seed: 9 }), out = new Map(); let slept = 0;
+  for (let i = 0; i < DAY * 25; i++) {
+    s.tick();
+    for (const v of s.villagers) {
+      const h = homeOf(s, v); if (!h || v.steps[0]?.do !== 'sleep') { out.delete(v.id); continue; }
+      slept++;
+      if (inside(s, v) === h.id) out.delete(v.id);
+      else { out.set(v.id, (out.get(v.id) || 0) + 1); assert.ok(out.get(v.id) < 2, `${v.name} gets up and goes to the new home at once`); }
+    }
+  }
+  assert.ok(slept > 1000);
+});
+
+test('buildings nobody needs are taken down and everything in them returns to stock', async () => {
+  const { unneeded, empties } = await import('../src/homes.js');
+  const s = new Sim({ seed: 9, maxVillagers: 15 }); s.known.push('lean-to'); for (let i = 0; i < 18; i++) s.place('lean-to');
+  const b = unneeded(s)[0], v = s.villagers[0]; assert.ok(b && !s.villagers.some(v => v.house === b.id)); b.made = { stick: 8, cordage: 3 }; s.add('salt', 3, b.id);
+  s.buildBoard(); const job = s.board.find(j => j.place === b.id); assert.ok(job && s.startJob(v, job)); assert.ok(!s.startJob(s.villagers[1], job), 'one person per building');
+  for (let i = 0; i < 400 && v.steps.length; i++) { const x = v.steps[0]; if (s.runStep(v, x) && v.steps[0] === x) v.steps.shift(); }
+  assert.ok(!s.structures.includes(b)); assert.deepEqual([s.stock.stick, s.stock.cordage, s.stock.salt], [8, 3, 3]);
+  // Left to themselves they tidy up, keep spares, and don't start building the same homes again.
+  for (let i = 0; i < DAY * 20; i++) s.tick();
+  // Something can become spare at any moment, but it is dealt with inside a day.
+  for (let i = 0; i < DAY && unneeded(s).length; i++) s.tick();
+  assert.equal(unneeded(s).length, 0); assert.ok(empties(s).length >= 1 && s.homes() >= s.villagers.length); assert.ok(s.villagers.every(v => v.house != null));
+  assert.ok(s.log.filter(l => / builds a lean-to/.test(l.text)).length <= 2, 'no building and demolishing in circles');
+  const plots = () => s.structures.filter(x => x.type === 'garden plot'); for (let i = 0; i < 9; i++) s.place('garden plot'); const p = unneeded(s).find(x => x.type === 'garden plot'); s.dismantle(v, p);
+  assert.ok(!plots().includes(p) && s.snapshot().nodes.filter(n => n[5]).length === plots().length);
+});
+
+test('busy routes get a road, which is quicker to walk, and unused roads grow over', async () => {
+  const { planRoads, isRoad } = await import('../src/roads.js');
+  const s = new Sim({ seed: 9 }), v = s.villagers[0]; s.known.push('lean-to'); s.structures = []; s.place('lean-to', s.dryNear(s.home.x + 9, s.home.y)); const h = s.structures[0], far = () => { v.x = s.home.x; v.y = s.home.y; };
+  const walk = () => { far(); s.start(v, 'x'); s.goTo(v, h.x, h.y); let n = 0; while (v.steps.length) { n++; if (s.runStep(v, v.steps[0])) v.steps.shift(); } return n; };
+  planRoads(s); assert.equal(s.roadPlan, null); const slow = walk(); for (let i = 0; i < 12; i++) walk();
+  planRoads(s); assert.ok(s.roadPlan, 'a dozen trips earn a road'); s.buildBoard(); const job = s.board.find(j => j.kind === 'road'); assert.match(job.text, /home|lean-to|village centre/);
+  for (let i = 0; i < 9 && s.roadPlan; i++) { assert.ok(s.startJob(v, job)); assert.ok(!s.startJob(s.villagers[1], job)); for (let k = 0; k < 300 && v.steps.length; k++) { const x = v.steps[0]; if (s.runStep(v, x) && v.steps[0] === x) v.steps.shift(); } s.finish(v); }
+  assert.equal(s.roadPlan, null); assert.match(s.log.at(-1).text, /finishes a road between/); assert.ok(isRoad(s, h.x, h.y) && s.snapshot().roads.length > 5);
+  assert.ok(walk() < slow, 'the road is quicker'); assert.deepEqual(Sim.load(JSON.parse(JSON.stringify(s))).roads, s.roads);
+  s.trips = {}; for (let i = 0; i < 40; i++) planRoads(s); assert.equal(Object.keys(s.roads).length, 0);
+});
+
+test('a closed trade says what it is waiting for', () => {
+  const s = new Sim({ seed: 9 }), why = () => s.snapshot().closed;
+  assert.match(why().herder, /animal pen/); assert.match(why().trader, /market/); assert.match(why().hunter, /weapon/); assert.match(why().fisher, /catch fish/); assert.match(why().cook, /cook/);
+  for (const [t, w] of Object.entries(why())) { assert.ok(!s.tradeOpen(t) && w.length > 20); assert.ok(!/undefined/.test(w)); }
+  s.known.push('market'); assert.match(why().trader, /builder can/); s.place('market'); assert.ok(!why().trader);
+});
+
+test('it is warm in summer and cold in winter, and work, walls, fire and clothes all keep people warm', async () => {
+  const { temperature, feels, comfort } = await import('../src/climate.js');
+  const s = new Sim({ seed: 9 }), v = s.villagers[0], at = (day, hour) => { s.tickNo = (day - 1) * DAY + hour * 6; return temperature(s); };
+  for (let y = 0; y < 5; y++) { const [sp, su, au, wi] = [2, 5, 8, 11].map(d => at(y * 12 + d, 14)); assert.ok(su > sp && su > au && wi < sp && wi < au, `${[sp, su, au, wi]}`); assert.ok(at(y * 12 + 5, 14) > at(y * 12 + 5, 3)); }
+  let last = at(1, 0); for (let t = 1; t < DAY * 8; t++) { s.tickNo = t; const n = temperature(s); assert.ok(Math.abs(n - last) < 1 || t === 1, 'no sudden jumps'); last = n; }
+  assert.deepEqual([1, 3, 4, 9, 10, 12, 13].map(d => (at(d, 1), s.season)), ['Spring', 'Spring', 'Summer', 'Autumn', 'Winter', 'Winter', 'Spring']); at(12, 9); assert.equal(s.year, 1); at(13, 9); assert.equal(s.year, 2);
+  at(11, 14); s.structures = []; s.place('lean-to', s.dryNear(s.home.x + 12, s.home.y)); const h = s.structures[0]; v.house = h.id; v.x = s.home.x; v.y = s.home.y; v.gear = {}; v.steps = [{ do: 'play' }];
+  const bare = feels(s, v); v.steps = [{ do: 'gather' }]; assert.ok(feels(s, v) > bare, 'work'); v.steps = [{ do: 'play' }];
+  v.gear.clothing = 'hide clothes'; const hides = feels(s, v); assert.ok(hides > bare, 'clothes'); v.gear.clothing = 'woven clothes'; assert.ok(feels(s, v) > hides, 'better clothes'); v.gear = {};
+  s.place('campfire', { x: v.x + 1, y: v.y }); assert.ok(feels(s, v) > bare, 'fire'); s.structures.pop(); v.x = h.x; v.y = h.y; assert.ok(feels(s, v) > bare, 'walls');
+  assert.equal(comfort(30), 100); assert.equal(comfort(-20), 0);
+  // Somebody cold goes to warm up without being told, and it works.
+  v.x = s.home.x; v.y = s.home.y; v.needs = { food: 90, water: 90, energy: 90, social: 90, fun: 90, warmth: 10 }; at(8, 12); s.place('campfire', { x: v.x + 5, y: v.y });
+  assert.ok(s.selfCare(v)); assert.match(v.doing, /Warming up/); for (let i = 0; i < 20; i++) s.tick(); assert.ok(v.needs.warmth > 25, `${v.needs.warmth}`);
+  assert.equal(typeof s.snapshot().temp, 'number'); const old = JSON.parse(JSON.stringify(s)); delete old.villagers[0].needs.warmth; assert.equal(Sim.load(old).villagers[0].needs.warmth, 80);
+});
+
+test('wading is slow and risky, and a bridge where people cross makes it easy', async () => {
+  const { planBridge, risk } = await import('../src/river.js'), { T, idx, W } = await import('../src/world.js');
+  const s = new Sim({ seed: 9 }), v = s.villagers[0]; v.age = 30; v.ride = null;
+  // A straight river cuts the land in two around the village, with no way round.
+  s.world.tiles.fill(T.GRASS); const rx = s.home.x + 4; for (let y = 0; y < 50; y++) s.world.tiles[idx(rx, y)] = T.RIVER;
+  s.world.nodes = s.world.nodes.filter(n => n.type !== 'spring'); s.structures = [];
+  const y = s.home.y, cross = (r = 0.99) => { s.r = () => r; v.x = rx - 3; v.y = y; Object.assign(v.needs, { warmth: 80, energy: 80 }); v.health = 100; s.start(v, 'x'); v.bag = { stone: 4 }; s.goTo(v, rx + 3, y); let n = 0; while (v.steps.length && n < 99) { n++; if (s.runStep(v, v.steps[0])) v.steps.shift(); } assert.deepEqual([v.x, v.y], [rx + 3, y]); return n; };
+  const slow = cross(); assert.ok(v.needs.warmth < 80 && v.needs.energy < 80); assert.deepEqual(v.bag, { stone: 4 });
+  cross(0); assert.deepEqual(v.bag, { stone: 2 }); assert.ok(v.health < 100); assert.match(s.log.at(-1).text, /knocks .* over and carries off 2 stone/);
+  v.health = 5; assert.ok(risk(s, { ...v, age: 8 }) > risk(s, v) && risk(s, { ...v, ride: 'horse' }) < risk(s, v));
+  // The river is worth walking round, and what lies over it counts as further away.
+  s.world.nodes.push({ id: 9001, type: 'palm', x: rx + 1, y, amount: 9, max: 9, regrow: 0 }, { id: 9002, type: 'palm', x: rx - 6, y, amount: 9, max: 9, regrow: 0 }); s.world.nodes = s.world.nodes.filter(n => n.type !== 'palm' || n.id > 9000); v.x = rx - 1; v.y = y; assert.equal(s.nearestNode(v, ['palm']).id, 9002);
+  for (let i = 0; i < 4; i++) cross(); planBridge(s); assert.deepEqual(s.bridgePlan.tiles, [[rx, y]]);
+  s.buildBoard(); assert.ok(!s.board.some(j => j.recipe === 'bridge'), 'nobody knows how yet');
+  s.known.push('bridge', 'stone axe', 'cordage'); for (const [i, n] of [['stone axe', 2], ['log', 9], ['cordage', 9]]) s.add(i, n); s.buildBoard();
+  const job = s.board.find(j => j.recipe === 'bridge'); assert.equal(job.text, 'Build a bridge over the river'); v.bag = {}; s.finish(v); const logs = s.stock.log; assert.ok(s.startJob(v, job)); assert.equal(s.stock.log, logs - 3);
+  for (let k = 0; k < 400 && v.steps.length; k++) { const x = v.steps[0]; if (s.runStep(v, x) && v.steps[0] === x) v.steps.shift(); }
+  assert.equal(s.bridges.length, 1); assert.equal(s.snapshot().bridges.length, 1); assert.ok(cross(0) < slow); assert.deepEqual(v.bag, { stone: 4 }); assert.equal(v.needs.warmth, 80);
+  assert.equal(Sim.load(JSON.parse(JSON.stringify(s))).bridges.length, 1);
+  const old = JSON.parse(JSON.stringify(s)); delete old.bridges; delete old.fords; assert.deepEqual(Sim.load(old).bridges, []);
+});
+
+test('on short rivers people cross the river, not the sea at its mouth, and that earns a bridge', async () => {
+  const { planBridge, inSea } = await import('../src/river.js'), { T, idx } = await import('../src/world.js');
+  const s = new Sim({ seed: 371082583 }), v = s.villagers[0], rivers = s.world.tiles.flatMap((t, i) => t === T.RIVER ? [[i % 72, Math.floor(i / 72)]] : []); s.r = () => 0.99; v.ride = null;
+  let sea = 0, waded = 0;
+  for (const [x, y] of rivers) if (s.dry(x - 3, y) && s.dry(x + 3, y)) for (let k = 0; k < 2; k++) { v.x = x - 3; v.y = y; s.start(v, 'x'); s.goTo(v, x + 3, y); while (v.steps.length) { if (s.runStep(v, v.steps[0])) v.steps.shift(); if (inSea(s, v.x, v.y)) sea++; if (s.world.tiles[idx(v.x, v.y)] === T.RIVER) waded++; } }
+  assert.equal(sea, 0); assert.ok(waded > 0); planBridge(s); assert.ok(Object.keys(s.fords).length); assert.ok(Object.values(s.fords).every(f => f.ends.every(e => s.dry(...e))));
+  // Fishers still wade out to a shoal.
+  const f = s.world.nodes.find(n => n.type === 'shoal'); s.start(v, 'x'); s.goTo(v, f.x, f.y); while (v.steps.length) if (s.runStep(v, v.steps[0])) v.steps.shift(); assert.deepEqual([v.x, v.y], [f.x, f.y]); assert.ok(s.snapshot().villagers[0].wading);
+});
+
+test('people in the river stop at the bank to drink, and shelter is the first worry', () => {
+  const s = new Sim({ seed: 9 }), v = s.villagers[0], w = s.world.nodes.find(n => n.type === 'spring');
+  s.start(v, 'x'); s.goTo(v, w.x, w.y); while (v.steps.length) if (s.runStep(v, v.steps[0])) v.steps.shift();
+  assert.ok(!s.snapshot().villagers[0].wading && Math.hypot(v.x - w.x, v.y - w.y) < 2);
+  s.add('stick', 20); s.add('stone', 9); let cut = 0; for (let i = 0; i < 40; i++) if (s.choosePuzzle(v).id === 'sharp flake') cut++; assert.ok(cut > 28, `cutting ${cut}`);
+  s.known.push('sharp flake', 'campfire'); s.add('sharp flake', 4); s._local = null; let roof = 0; for (let i = 0; i < 40; i++) if (s.choosePuzzle(v).id === 'lean-to') roof++; assert.ok(roof > 28, `shelter ${roof}`);
+});
+
+test('sleeping in the open is uncomfortable, a home and a bed are not', () => {
+  const s = new Sim({ seed: 9 }), v = s.villagers[0]; v.age = 30; s.tickNo = 144 * 4; s.known.push('lean-to', 'reed bed', 'stone house');
+  const night = (setup) => { s.structures = []; v.house = null; delete v.gear.bed; setup(); v.needs.comfort = 50; v.needs.warmth = 80; const h = s.structures[0]; if (h) { v.house = h.id; v.x = h.x; v.y = h.y; } else { v.x = s.home.x; v.y = s.home.y; } v.steps = [{ do: 'sleep', t: 50, bed: h?.id }]; for (let i = 0; i < 48; i++) ease(s, v, true); return v.needs.comfort; };
+  const open = night(() => {}), mat = night(() => { v.gear.bed = 'reed bed'; }), roof = night(() => s.place('lean-to')), both = night(() => { s.place('lean-to'); v.gear.bed = 'reed bed'; }), house = night(() => s.place('stone house'));
+  assert.ok(open < 30 && open < mat && mat < 50 && roof > 60 && both > roof && house > roof, [open, mat, roof, both, house].join());
+  v.needs.comfort = 80; const quick = s.speed(v, 'builder'); v.needs.comfort = 10; assert.ok(s.speed(v, 'builder') < quick);
+  assert.ok(s.snapshot().villagers[0].needs.comfort === 10); const old = JSON.parse(JSON.stringify(s)); delete old.villagers[0].needs.comfort; assert.equal(Sim.load(old).villagers[0].needs.comfort, 60);
+});
+
+test('high ground is slow without a road, and people go round it when they can', async () => {
+  const { T, idx, findPath } = await import('../src/world.js'), s = new Sim({ seed: 9 }), v = s.villagers[0]; v.age = 30; v.ride = null; s.structures = []; s.trips = {};
+  const walk = t => { s.world.tiles.fill(t); v.x = 10; v.y = 10; s.start(v, 'x'); s.goTo(v, 30, 10); let n = 0; while (v.steps.length) { n++; if (s.runStep(v, v.steps[0])) v.steps.shift(); } assert.deepEqual([v.x, v.y], [30, 10]); return n; };
+  const grass = walk(T.GRASS), hill = walk(T.HILL), top = walk(T.MOUNTAIN); assert.ok(grass < hill && hill < top && top <= grass * 2 + 1, [grass, hill, top].join());
+  for (let x = 10; x <= 30; x++) s.roads[idx(x, 10)] = 8; assert.ok(walk(T.MOUNTAIN) < grass, 'a road makes it easy'); s.roads = {};
+  // A small mountain is walked round.
+  s.world.tiles.fill(T.GRASS); for (let x = 18; x < 23; x++) for (let y = 8; y < 13; y++) s.world.tiles[idx(x, y)] = T.MOUNTAIN;
+  assert.ok(findPath(s.world.tiles, 10, 10, 30, 10, {}).every(([x, y]) => s.world.tiles[idx(x, y)] === T.GRASS));
+});
+
+test('new roads branch off old ones, and nearby roads are joined', async () => {
+  const { T, idx, findPath } = await import('../src/world.js'), { planRoads } = await import('../src/roads.js');
+  const s = new Sim({ seed: 9 }), t = s.world.tiles; t.fill(T.GRASS); s.structures = []; s.trips = {}; s.roads = {};
+  for (let x = 10; x <= 30; x++) s.roads[idx(x, 10)] = 8;
+  // Somewhere below the far end of the road: most of the way there is shared.
+  const p = findPath(t, 10, 10, 28, 13, s.roads), fresh = p.filter(([x, y]) => !s.roads[idx(x, y)]); assert.ok(fresh.length <= 3, `${fresh.length} new tiles`);
+  // A second road that stops four tiles short.
+  for (let y = 14; y <= 20; y++) s.roads[idx(20, y)] = 8;
+  planRoads(s); assert.ok(s.roadPlan?.join); s.buildBoard(); const v = s.villagers[0], job = s.board.find(j => j.kind === 'road'); assert.equal(job.text, 'Join two roads together');
+  assert.ok(s.startJob(v, job)); for (let k = 0; k < 400 && v.steps.length; k++) { const x = v.steps[0]; if (s.runStep(v, x) && v.steps[0] === x) v.steps.shift(); }
+  assert.match(s.log.at(-1).text, /joins two roads together/); planRoads(s); assert.equal(s.roadPlan, null, 'one network now');
+  // Never across open water.
+  s.roads = {}; for (let y = 0; y < 50; y++) t[idx(20, y)] = T.RIVER; for (let x = 10; x < 19; x++) s.roads[idx(x, 10)] = 8; for (let x = 22; x < 30; x++) s.roads[idx(x, 10)] = 8;
+  planRoads(s); assert.equal(s.roadPlan, null); s.bridges = [{ id: 1, tiles: [[20, 10]], ends: [[19, 10], [21, 10]] }]; planRoads(s); assert.ok(s.roadPlan?.join);
+  s.roads[idx(21, 10)] = s.roads[idx(19, 10)] = 8; planRoads(s); assert.equal(s.roadPlan, null, 'a bridge already joins its two banks');
+});
+
+test('nobody dies waiting for an idea that never comes', () => {
+  const s = new Sim({ seed: 9 }), v = s.villagers[0]; v.age = 30; s.aiOn = true; s.lastIdea = -999;
+  Object.assign(v.needs, { food: 90, water: 90, energy: 90 }); v.gear.container = null; assert.ok(s.startJob(v, { kind: 'invent', key: 'invent', text: 'Ponder a new invention' }));
+  // The AI never answers. Everybody else is kept busy, and self-care runs as usual.
+  for (let i = 0; i < 144 * 3; i++) { for (const o of s.villagers) { if (o !== v) { Object.assign(o.needs, { food: 90, water: 90, energy: 90 }); if (!o.steps.length) o.steps = [{ do: 'play', t: 50 }]; } } if (!v.steps.length) { v.plan = [{ kind: 'job', job: 'invent', def: { kind: 'invent' }, text: 'Ponder a new invention' }]; s.prepare(); if (!v.steps.length) v.steps = [{ do: 'play', t: 3 }]; } s.tick(); assert.ok(s.villagers.includes(v), `died on tick ${i}`); assert.ok(v.needs.water > 5, `water ${v.needs.water} on tick ${i}`); }
+});
+
+test('food is raw, cooked, preserved or rotten', () => {
+  const s = new Sim({ seed: 11 }), v = s.villagers.find(v => v.age > 20), run = r => { s.stores = {}; s.stock = {}; s.add('fish', 6); s.add('salt', 2); v.steps = []; v.bag = {}; assert.ok(s.startJob(v, { kind: 'craft', recipe: r, key: 'c', text: `Make ${r}` })); const st = v.steps.find(x => x.do === 'craft'); v.steps = []; s.deliver = (_, g) => { for (const i in g) s.add(i, g[i]); }; s.runStep(v, { ...st, t: 0 }); return s.stock; };
+  s.known.push('campfire', 'grilled food', 'preserved food'); s.place('campfire');
+  assert.equal(run('grilled food')['fish (cooked)'], 2); assert.equal(run('preserved food')['fish (preserved)'], 2); assert.equal(s.stock['preserved food'], undefined);
+  assert.deepEqual([s.info('fish (cooked)').food > s.info('fish').food, !!s.info('fish (rotten)').food], [true, false]);
+  // Raw goes off fastest, then cooked, and preserved food keeps.
+  s.stores = {}; s.stock = {}; for (const i of ['fish', 'fish (cooked)', 'fish (preserved)']) s.add(i, 100);
+  s.tickNo = 90; s.structures = s.structures.filter(b => b.type === 'campfire'); s.nightly();
+  assert.ok(s.stock.fish < s.stock['fish (cooked)'] && s.stock['fish (cooked)'] < s.stock['fish (preserved)'], JSON.stringify(s.stock)); assert.ok(s.stock['fish (rotten)'] > 30 && s.stats.rotted > 30);
+  for (const [i, n] of Object.entries(s.stock)) assert.equal(Object.values(s.stores).reduce((a, b) => a + (b[i] || 0), 0), n, i);
+  // Rotten food is left alone until there is nothing else and hunger is desperate, and then it often makes people ill.
+  s.stores = {}; s.stock = {}; s.add('fish (rotten)', 9); v.needs.food = 30; s.eat(v); assert.equal(s.stock['fish (rotten)'], 9);
+  let ill = 0; for (let i = 0; i < 60; i++) { s.stock = {}; s.stores = {}; s.add('fish (rotten)', 5); v.sick = false; v.needs.food = 3; s.eat(v); if (v.sick) { ill++; assert.equal(v.sick.cause, 'eating rotten fish'); } } assert.ok(ill > 15, `${ill}`); assert.ok(!s.rawLesson);
+  const old = JSON.parse(JSON.stringify(s)); old.stock = { 'grilled food': 4 }; old.stores = { pile: { 'grilled food': 4 } }; const w = Sim.load(old); assert.equal(w.stock['fish (cooked)'], 4); assert.equal(w.stores.pile['fish (cooked)'], 4);
+});
+
+test('a sharp flake is enough to hunt with, and a spear is better', () => {
+  const s = new Sim({ seed: 4 }), v = s.villagers.find(v => v.age > 20), go = () => { v.steps = []; for (const a of s.animals) a.held = 0; return s.startJob(v, { kind: 'gather', item: 'meat', key: 'g', text: 'Gather meat' }) && v.steps.find(x => x.do === 'gather'); };
+  assert.equal(s.accessible('meat'), false); s.known.push('sharp flake'); s.add('sharp flake', 1); assert.ok(s.accessible('meat'));
+  const crude = go(); assert.ok(crude); assert.ok(v.inv['sharp flake']);
+  s.known.push('hunting spear'); s.add('hunting spear', 1); const good = go(); assert.ok(v.inv['hunting spear'], 'the spear replaces the flake'); assert.ok(good.n > crude.n);
+});
+
+test('a home is called after the family living in it', () => {
+  const s = new Sim({ seed: 5 }); s.place('lean-to'); const h = s.structures.at(-1), [a, b, c, d] = s.villagers; for (const v of s.villagers) { v.house = null; v.surname = null; }
+  const called = () => s.snapshot().structures.find(x => x.id === h.id).called;
+  a.house = b.house = h.id; assert.equal(called(), '', 'nobody there has a surname yet');
+  a.surname = b.surname = 'Smith'; assert.equal(called(), 'Smith Home');
+  c.house = h.id; assert.equal(called(), 'Smith Home'); c.surname = 'Mason'; assert.equal(called(), 'Smith and Mason Home');
+  a.house = b.house = null; assert.equal(called(), 'Mason Home');
+});
+
+test('rotten food is used as bait, and what is left is burned', () => {
+  const s = new Sim({ seed: 12 }), v = s.villagers.find(v => v.age > 20), total = () => Object.entries(s.stock).filter(([i]) => /rotten/.test(i)).reduce((a, [, n]) => a + n, 0);
+  s.known.push('fishing spear'); s.add('fishing spear', 1);
+  const fish = () => { v.steps = []; assert.ok(s.startJob(v, { kind: 'gather', item: 'fish', key: 'g', text: 'Gather fish' })); return v.steps.find(x => x.do === 'gather').n; };
+  const plain = fish(); s.add('meat (rotten)', 20); assert.ok(fish() > plain); assert.equal(total(), 19); assert.match(v.doing, /meat as bait/); s.finish(v);
+  s.buildBoard(); assert.ok(!s.board.some(j => j.kind === 'burn'), 'no fire to burn it on');
+  s.place('campfire'); s.buildBoard(); const job = s.board.find(j => j.kind === 'burn'); assert.ok(job);
+  assert.ok(s.startJob(v, job)); const left = total(); assert.ok(left < 19);
+  s.cancel(v); assert.equal(total(), 19, 'nothing is lost if they are interrupted');
+  v.steps = []; assert.ok(s.startJob(v, job)); const n = 19 - total(); s.runStep(v, { ...v.steps.at(-1), t: 0 }); assert.equal(s.stats.burned, n); assert.equal(total(), 19 - n);
+  // A little is always kept back as bait.
+  s.stock = { 'fish (rotten)': 4 }; s.stores = {}; s.buildBoard(); assert.ok(!s.board.some(j => j.kind === 'burn')); assert.equal(s.startJob(v, job), false);
+});
+
+test('an item can say what it is and only the uses that have been discovered', () => {
+  const s = new Sim({ seed: 13 }); s.stock = { stick: 5, fish: 4, 'fish (rotten)': 3, 'sharp flake': 2 }; s.stores = {};
+  const g = i => s.snapshot().goods[i];
+  assert.deepEqual(g('stick').makes, []); assert.match(g('fish').facts.find(f => f[0] === 'Collected with')[1], /nothing yet/); assert.deepEqual(g('fish (rotten)').uses, []);
+  s.known.push('sharp flake', 'campfire', 'fishing spear', 'grilled food'); s.place('campfire');
+  assert.deepEqual(g('stick').makes, ['campfire', 'fishing spear']); assert.ok(g('fish').uses.includes('eating') && g('fish').makes.includes('grilled food'));
+  assert.ok(g('fish (rotten)').uses.some(u => /bait/.test(u)) && g('fish (rotten)').uses.some(u => /burning/.test(u)));
+  assert.ok(g('sharp flake').uses.includes('cutting') && g('sharp flake').helps.includes('fishing spear')); assert.ok(g('campfire').helps.includes('grilled food'));
+  for (const [i, x] of Object.entries(s.snapshot().goods)) { assert.ok(x.desc, i); assert.doesNotMatch(JSON.stringify(x), /undefined|NaN/); }
+});
+
+test('plentiful and useless things are not stockpiled, and thinkers look for a use', () => {
+  const s = new Sim({ seed: 14 }), job = i => { s.buildBoard(); return s.board.find(j => j.key === `gather:${i}`); };
+  s.known.push('sharp flake', 'campfire'); s.stock = { stone: 1, latex: 0, stick: 30, berries: 200, coconut: 200 }; s.stores = {}; for (const v of s.villagers) v.inv = { 'sharp flake': 1 };
+  assert.ok(job('stone').prio > job('latex').prio, 'latex has no use yet'); s.stock.latex = 5; assert.equal(job('latex'), undefined, 'a sample is enough');
+  const low = job('stone').prio; s.stock.stone = 8; assert.ok(job('stone').prio < low, 'less urgent as the pile grows'); s.stock.stone = 12; assert.equal(job('stone'), undefined);
+  // A plan made earlier is dropped once there's plenty.
+  const v = s.villagers.find(v => v.age > 20); v.steps = []; const old = { kind: 'job', job: 'gather:stone', def: { kind: 'gather', item: 'stone', key: 'gather:stone', trade: 'miner', text: 'Gather stone' }, text: 'Gather stone' };
+  assert.equal(s.act(v, old), true); assert.equal(v.steps.length, 0); s.stock.stone = 2; s.board = []; s.act(v, old); assert.ok(v.steps.length);
+  // A useless pile becomes something to think about.
+  s.stock.bone = 40; const about = () => Array.from({ length: 80 }, () => s.choosePuzzle(v)).filter(p => /40 bone/.test(p.text)).length;
+  s.known.push('lean-to', 'cordage', 'digging stick'); s.aiOn = true; assert.ok(about() > 8, `${about()}`); assert.match(JSON.stringify(s.snapshot().goods.bone.facts), /looking for a use/);
+});
+
+test('the first proper tool for a job counts, whatever problem it was meant for', () => {
+  const s = new Sim({ seed: 15 }), v = s.villagers[0], e = { id: 1, puzzle: 'campfire', byName: v.name, idea: { name: 'bone spear', purpose: 'hunt animals', process: 'bind', ingredients: { hide: 1, bone: 1 } } };
+  s.known.push('sharp flake'); assert.ok(s.toolUses('campfire').includes('hunt'));
+  s.discoverCustom(v, e, { kind: 'tool', cap: 'hunt', value: 60, description: 'a bone-tipped spear' }); assert.ok(s.knows('bone spear')); assert.equal(s.recipe('bone spear').caps.hunt, 1); assert.equal(s.toolsFor('hunt')[0].id, 'bone spear');
+  // If the judge names no real use, a clear name still tells what it's for; nonsense still fails.
+  s.discoverCustom(v, { ...e, idea: { ...e.idea, name: 'bone hatchet' } }, { kind: 'tool', cap: 'none', value: 60 }); assert.equal(s.recipe('bone hatchet').caps.chop, 1);
+  s.discoverCustom(v, { ...e, idea: { ...e.idea, name: 'bone wobbler' } }, { kind: 'tool', cap: 'none', value: 60 }); assert.ok(!s.knows('bone wobbler'));
+  const old = JSON.parse(JSON.stringify(s)); old.fails = { campfire: 1 }; old.notes = [{ day: 1, puzzle: 'campfire', text: 'bind hide + bone for "bone spear": it holds together, but does nothing our other tools cannot' }];
+  const w = Sim.load(old); assert.equal(w.notes.length, 0); assert.equal(w.fails.campfire, 0);
+});
+
+test('problems are noticed, worked on and solved', () => {
+  const s = new Sim({ seed: 16 }), v = s.villagers.find(v => v.age > 20), get = k => s.snapshot().problems.find(p => p.key === k), look = () => { s.tickNo = Math.ceil((s.tickNo + 1) / 6) * 6 - 1; s.tick(); };
+  look(); assert.match(get('shelter').text, /sleep in the open/); assert.equal(get('raw'), undefined, 'nothing has happened yet');
+  s.poison(v, 'fish', { kind: 'stomach', name: 'food poisoning', cause: 'eating raw fish', day: 1 }); s.stock.bone = 30; look();
+  assert.match(get('raw').text, new RegExp(`${v.name} fell ill`)); assert.match(get('idle:bone').title, /Find a use for bone/); assert.ok(get('medicine'));
+  assert.doesNotMatch(JSON.stringify(s.snapshot().problems), /lean-to|grilled/, 'the answer is never given away');
+  s.fails.campfire = 1; assert.equal(get('raw').tries, 1, 'fire is the first step to cooking'); s.known.push('campfire'); assert.equal(get('raw').tries, 0);
+  s.fails['lean-to'] = 2; s.pending.push({ id: 1, byName: v.name, idea: { name: 'leaf roof', process: 'build', ingredients: { stick: 2 } }, puzzle: 'lean-to', problem: 'x', busy: 0, tick: s.tickNo });
+  assert.equal(get('shelter').ideas[0].name, 'leaf roof'); assert.equal(get('shelter').tries, 2);
+  s.discover(v, s.recipe('lean-to'), { byName: v.name, puzzle: 'lean-to', idea: { ingredients: {} } }); assert.deepEqual([get('shelter').solved.by, get('shelter').solved.who], ['lean-to', v.name]);
+  // Something already solved never becomes a problem, and a pile that is used up is forgotten.
+  s.stock.bone = 0; s.stores = {}; look(); assert.equal(get('idle:bone'), undefined);
+  const w = Sim.load(JSON.parse(JSON.stringify(s))); assert.ok(w.snapshot().problems.some(p => p.key === 'raw')); delete w.problems; assert.deepEqual(w.snapshot().problems, []);
+});
+
+test('no two unrelated families share a surname', () => {
+  const sea = new Sea({ seed: 17 }), [a, b] = sea.islands, couples = [];
+  for (const s of [a, b, a, b, a]) { const m = s.villagers.find(v => v.sex === 'm' && !v.partner), f = s.villagers.find(v => v.sex === 'f' && !v.partner); m.trade = 'forager'; m.partner = f.id; f.partner = m.id; marry(s, m, f); assert.equal(m.surname, f.surname); couples.push(m.surname); }
+  assert.equal(couples[0], 'Gatherer'); assert.equal(new Set(couples).size, 5, couples.join());
+  // Names never clash with first names, or run out.
+  const firsts = new Set(Object.values(NAMES).flat()), all = Object.values(SURNAMES).flat(); assert.ok(all.every(n => !firsts.has(n))); assert.equal(new Set(all).size, all.length);
+  const many = new Sim({ seed: 18, villagers: 60 }), men = many.villagers.filter(v => v.sex === 'm'), women = many.villagers.filter(v => v.sex === 'f'), got = men.slice(0, women.length).map((m, i) => { m.trade = 'cook'; return marry(many, m, women[i]); }); assert.equal(new Set(got).size, got.length);
+  // Older saves are put right: the first family keeps the name, and a child goes with its parents.
+  const [m1, f1, m2, f2] = [0, 1].flatMap(i => { const m = a.villagers.filter(v => v.sex === 'm')[i], f = a.villagers.filter(v => v.sex === 'f')[i]; m.partner = f.id; f.partner = m.id; m.trade = 'forager'; m.surname = f.surname = 'Gatherer'; return [m, f]; });
+  for (const v of [...a.villagers, ...b.villagers]) if (![m1, f1, m2, f2].includes(v)) v.surname = v.partner = null;
+  const kid = a.addVillager({ sex: 'f', age: 1, parents: [f2, m2] }); assert.equal(kid.surname, 'Gatherer');
+  a.log.push({ id: 1, tick: 5, day: 1, type: 'love', text: 'x become partners, taking the name Gatherer.', who: [m1.id, f1.id] }, { id: 2, tick: 9, day: 1, type: 'love', text: 'y become partners, taking the name Gatherer.', who: [m2.id, f2.id] });
+  const n = Sea.load(JSON.parse(JSON.stringify(sea))).islands[0], name = v => n.v(v.id).surname;
+  assert.equal(name(m1), 'Gatherer'); assert.equal(name(f1), 'Gatherer'); assert.equal(name(m2), 'Berry'); assert.equal(name(f2), 'Berry'); assert.equal(name(kid), 'Berry');
+  assert.match(n.log.find(l => l.id === 2 && l.type === 'love').text, /the name Berry/); assert.match(n.log.find(l => l.id === 1 && l.type === 'love').text, /the name Gatherer/);
+});
+
+test('shaping counts as carving, and a carrying frame is for carrying', () => {
+  const s = new Sim({ seed: 19 }), v = s.villagers[0]; s.known.push('sharp flake'); s.add('sharp flake', 1);
+  assert.equal(s.judge(idea('digging stick', 'shape', { stick: 1, stone: 1 }), 'digging stick').recipe?.id, 'digging stick');
+  assert.ok(!s.judge(idea('fire drill set', 'shape', { stick: 4, stone: 1 }), 'campfire').recipe, 'fire still has to be rubbed');
+  const e = { puzzle: 'basket', byName: v.name, idea: { name: 'carrier frame', purpose: 'carry more goods', process: 'bind', ingredients: { stick: 2, 'plant fibre': 4 } } };
+  s.discoverCustom(v, e, { kind: 'tool', cap: 'none', value: 60 }); assert.equal(s.recipe('carrier frame').kind, 'carry'); assert.ok(s.recipe('carrier frame').value >= 1);
+  const old = JSON.parse(JSON.stringify(s)); old.fails = { basket: 1, campfire: 1, 'digging stick': 1 };
+  old.notes = [['basket', 'bind stick + plant fibre for "carrier frame": it holds together, but is no use for any work we do'], ['campfire', 'shape stick + stone for "fire drill set": the right materials, but the wrong way of working them'], ['digging stick', 'shape stick + stone for "digging stick": the right materials, but the wrong way of working them']].map(([puzzle, text]) => ({ day: 1, puzzle, text }));
+  const w = Sim.load(old); assert.deepEqual(w.notes.map(n => n.puzzle), ['campfire']); assert.deepEqual(w.fails, { basket: 0, campfire: 1, 'digging stick': 0 });
+});
+
+test('problems that touch more people come first', () => {
+  const s = new Sim({ seed: 20 }), [a, b, c] = s.villagers, look = () => { s.tickNo = Math.ceil((s.tickNo + 1) / 6) * 6 - 1; s.tick(); }, get = k => s.snapshot().problems.find(p => p.key === k), cook = Object.values(RECIPES).find(r => r.makes === 'cooked');
+  const ill = v => v.sick = { kind: 'stomach', name: 'food poisoning', cause: 'eating raw fish', day: 1 };
+  ill(a); look(); assert.equal(get('raw').affects, 1); assert.equal(get('shelter').affects, s.villagers.length); const few = wanted(s, cook, 1);
+  assert.equal(get('shelter').priority, 'Critical'); assert.equal(get('raw').priority, 'Normal');
+  ill(b); ill(c); for (const v of s.villagers.slice(3, 8)) ill(v); look(); assert.equal(get('raw').priority, 'High'); for (const v of s.villagers.slice(3, 8)) { v.sick = false; delete s.problems.find(p => p.key === 'raw').folk[v.id]; } look(); assert.equal(get('raw').affects, 3); assert.ok(wanted(s, cook, 1) > few); assert.ok(wanted(s, s.recipe('lean-to'), 1) > wanted(s, cook, 1));
+  for (const v of [a, b, c]) v.sick = false; s.tickNo += DAY * 4; assert.equal(get('raw').affects, 0, 'it wears off'); assert.equal(get('raw').priority, 'Low');
+});
+
+test('villagers choose a leader, who guides them and keeps working', () => {
+  const s = new Sim({ seed: 21 }), adults = s.villagers.filter(v => v.age >= 18), v = adults[3]; assert.ok(adults.length >= 7);
+  assert.match(s.snapshot().closed.leader, /choose a leader/); election(s); assert.equal(leader(s), null, 'too soon');
+  for (const o of s.villagers) { o.trade ||= 'forager'; if (o !== v) s.bond(o, v).aff = 80; } v.trade = 'thinker';
+  s.tickNo = DAY * 3; election(s); assert.equal(leader(s), v); assert.equal(v.craft, 'thinker'); assert.ok(s.led.votes >= adults.length - 2); assert.equal(s.snapshot().closed.leader, undefined);
+  assert.ok(!s.tradeNeed().some(t => t.trade === 'leader') && !s.scoreTrades(adults[0]).some(t => t.trade === 'leader'), 'nobody can simply take it up');
+  // What the leader asks for weighs more.
+  const look = () => { s.tickNo = Math.ceil((s.tickNo + 1) / 6) * 6 - 1; s.tick(); }; look(); const home = s.recipe('lean-to'), before = wanted(s, home, 1); assert.ok(setFocus(s, 'shelter', 'We need roofs.')); assert.ok(wanted(s, home, 1) > before); assert.ok(!setFocus(s, 'nonsense'));
+  // A round lifts people up and heals quarrels, and other work goes on.
+  for (const o of s.villagers) { o.steps = []; o.job = null; o.x = s.home.x; o.y = s.home.y; } const low = adults.find(o => o !== v), foe = s.villagers.find(o => o !== v && o !== low); low.needs.social = low.needs.fun = 0; s.bond(low, foe).aff = -40;
+  s.led.round = -999; s.buildBoard(); const job = s.board.find(j => j.kind === 'lead'); assert.ok(job && s.mayWork(v, job) && !s.mayWork(low, job)); assert.ok(s.startJob(v, job));
+  for (let i = 0; i < 300 && v.steps.length; i++) { const x = v.steps[0]; if (s.runStep(v, x) && v.steps[0] === x) v.steps.shift(); } assert.ok(low.needs.social >= 8); assert.ok(s.bond(low, foe).aff > -40); s.finish(v);
+  s.buildBoard(); assert.ok(!s.board.some(j => j.kind === 'lead'), 'only a small part of the day');
+  // A year on they vote again, and the old leader goes back to their trade. The dead are replaced.
+  const w = adults[5]; for (const o of s.villagers) { if (o !== v) s.bond(o, v).aff = -20; if (o !== w) s.bond(o, w).aff = 90; } election(s); assert.equal(leader(s), v); s.tickNo += DAY * 12; election(s); assert.equal(leader(s), w); assert.equal(v.trade, 'thinker'); assert.equal(v.craft, null);
+  const n = Sim.load(JSON.parse(JSON.stringify(s))); assert.equal(leader(n).id, w.id); assert.equal(n.led.since, s.day); s.die(w, 'old age'); election(s); assert.ok(leader(s) && leader(s) !== w);
+  const old = JSON.parse(JSON.stringify(new Sim({ seed: 3 }))); delete old.led; delete old.focus; for (const o of old.villagers) delete o.skills.leader; const m = Sim.load(old); assert.ok(m.villagers.every(o => o.skills.leader > 0)); for (let i = 0; i < DAY * 4; i++) m.tick(); assert.ok(leader(m) && m.focus);
+});
+
+test('the AI leader decides what comes first', async () => {
+  const bills = ['L1', 'none', 'Always leave the river before dark.', 'P3'];
+  await fakeNvidia(b => {
+    const [sys, usr] = b.messages.map(m => m.content); assert.ok(!/undefined|NaN|\[object/.test(sys + usr), usr);
+    return /leader of a survival village/.test(sys) ? answer({ focus: 'P2', say: 'Follow me.', law: bills.shift(), end: 'none' }) : answer({});
+  }, async base => {
+    const s = new Sim({ seed: 22 }); s.tick(); s.place('lean-to'); for (const v of s.villagers.slice(0, 15)) v.house = s.structures.at(-1).id; const mind = new Mind(rig(base), s); for (const v of s.villagers) v.trade ||= 'forager'; s.tickNo = DAY * 4 - 9; election(s); assert.ok(leader(s));
+    const want = agenda(s)[1].key; await mind.lead(); assert.equal(s.focus.key, want); assert.equal(s.focus.say, 'Follow me.'); assert.match(mind.scene(), new RegExp(`${leader(s).name} leads the village and asks`));
+    assert.equal(s.laws.length, 1); assert.ok(s.laws[0].key); await mind.lead(); assert.equal(s.laws.length, 1); await mind.lead(); assert.equal(s.laws[1].text, 'Always leave the river before dark'); assert.equal(s.laws[1].key, null); assert.match(mind.scene(), /laws: .*leave the river before dark/); await mind.lead(); assert.equal(s.laws.length, 2, 'a stray code is no law');
+    guide(s); assert.equal(s.asks.filter(a => a.type === 'lead').length, 1); guide(s); assert.equal(s.asks.filter(a => a.type === 'lead').length, 1);
+  });
+});
+
+test('AI settings switch Local and Cloud, and keep each key with its own service', async () => {
+  const set = new AISettings({ NVIDIA_API_KEY: 'nv-secret', LOCAL_AI_MODEL: 'small' });
+  assert.ok(set.ai.cloud && set.ai.helper, 'both on, as .env says');
+  set.apply(set.check({ cloudOn: false })); assert.ok(set.ai.local && set.ai.ready);
+  set.apply(set.check({ localOn: false })); assert.equal(set.ai.ready, false); assert.ok(set.status().off);
+  set.apply(set.check({ cloudOn: true, cloudModel: 'big' })); assert.equal(set.ai.model, 'big'); assert.equal(set.ai.key, 'nv-secret');
+  const away = { cloudUrl: 'https://ai.example/v1/', cloudModel: 'm' };
+  assert.throws(() => set.check(away), /Paste a key/); assert.equal(set.ai.name, 'NVIDIA', 'a refused change alters nothing');
+  set.apply(set.check({ ...away, cloudKey: ' ex-secret ' }));
+  assert.equal(set.ai.base, 'https://ai.example/v1'); assert.equal(set.ai.key, 'ex-secret');
+  assert.ok(!/secret/.test(JSON.stringify([set.shown(), set.status()])), 'keys never reach the page');
+  assert.throws(() => set.check({ localOn: true, localModel: 'x', localUrl: 'https://ai.example/v1' }), /this computer/);
+  assert.throws(() => set.check({ cloudKey: 'two words' }), /spaces/);
+  const again = new AISettings({ NVIDIA_API_KEY: 'nv-secret' }, JSON.parse(JSON.stringify({ values: set.values, keys: set.keys })));
+  assert.equal(again.ai.key, 'ex-secret'); assert.equal(again.ai.model, 'm');
+  assert.ok(!JSON.stringify(again.keys).includes('nv-secret'), 'a key from .env is not copied');
+  const mine = new AISettings({ NVIDIA_API_KEY: 'nv-secret', AI_BASE_URL: 'http://localhost:11434/v1', AI_MODEL: 'small' });
+  assert.ok(mine.ai.local && !mine.values.cloudOn);
+});
+
+test('changing the model keeps the count of recent calls', async () => {
+  await fakeNvidia(() => answer({ ok: 1 }), async base => {
+    const set = new AISettings({ NVIDIA_API_KEY: 'k', NVIDIA_BASE_URL: base });
+    await set.ai.json('a', 'b'); set.apply(set.check({ cloudModel: 'other' }));
+    assert.equal(set.ai.model, 'other'); assert.equal(set.ai.sent.length, 1); assert.equal(set.ai.status().ok, 1);
+  });
+});
+
+test('laws change how people live, and end when they are no longer needed', () => {
+  const s = new Sim({ seed: 23 }), [v, a, b] = s.villagers.filter(v => v.age >= 18); s.tick();
+  assert.ok(!makeLaw(s, 'raw'), 'only a leader makes laws'); v.trade = 'leader'; s.led = { since: 1 };
+  s.rawLesson = { item: 'fish', name: a.name, day: 1 }; a.needs.food = 20; assert.ok(s.edible(a, 'fish')); assert.ok(makeLaw(s, 'raw')); assert.ok(!s.edible(a, 'fish')); a.needs.food = 5; assert.ok(s.edible(a, 'fish'), 'nobody starves for a law'); assert.ok(!makeLaw(s, 'raw'), 'not twice');
+  s.buildBoard(); const job = s.board.find(j => s.mayWork(b, j)); b.sick = { name: 'a cold', kind: 'cold', cause: 'x', day: 1 }; assert.ok(s.mayWork(b, job)); makeLaw(s, 'ill'); assert.ok(!s.mayWork(b, job)); b.sick = false;
+  s.bond(a, b).aff = -40; settleQuarrels(s); assert.equal(s.bond(a, b).aff, -40); makeLaw(s, 'peace'); settleQuarrels(s); assert.equal(s.bond(a, b).aff, -36);
+  makeLaw(s, 'evening'); a.needs.social = 10; gather(s); assert.equal(a.needs.social, 24); assert.ok(makeLaw(s, 'Always share a song at the fire')); assert.ok(!makeLaw(s, 'share'), 'five at most');
+  const n = Sim.load(JSON.parse(JSON.stringify(s))); assert.equal(n.laws.length, 5); assert.equal(n.snapshot().laws.length, 5); assert.ok(dropLaw(s, s.laws[4])); assert.equal(s.laws.length, 4);
+  // Without an AI, need decides.
+  s.laws = []; s.rawLesson = null; s.spoilt = 0; for (const o of s.villagers) { o.sick = false; o.needs.food = o.needs.social = o.needs.fun = 90; } s.rel = {}; settleLaws(s); assert.equal(s.laws.length, 0);
+  a.sick = b.sick = { name: 'a cold', kind: 'cold', cause: 'x', day: 1 }; settleLaws(s); assert.deepEqual(s.laws.map(l => l.key), ['ill']); a.sick = b.sick = false; s.tickNo += DAY * 7; settleLaws(s); assert.equal(s.laws.length, 0);
+});
+
+test('needed work says who is on it and who plans to be', () => {
+  const s = new Sim({ seed: 24 }), [a, b] = s.villagers.filter(v => v.age >= 18); s.tick(); s.buildBoard(); const key = s.board[0].key, row = () => s.snapshot().board[0];
+  for (const v of s.villagers) { v.job = null; v.plan = []; } assert.deepEqual([row().on, row().next], [[], []]);
+  assert.ok(['Critical', 'High', 'Normal', 'Low'].includes(row().priority)); const order = s.snapshot().board.map(j => ['Critical', 'High', 'Normal', 'Low'].indexOf(j.priority)); assert.deepEqual(order, [...order].sort((x, y) => x - y));
+  a.job = key; b.plan = [{ kind: 'job', job: key, text: 'x' }]; assert.deepEqual([row().on, row().next], [[a.id], [b.id]]); assert.ok(TRADES[row().trade]);
+  assert.deepEqual(s.snapshot().villagers.find(v => v.id === b.id).queue, ['x']);
+});
+
+test('an unusable plan never stops time for good', async () => {
+  assert.deepEqual(extractJSON('{"plans": {"Ann": "J1, PLAY", "Bo": "J2, RE'), { plans: { Ann: 'J1, PLAY' } }, 'a cut-off answer keeps what was finished');
+  assert.deepEqual(extractJSON('x {"a": [1, {"b": 2}, 3'), { a: [1, { b: 2 }] }); assert.equal(extractJSON('{"a": "never'), null);
+  let asked = '';
+  await fakeNvidia(b => { asked = b.messages.map(m => m.content).join(); return [200, { choices: [{ message: { content: 'sorry, no plan today' } }] }]; }, async base => {
+    const s = new Sim({ seed: 25 }), ai = rig(base), m = new Mind(ai, s), [v, mum] = s.villagers; for (const o of s.villagers) { o.trade ||= 'forager'; if (o !== v) { o.plan = Array.from({ length: 60 }, () => ({ kind: 'rest', text: 'rest' })); } }
+    let n = 0; for (let i = 0; i < 4000 && n < 20; i++) { ai.pauseUntil = 0; if (m.ready()) { s.tick(); n++; } else await new Promise(r => setTimeout(r, 1)); }
+    assert.equal(n, 20); assert.ok(asked.length > 0, 'it did ask');
+    // A newborn is never a reason to wait.
+    for (const o of s.villagers) o.plan = Array.from({ length: 60 }, () => ({ kind: 'rest', text: 'rest' })); const c = s.addVillager({ sex: 'f', age: 0, parents: [mum, v] });
+    m.ready(); assert.ok(!m.waiting.includes(c)); assert.ok(c.plan.length || c.steps.length);
+  });
+});
+
+test('a problem beyond the village waits, and leaders ask for something they can do', () => {
+  const s = new Sim({ seed: 26 }), v = s.villagers.find(v => v.age >= 18), get = k => s.snapshot().problems.find(p => p.key === k), look = () => { s.tickNo = Math.ceil((s.tickNo + 1) / 6) * 6 - 1; s.tick(); };
+  v.trade = 'leader'; s.led = { since: 1 }; s.bridgePlan = { tiles: [], ends: [[1, 1], [2, 2]] }; for (const o of s.villagers) o.soaked = s.tickNo; look();
+  assert.ok(get('river').affects > 5); assert.equal(get('river').beyond, true); assert.equal(get('river').priority, 'Low'); assert.ok(!get('shelter').beyond);
+  assert.ok(!agenda(s).some(c => c.key === 'river')); assert.ok(!setFocus(s, 'river')); s.focus = { key: 'river', title: 'x', by: v.name }; look(); assert.equal(s.focus, null, 'an older wish is dropped');
+  s.known.push('cordage', 'stone axe'); s.bridgePlan = { tiles: [], ends: [[1, 1], [2, 2]] }; assert.ok(s.frontier().some(r => r.id === 'bridge')); assert.equal(get('river').beyond, false); assert.ok(agenda(s).some(c => c.key === 'river'));
+  // With a fire but no pot, working out a pot is the way to safe water.
+  v.sick = { name: 'water fever', kind: 'water', cause: 'x', day: 1 }; s.known.push('sharp flake', 'digging stick', 'campfire'); s.place('campfire'); look(); assert.equal(get('fever').beyond, false); assert.ok(wanted(s, s.recipe('clay pot'), 1) > 1);
+});
+
+test('only things made for the work count as tools', () => {
+  const s = new Sim({ seed: 27 }), v = s.villagers.find(v => v.age >= 18), make = (name, purpose, cap) => { s.discoverCustom(v, { puzzle: 'stone axe', idea: { name, purpose, process: 'bind', ingredients: { stick: 2, stone: 2 } } }, { kind: 'tool', cap, value: 60 }); return s.recipe(name); };
+  assert.equal(make('clay chimney', 'lets smoke out of the lean-to', 'chop').kind, 'home'); assert.ok(!make('mud lump', 'is round', 'chop')); assert.equal(s.toolsFor('chop').length, 0);
+  assert.equal(make('stone wedge', 'splits and fells trees', 'chop').caps.chop, 1); assert.ok(!make('bone hatchet', 'a handy thing', 'dig'), 'a second axe no better than the first'); s.known = s.known.filter(k => k !== 'stone wedge');
+  assert.equal(make('bone hatchet', 'a handy thing', 'dig').caps.chop, 1, 'the name says more than the judge'); s.known.push('stone wedge');
+  // An older save with a chimney for an axe is put right; real axes and other tools are left alone.
+  s.custom['clay chimney'] = { ...s.custom['stone wedge'], id: 'clay chimney', desc: 'clay vent for smoke' }; s.known.push('clay chimney'); s.stock['clay chimney'] = 2;
+  s.custom['smoke pipe'] = { ...s.custom['stone wedge'], id: 'smoke pipe', desc: 'x', caps: { cut: 1 } }; s.known.push('smoke pipe');
+  const old = Sim.load(JSON.parse(JSON.stringify(s))); assert.deepEqual(old.toolsFor('chop').map(r => r.id).sort(), ['bone hatchet', 'stone wedge']); assert.equal(old.recipe('clay chimney').kind, 'home'); assert.equal(old.stock['clay chimney'], 2); assert.equal(old.recipe('smoke pipe').kind, 'home');
+  for (let i = 0; i < DAY; i++) old.tick(); old.snapshot();
+});
+
+test('the night shows how many sleepers have a plan and who is making one', () => {
+  const s = new Sim({ seed: 5 }), m = new Mind(new ChatAI({}), s), [a, b, c, ...rest] = s.villagers;
+  for (const v of rest) { v.steps = []; v.plan = []; }
+  for (const v of [a, b, c]) { v.steps = [{ do: 'sleep', t: 100 }]; v.plan = []; }
+  a.plan = [{ kind: 'rest', text: 'rest' }]; b.thinking = true; rest[0].thinking = true;
+  const z = m.sleepers();
+  assert.equal(z.done, 1); assert.equal(z.total, 3); assert.deepEqual(z.thinking, [b], 'people who are awake are not counted');
+});
+
+test('the night stops once for everybody, not again and again for a few', async () => {
+  await fakeNvidia(b => b.messages[0].content.includes('You control') ? answer(planner(b.messages[1].content)) : answer({}), async base => {
+    const ai = rig(base, { AI_CONCURRENCY: '8' }), s = new Sim({ seed: 4 }), m = new Mind(ai, s), json = ai.json.bind(ai);
+    ai.json = async (...a) => { const r = await json(...a); await new Promise(ok => setTimeout(ok, 120)); return r; };
+    const stops = {}; let was = false, together = 0;
+    for (let t = 0, i = 0; t < DAY * 3 && i < 60000; i++) {
+      const go = m.ready(), night = Math.floor((s.tickNo + 36) / DAY);
+      if (m.dreaming) { together = Math.max(together, m.sleepers().thinking.length); if (!was) stops[night] = (stops[night] || 0) + 1; }
+      was = m.dreaming;
+      if (!go) { await new Promise(ok => setTimeout(ok, 1)); continue; }
+      s.tick(); t++;
+    }
+    assert.ok(Object.keys(stops).length >= 2, 'the nights were held'); assert.ok(Object.values(stops).every(n => n === 1), `stops per night: ${JSON.stringify(stops)}`);
+    assert.ok(together >= 4, `${together} planned at once`);
+  });
+});
+
+test('a village with a fire and a cookhouse or grill cooks its raw food', () => {
+  const s = new Sim({ seed: 28 }), v = s.villagers.find(v => v.age >= 18); v.trade = 'cook'; const learn = id => s.discover(v, s.recipe(id), { idea: { ingredients: {} } });
+  learn('cookhouse'); assert.ok(s.knows('grilled food')); assert.equal(s.discoveries['grilled food'].by, v.name); assert.equal(s.log.filter(l => /starts cooking/.test(l.text)).length, 1);
+  s.stock.meat = 40; s.stock.stick = 20; s.buildBoard(); assert.ok(s.board.some(j => j.key === 'craft:grilled food'));
+  for (let i = 0; i < DAY; i++) s.tick(); assert.ok(s.stats.produced?.['grilled food'] > 0 || Object.keys(s.stock).some(k => /cooked/.test(k)) || s.villagers.some(v => Object.keys({ ...v.inv, ...v.bag }).some(k => /cooked/.test(k))), 'it gets cooked');
+  // A grill is no use before there is a fire, and an older save is put right.
+  const b = new Sim({ seed: 29 }); b.custom['meat grill'] = { id: 'meat grill', custom: true, kind: 'material', needs: [], process: 'bind', desc: 'x', words: '', trade: 'crafter', era: 0, qty: 1 }; b.known.push('meat grill'); b.graspObvious(); assert.ok(!b.knows('grilled food'));
+  b.known.push('campfire'); b.place('campfire'); assert.ok(Sim.load(JSON.parse(JSON.stringify(b))).knows('grilled food'));
+});
+
+test('water says whether it has been boiled', () => {
+  const s = new Sim({ seed: 30 }), v = s.villagers.find(v => v.age >= 18), sip = () => { v.steps = []; v.needs.water = 20; s.act(v, { kind: 'drink' }); return v.doing; };
+  assert.equal(sip(), 'Fetching water (unboiled) to drink'); assert.equal(s.snapshot().boils, false); v.flask = 1; assert.equal(sip(), 'Drinking water (unboiled)');
+  s.stock.water = 2; assert.match(JSON.stringify(s.snapshot().goods.water.facts), /water fever/);
+  s.known.push('campfire', 'clay pot', 'boiled water'); s.place('campfire'); s.stock['clay pot'] = 1;
+  assert.equal(sip(), 'Fetching water (boiled) to drink'); assert.equal(s.snapshot().boils, true); assert.match(JSON.stringify(s.snapshot().goods.water.facts), /boils it/);
+});
+
+test('a hungry village with grain works towards bread, and every trouble gets a turn', () => {
+  const s = new Sim({ seed: 31 }), v = s.villagers.find(v => v.age >= 18), odds = () => { const c = {}; for (let i = 0; i < 300; i++) { const t = s.choosePuzzle(v); c[t.id] = (c[t.id] || 0) + 1; } return c; };
+  s.known.push('sharp flake', 'digging stick', 'lean-to', 'campfire', 'clay pot', 'grilled food', 'preserved food'); s.place('campfire'); s.place('lean-to'); s.stock['sharp flake'] = 2; s.stock['wild grain'] = 12; s.foodDays = 1; s.aiOn = true;
+  s.log.push({ type: 'sick', text: 'Someone has water fever', tick: 0, ids: [] });
+  assert.ok((odds().flour || 0) > 20, 'flour is thought of'); s.known.push('flour'); assert.ok((odds().bread || 0) > 20, 'then bread');
+  const before = odds()['boiled water'] || 0; s.tried = { 'boiled water': s.tickNo }; assert.ok((odds()['boiled water'] || 0) < before / 2, 'a problem just tried steps back');
+  // Whatever they call it, boiling a pot to clean water is boiled water. A jar for carrying water is not.
+  const make = (name, purpose, kind) => s.discoverCustom(v, { byName: v.name, puzzle: 'boiled water', idea: { name, purpose, process: 'heat', ingredients: { 'clay pot': 1, stick: 2 } } }, { kind, value: 60, description: purpose });
+  make('water jar', 'holds water from the river', 'carry'); assert.ok(!s.knows('boiled water')); make('water purifier', 'clay pot boiled water', 'medicine'); assert.ok(s.knows('boiled water'));
+  // One way to clean water is enough: other ones are nothing new, waiting ones are dropped, and other uses of water are untouched.
+  const idea = (name, purpose, ingredients = { 'clay pot': 1, stone: 3 }) => ({ name, purpose, process: 'heat', ingredients });
+  for (const i of [idea('herbal water still', 'gives clean drinks'), idea('sand filter', 'filters river water')]) assert.equal(s.judge(i, 'free').known, 'boiled water');
+  assert.notEqual(s.judge(idea('big jar', 'keeps clean water at home'), 'free').known, 'boiled water'); assert.equal(s.judge({ ...idea('herbal water', 'eases sickness', { herbs: 2, water: 1 }), process: 'mix' }, 'herbal medicine').recipe?.id, 'herbal medicine');
+  s.pending = [{ puzzle: 'free', idea: idea('water purifier two', 'boils water') }, { puzzle: 'free', idea: idea('big jar', 'keeps things') }]; s.graspObvious(); assert.equal(s.pending.length, 1); assert.ok(!odds()['boiled water']);
+});
+
+test('island originals count as a real thing or meet a need, and say what they do', () => {
+  const s = new Sim({ seed: 32 }), v = s.villagers.find(v => v.age >= 18), make = (name, purpose, verdict) => { s.discoverCustom(v, { byName: v.name, puzzle: 'flour', idea: { name, purpose, process: 'bind', ingredients: { stone: 2, stick: 1 } } }, { value: 60, description: purpose, ...verdict }); return s.knows(name) && s.recipe(name); };
+  s.known.push('sharp flake', 'campfire', 'lean-to'); s.place('campfire'); s.place('lean-to');
+  let r = make('grinding stone', 'crushes grain', { kind: 'tool', cap: 'none', same: 'none' }); assert.equal(r.as, 'flour'); assert.ok(s.knows('flour')); assert.ok(!s.stock['grinding stone']); assert.match(effects(s, 'grinding stone')[0], /3x Wild grain.* -> 2x Flour/);
+  assert.ok(!make('quern', 'crushes grain', { kind: 'tool', same: 'flour' }), 'nothing new'); assert.match(s.notes.at(-1).text, /already know/);
+  r = make('sleeping nest', 'soft place to lie', { kind: 'bed', same: 'reed bed' }); assert.equal(r.as, 'reed bed'); assert.ok(s.knows('reed bed'));
+  assert.ok(!make('rock lump', 'sits there', { kind: 'material', same: 'none' }), 'useless things are not discoveries');
+  r = make('clay chimney', 'lets smoke out', { kind: 'tool', cap: 'chop', same: 'none' }); assert.equal(r.kind, 'home'); assert.match(effects(s, 'clay chimney').join(), /Comfort an hour at home/);
+  // A chimney is fitted to a home and lets the family cook there. Without one, they use the fire.
+  s.known.push('grilled food'); const h = s.structures.find(x => x.type === 'lean-to'), cook = () => { s.finish(v); s.stores[h.id] = { fish: 4 }; s.stock.fish = 4; s.add('stick', 9); assert.ok(s.cookAtHome(v)); const d = v.doing; s.finish(v); return d; }; s.stores ||= {}; v.house = h.id;
+  s.buildBoard(); assert.equal(h.vent, 'clay chimney'); assert.ok(!s.stock['clay chimney']); assert.equal(cosy(s, h), r.value); assert.equal(cook(), 'Cooking at home');
+  delete h.vent; s.buildBoard(); assert.equal(cosy(s, h), 0); assert.equal(cook(), 'Cooking at the fire');
+  const all = s.structures; s.structures = all.filter(x => x.type !== 'campfire'); s.place('kiln'); s.finish(v); s.stores[h.id] = { fish: 4 }; s.stock.fish = 4; s.add('stick', 9); assert.equal(s.cookAtHome(v), false, 'no chimney and no fire, no cooking'); s.buildBoard(); assert.ok(s.board.some(j => j.key === 'craft:campfire' || j.key === 'gather:stick' && j.prio > 3), 'somebody is asked to see to a fire'); s.structures = all; assert.match(effects(s, 'clay chimney').join(), /cook inside their own home/);
+  r = make('stone rattle', 'shaken for fun', { kind: 'fun' }); assert.deepEqual(effects(s, 'stone rattle').slice(1), [`+${r.value} Fun each time someone plays`]);
+  assert.match(effects(s, 'meat (cooked)').join(), /\+46 Food/); assert.match(effects(s, 'hide clothes').join(), /\+29 Warmth when worn/); assert.match(effects(s, 'fish').join(), /Health/);
+  // Another way to do the same job has to be a good deal better.
+  assert.ok(!make('bone clapper', 'shaken for fun', { kind: 'fun', value: 65 })); assert.match(s.notes.at(-1).text, /hardly better than stone rattle/); assert.ok(make('grand drum', 'played by all', { kind: 'fun', value: 100 }));
+  assert.ok(make('bone hatchet', 'chops trees', { kind: 'tool', cap: 'chop' })); assert.ok(!make('stone cleaver', 'chops trees', { kind: 'tool', cap: 'chop' }));
+  const k = s.snapshot().known.find(k => k.id === 'grinding stone'); assert.equal(k.as, 'flour'); assert.ok(k.effects.length); for (const id of Object.keys(RECIPES)) effects(s, id);
+  // Older saves: goods made under another name become the real ones.
+  s.known.push('digging stick');   // so that they can reach clay
+  const old = JSON.parse(JSON.stringify(s)), base = { custom: true, era: 0, process: 'bind', needs: [{ any: ['clay'], qty: 5 }], qty: 1, heat: 0, words: '', why: '', trade: 'crafter' };
+  old.custom['clay water jar'] = { ...base, id: 'clay water jar', desc: 'Water container', kind: 'carry', value: 1 }; old.known.push('clay water jar'); old.villagers[0].gear.carry = 'clay water jar'; old.villagers[1].job = 'craft:clay water jar';
+  old.custom['clay water purifier'] = { ...base, id: 'clay water purifier', desc: 'cleans water', kind: 'tool', caps: { boil: 1 } }; old.known.push('clay water purifier', 'clay pot');
+  const t = Sim.load(old); assert.equal(t.custom['clay water jar'].as, 'clay pot'); assert.equal(t.custom['clay water purifier'].as, 'boiled water'); assert.ok(t.knows('clay pot')); assert.ok(t.stock['clay pot'] >= 1); assert.ok(!t.villagers[0].gear.carry && !t.villagers[1].job);
+  for (let i = 0; i < DAY; i++) t.tick(); assert.ok(t.villagers.every(v => Object.values(v.needs).every(Number.isFinite)));
+});
+
+test('an idea that would do nothing new is dropped at once, before anything is gathered', async () => {
+  let idea = {}, verdict = {}, judged = 0;
+  await fakeNvidia(b => { const t = b.messages[0].content; if (t.includes('laws of nature')) { judged++; return answer(verdict); } return answer(idea); }, async base => {
+    const s = new Sim({ seed: 33 }), ai = rig(base), m = new Mind(ai, s), v = s.villagers.find(v => v.age >= 18), puzzle = { id: 'free', text: 'What could we make?' }; s.aiOn = true;
+    s.discoverCustom(v, { byName: v.name, puzzle: 'free', idea: { name: 'stone rattle', purpose: 'shaken for fun', process: 'bind', ingredients: { stone: 2 } } }, { kind: 'fun', value: 60 }); assert.ok(s.knows('stone rattle'));
+    const think = async (i, j) => { idea = { thought: 'Hm', process: 'bind', ingredients: { stone: 1, stick: 2 }, ...i }; verdict = { works: true, reason: 'fine', same: 'none', description: 'x', ...j }; s.finish(v); v.job = 'invent'; v.puzzle = puzzle; v.steps = [{ do: 'ponder', t: 1e6 }]; v.idea = null; await m.invent({ vid: v.id, puzzle }); };
+    await think({ name: 'stick clacker', purpose: 'noisy fun' }, { kind: 'fun', value: 62 });
+    assert.equal(v.idea, null); assert.equal(v.job, null); assert.equal(s.pending.length, 0); assert.match(v.thought, /hardly better than stone rattle/); assert.equal(s.tried.free, s.tickNo); assert.match(s.notes.at(-1).text, /dropped before trying/);
+    // Something clearly better goes ahead, and isn't judged a second time.
+    await think({ name: 'great drum', purpose: 'music for all' }, { kind: 'fun', value: 100 }); assert.ok(v.idea); const n = judged; s.propose(v, v.idea, puzzle); s.runExperiment(v, s.pending[0]); assert.ok(s.knows('great drum')); assert.equal(judged, n); assert.ok(!s.asks.some(a => a.type === 'judge'));
+    // One that can't work is still tried, and teaches them something.
+    await think({ name: 'cloud rope', purpose: 'hangs from the sky' }, { works: false, reason: 'It falls down.' }); assert.ok(v.idea); s.propose(v, v.idea, puzzle); s.runExperiment(v, s.pending[0]); assert.match(s.notes.at(-1).text, /It falls down/);
+  });
+});
+
+test('fires need wood, go out without it, and are quicker to light with flint and iron', () => {
+  const s = new Sim({ seed: 34 }), v = s.villagers.find(v => v.age >= 18), fire = () => s.structures.find(b => b.type === 'campfire');
+  for (const t of ['flint', 'chunk']) assert.ok(s.world.nodes.some(n => n.type === t), t);
+  s.known.push('sharp flake', 'campfire', 'grilled food'); s.stock = {}; s.stores = {}; s.place('campfire', { x: v.x + 1, y: v.y }); const f = fire(); f.fuel = 2;
+  assert.equal(fires(s).length, 1); burnDown(s); burnDown(s); assert.equal(fires(s).length, 0, 'it burns out'); assert.match(s.log.at(-1).text, /burned out/); const n = s.log.length; burnDown(s); assert.equal(s.log.length, n, 'said once');
+  assert.ok(!s.boils()); assert.equal(s.snapshot().structures.find(b => b.id === f.id).lit, false);
+  s.buildBoard(); assert.ok(!s.board.some(j => j.kind === 'feed'), 'no wood to bring'); assert.ok(s.board.find(j => j.key === 'gather:stick').prio > 3);
+  s.add('meat', 4); assert.ok(!s.startJob?.(v, { kind: 'craft', recipe: 'grilled food', key: 'craft:grilled food', text: 'Make grilled food' }), 'nothing to cook with');
+  s.add('stick', 20); s.buildBoard(); const job = s.board.find(j => j.kind === 'feed'); assert.match(job.text, /Light the fire again/);
+  assert.equal(lighting(s, f), 12); s.known.push('flint and iron'); s.add('flint and iron', 1); assert.equal(lighting(s, f), 2);
+  stoke(s, f, { stick: 5 }); assert.equal(f.fuel, 60); assert.equal(fires(s).length, 1); assert.equal(lighting(s, f), 0); stoke(s, f, { log: 9 }); assert.equal(f.fuel, 144, 'only so much fits');
+  s.place('kiln'); const k = s.structures.at(-1); assert.equal(fires(s).length, 1, 'a kiln is cold until it is used'); stoke(s, k, { stick: 1 }); assert.equal(fires(s).length, 2);
+  s.known = s.known.filter(k => k !== 'flint and iron');
+  assert.equal(s.judge({ name: 'spark striker', purpose: 'light fires', process: 'strike', ingredients: { flint: 1, 'iron chunk': 1 } }, 'flint and iron').recipe?.id, 'flint and iron');
+  // Older islands gain flint and iron, on open ground, and their fires have wood in them.
+  const old = JSON.parse(JSON.stringify(s)); old.world.nodes = old.world.nodes.filter(n => !['flint', 'chunk'].includes(n.type)); delete old.structures.find(b => b.id === f.id).fuel;
+  const t = Sim.load(old), put = t.world.nodes.filter(n => ['flint', 'chunk'].includes(n.type)); assert.ok(put.length >= 6); assert.ok(put.every(n => !t.structures.some(b => b.x === n.x && b.y === n.y))); assert.equal(t.structures.find(b => b.id === f.id).fuel, 72);
+});

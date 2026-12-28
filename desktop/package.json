@@ -1,0 +1,54 @@
+{
+  "name": "flint-and-thought-desktop",
+  "version": "1.0.0",
+  "private": true,
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  },
+  "type": "module",
+  "scripts": {
+    "build": "node build.js"
+  },
+  "build": {
+    "appId": "local.flintandthought.app",
+    "productName": "Flint and Thought",
+    "electronVersion": "45.8.2",
+    "directories": {
+      "app": "app",
+      "output": "dist",
+      "buildResources": "resources"
+    },
+    "publish": null,
+    "npmRebuild": false,
+    "mac": {
+      "target": [
+        {
+          "target": "zip",
+          "arch": [
+            "arm64"
+          ]
+        }
+      ],
+      "identity": "-",
+      "hardenedRuntime": false,
+      "category": "public.app-category.simulation-games",
+      "icon": "resources/icon.png",
+      "artifactName": "Flint-and-Thought-Mac.zip"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "resources/icon.png"
+    },
+    "portable": {
+      "artifactName": "Flint-and-Thought-Windows.exe"
+    }
+  }
+}

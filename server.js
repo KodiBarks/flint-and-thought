@@ -1,0 +1,148 @@
+import http from 'node:http';
+import { readFile, writeFile, rename, mkdir } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+import { Sea } from './src/sea.js';
+import { Mind } from './src/mind.js';
+import { AISettings } from './src/ai.js';
+import { TRADES, RAW } from './src/items.js';
+import { W, H, EFFORT } from './src/world.js';
+
+const ROOT = path.dirname(fileURLToPath(import.meta.url));
+if (existsSync(path.join(ROOT, '.env'))) process.loadEnvFile(path.join(ROOT, '.env'));
+const PORT = +process.env.PORT || 4600;
+const SAVE = path.resolve(ROOT, process.env.SAVE_FILE || 'data/island.json');
+const options = { villagers: +process.env.START_VILLAGERS || 15, maxVillagers: +process.env.MAX_VILLAGERS || 30 };
+
+// The shortest an island day can be at 1x, in real minutes. The AI usually needs longer, so it sets the real pace.
+const TICK_MS = Math.max(0.5, +process.env.DAY_MINUTES || 1) * 60000 / 144;
+// Choices made in the web UI are kept beside the island's save and win over .env. The file can hold API keys.
+const AI_FILE = path.join(path.dirname(SAVE), 'ai-settings.json');
+let settings, ai;
+try { settings = new AISettings(process.env, existsSync(AI_FILE) ? JSON.parse(await readFile(AI_FILE, 'utf8')) : {}); }
+catch (e) { console.error(`Could not use ${path.basename(AI_FILE)} (${e.message}). Using .env instead.`); settings = new AISettings(); }
+ai = settings.ai;
+async function changeAI(b) {
+  const next = settings.check(b);
+  await mkdir(path.dirname(AI_FILE), { recursive: true });
+  await writeFile(`${AI_FILE}.tmp`, JSON.stringify(next, null, 2), { mode: 0o600 }); await rename(`${AI_FILE}.tmp`, AI_FILE);
+  settings.apply(next); ai = settings.ai;
+  for (const m of minds) m.ai = ai;
+}
+let sea, minds, turn = 0, speed = 1, timer, saving = Promise.resolve();
+const clients = new Set();
+
+function adopt(s) { sea = s; minds = sea.islands.map(i => new Mind(ai, i)); watch(); }
+// Time moves only when everyone on both islands has an AI decision to act on.
+// The islands take turns asking first, so both get a fair share of the call limit.
+let blockedSince = 0;
+function think() {
+  turn ^= 1;
+  const go = [minds[turn], minds[1 - turn]].map(m => m.ready()).every(Boolean);
+  if (go) blockedSince = 0; else blockedSince ||= Date.now();
+  return go;
+}
+// The island on screen gets a call for each villager. The other runs in the background on one call for everybody.
+let watched = 0;
+function watch() {
+  const seen = new Set([...clients].map(c => c.island));
+  if (seen.size && !seen.has(watched)) watched = [...seen][0];
+  minds.forEach((m, i) => { m.background = seen.size ? !seen.has(i) : i !== watched; });
+}
+// Someone the banner names: their island, and enough to draw their face when that island is not on screen.
+const named = (i, v) => [i, v.id, v.name, { sex: v.sex, age: v.age, look: v.look, trade: v.trade }];
+// Tomorrow's planning, over every island whose night is being held.
+function sleepers() {
+  const all = minds.flatMap((m, i) => m.dreaming ? [{ i, ...m.sleepers() }] : []);
+  return { done: all.reduce((n, s) => n + s.done, 0), total: all.reduce((n, s) => n + s.total, 0), thinking: all.flatMap(s => s.thinking.map(v => named(s.i, v))) };
+}
+// The island nobody is watching is planned as a whole, so it is not told villager by villager.
+const planningOther = () => minds.some(m => m.background && (m.waiting.length || m.sim.villagers.some(v => v.thinking)));
+const waiting = () => blockedSince && speed > 0 ? { ms: Date.now() - blockedSince, names: minds.flatMap((m, i) => m.background ? [] : m.waiting.map(v => named(i, v))), other: planningOther(), night: minds.some(m => m.dreaming), sleepers: sleepers(), limit: ai.ready && !ai.cooling && !ai.active && !ai.free } : null;
+async function begin() {
+  try {
+    if (existsSync(SAVE)) { adopt(Sea.load(JSON.parse(await readFile(SAVE, 'utf8')), options)); console.log(`Resuming day ${sea.islands[0].day}`); return; }
+  } catch (e) {
+    const kept = `${SAVE}.unreadable-${Date.now()}`;
+    await rename(SAVE, kept).catch(() => {});
+    console.error(`Could not load the save (${e.message}). Kept it as ${path.basename(kept)} and started a new island.`);
+  }
+  adopt(new Sea(options));
+}
+function save() {
+  const text = JSON.stringify(sea);
+  saving = saving.then(async () => {
+    await mkdir(path.dirname(SAVE), { recursive: true });
+    await writeFile(`${SAVE}.tmp`, text); await rename(`${SAVE}.tmp`, SAVE);
+  }).catch(e => console.error('Save failed:', e.message));
+  return saving;
+}
+
+const state = i => JSON.stringify({ island: i, ...sea.islands[i].snapshot(), sea: sea.summary(), speed, tickMs: TICK_MS / Math.max(1, speed), waiting: waiting(), background: minds.map(m => m.background), ai: settings.status() });
+const which = url => url.searchParams.get('island') === '1' ? 1 : 0;
+function broadcast() {
+  if (!clients.size) return;
+  const msg = {};
+  for (const c of clients) if (c.writableLength < 1e6) c.write(msg[c.island] ||= `data: ${state(c.island)}\n\n`);
+}
+let lastSent = 0;
+function loop() {
+  clearTimeout(timer);
+  if (speed > 0) {
+    try { if (think()) sea.tick(); } catch (e) { console.error('Tick failed:', e); speed = 0; }
+    if (Date.now() - lastSent > (blockedSince ? 500 : 180)) { lastSent = Date.now(); broadcast(); }
+  }
+  timer = setTimeout(loop, speed > 0 ? (blockedSince ? 100 : TICK_MS / speed) : 500);
+}
+
+const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8' };
+const FILES = { '/': 'index.html', '/index.html': 'index.html', '/style.css': 'style.css', '/app.js': 'app.js', '/art.js': 'art.js' };
+const reply = (res, code, body) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(body)); };
+
+async function body(req) {
+  const refuse = (status, message) => { throw Object.assign(new Error(message), { status }); };
+  if (!(req.headers['content-type'] || '').startsWith('application/json')) refuse(415, 'JSON only');
+  let text = '';
+  for await (const c of req) { text += c; if (text.length > 5000) refuse(413, 'Too large'); }
+  return Object(JSON.parse(text || '{}'));
+}
+
+const server = http.createServer(async (req, res) => {
+  try {
+    // Local use only: refuse requests that arrive under another host name.
+    if (!/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(req.headers.host || '')) return reply(res, 403, { error: 'Local access only' });
+    const url = new URL(req.url, 'http://localhost');
+    if (req.method === 'GET' && FILES[url.pathname]) {
+      const f = FILES[url.pathname];
+      res.writeHead(200, { 'content-type': TYPES[path.extname(f)], 'cache-control': 'no-cache', 'content-security-policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:" });
+      return res.end(await readFile(path.join(ROOT, 'public', f)));
+    }
+    const sim = sea.islands[which(url)];
+    if (req.method === 'GET' && url.pathname === '/api/world')
+      return reply(res, 200, { W, H, seed: sim.seed, tiles: sim.world.tiles, home: sim.home, trades: TRADES, effort: EFFORT, raw: Object.fromEntries(Object.entries(RAW).map(([k, r]) => [k, { desc: r.desc, food: !!r.food }])) });
+    if (req.method === 'GET' && url.pathname === '/api/stream') {
+      res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
+      res.island = which(url); clients.add(res); watched = res.island; watch(); res.write(`data: ${state(res.island)}\n\n`);
+      return req.on('close', () => { clients.delete(res); watch(); });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/control') {
+      const b = await body(req);
+      if ([0, 1, 2, 5, 10].includes(b.speed)) { speed = b.speed; loop(); }
+      if (b.newIsland === true) { adopt(new Sea({ ...options, ...(Number.isInteger(b.seed) && b.seed >= 0 ? { seed: b.seed } : {}) })); await save(); }
+      broadcast();
+      return reply(res, 200, { ok: true });
+    }
+    if (req.method === 'GET' && url.pathname === '/api/ai') return reply(res, 200, settings.shown());
+    if (req.method === 'POST' && url.pathname === '/api/ai') { await changeAI(await body(req)); broadcast(); return reply(res, 200, settings.shown()); }
+    if (req.method === 'POST' && url.pathname === '/api/models') return reply(res, 200, { models: await settings.models(await body(req)) });
+    reply(res, 404, { error: 'Not found' });
+  } catch (e) { if (!res.headersSent) reply(res, e.status || (e instanceof SyntaxError ? 400 : 500), { error: e.message }); else res.end(); }
+});
+
+await begin();
+server.on('error', e => { console.error(e.code === 'EADDRINUSE' ? `Port ${PORT} is busy. Set another PORT in .env.` : e.message); process.exit(1); });
+server.listen(PORT, '127.0.0.1', () => console.log(`Island ready at http://localhost:${PORT}\nAI minds: ${ai.ready ? ai.model : `off (${ai.error}). The islands stay paused until then.`}`));
+loop();
+setInterval(save, 30000);
+for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, async () => { clearTimeout(timer); speed = 0; await save(); process.exit(0); });

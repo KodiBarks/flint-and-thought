@@ -1,0 +1,899 @@
+'use strict';
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const cap = s => s ? s[0].toUpperCase() + s.slice(1) : '';
+let island = 0, es, world, S, selected = null, tab = 'village', filter = 'story', terrain, painted = '', fading = null, lastLog = 0, downOnPanel = false;
+const beasts = new Map(), seen = new Map();   // smoothed villager positions
+const SKIN = ['#f1c9a5', '#dba577', '#b97a50', '#8f5a3a', '#6d4029', '#e6b48d'], HAIR = ['#2a1c17', '#5a3520', '#8c5526', '#c98f3c', '#3b3330', '#a33f22'];
+const COAT = { forager: '#5b9a3c', fisher: '#2c7fa3', hunter: '#8c4a2f', farmer: '#c99a1e', cook: '#d8653a', herder: '#8a7a2e', trader: '#1f5f8b', woodcutter: '#3d6b45', miner: '#6b6f78', toolmaker: '#4a4f8a', crafter: '#a3558f', builder: '#a5793f', healer: '#e8efe9', storyteller: '#b0375a', thinker: '#6a4fb0', leader: '#a8322c' };
+// How big each resource is drawn on the map.
+const SIZES = { tree: 32, palm: 32, latex: 32, bush: 25, reeds: 25, herb: 23, grain: 25, spring: 25, oil: 30 };
+
+// ── talking to the server
+async function control(body) {
+  try {
+    const r = await fetch('/api/control', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    if (!r.ok) throw new Error((await r.json()).error);
+  } catch (e) { toast(`That didn't go through: ${e.message}`); }
+}
+async function loadWorld() {
+  world = await (await fetch(`/api/world?island=${island}`)).json();
+  terrain = null; painted = ''; fading = null; seen.clear(); lastLog = 0;
+}
+function connect() {
+  es?.close();
+  const mine = es = new EventSource(`/api/stream?island=${island}`);
+  let busy = false;
+  mine.onmessage = async e => {
+    if (busy || mine !== es) return;
+    const next = JSON.parse(e.data);
+    $('lost').hidden = true;
+    if (!world || world.seed !== next.seed) { busy = true; try { await loadWorld(); fit(); } catch { return; } finally { busy = false; } selected = null; }
+    S = next;
+    if (wanted != null) { selected = wanted; wanted = null; tab = 'person'; lastRender = 0; $('panel').scrollTop = 0; }
+    onState();
+  };
+  mine.onerror = () => { $('lost').hidden = false; };
+}
+
+let toastTimer;
+function toast(type, t, ids) { $('toast').innerHTML = `${type === 'animal' ? picture('goat') : pic(type)}${S ? names(t, ids) : esc(t)}`; $('toast').hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { $('toast').hidden = true; }, 4500); }
+
+// The banner's icon for each reason time has stopped.
+const WAIT_ICONS = {
+  pause: '<path d="M7.5 5v14M16.5 5v14" stroke-width="5"/>',
+  alert: '<path d="M12 3 2 21h20zM12 10v5M12 18v.1"/>',
+  hourglass: '<path d="M5 2h14M5 22h14M7 2v4l5 6 5-6V2M7 22v-4l5-6 5 6v4"/>',
+  clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 3"/>',
+  zzz: '<path d="M2 12h9L2 22h9M12.5 6.5h6l-6 7h6M18.5 1h4l-4 4.5h4"/>',
+  island: '<path d="M2 21q10-7 20 0zM12 17q2-5 0-10M12 7q-4-4-8 0M12 7q4-4 8 0M12 7q-4 0-5 5M12 7q4 0 5 5"/>',
+  thought: '<path d="M7 15a5 5 0 0 1-1-9.8A6 6 0 0 1 17 5a5 5 0 0 1 0 10z"/><circle cx="7" cy="19" r="1.3"/><circle cx="3.5" cy="22" r=".6"/>',
+};
+function onState() {
+  if (selected == null || !S.villagers.some(v => v.id === selected)) selected = S.villagers[0]?.id ?? null;
+  const top = S.log.at(-1)?.id || 0;
+  if (lastLog) { const big = S.log.filter(l => l.id > lastLog && ['discovery', 'era', 'birth', 'death', 'contact', 'animal'].includes(l.type)).at(-1); if (big) toast(big.type, big.text, big.who); }
+  lastLog = top;
+  setHTML($('isles'), S.sea.islands.map((x, i) => `<button data-isle="${i}" data-k="i${i}" aria-pressed="${i === island}">${esc(x.name)}<small>${x.people}${S.background?.[i] ? ', in background' : ' people'}</small></button>`).join(''));
+  $('date').title = `Day ${S.seasonDay} of ${S.seasonDays} in ${S.season.toLowerCase()}`;
+  $('era').textContent = `${S.era}, ${String(S.temp).replace('-', '\u2212')}°C`;
+  const h = Math.floor(S.hour), m = Math.floor((S.hour % 1) * 60);
+  $('date').textContent = `Year ${S.year}, ${S.season}, day ${S.day}, ${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+  $('facts').innerHTML = `<span><b>${S.known.length}</b> discoveries</span><span><b>${S.foodDays.toFixed(1)}</b> days of food</span>`;
+  for (const b of $('speeds').children) b.setAttribute('aria-pressed', +b.dataset.speed === S.speed);
+  const w = S.waiting, off = !S.ai.ready, stopped = S.speed === 0;
+  $('wait').hidden = !(stopped || w && (off || w.ms > 1500));
+  if (stopped || w) {
+    const people = (list, most) => {
+      const all = list.slice(0, most).map(([i, id, n, v = i === island && S.villagers.find(o => o.id === id)]) => linkTo(id, n, i, v ? face(v, 32) : ''));
+      if (list.length > most) all.push(`${list.length - most} more`);
+      return all.length > 1 ? `${all.slice(0, -1).join(', ')} and ${all.at(-1)}` : all.join('');
+    };
+    const waiters = stopped ? '' : people(w.names, 3), z = w?.sleepers, other = w?.other ? '<br>Planning the other island' : '';
+    const [icon, reason] = stopped ? ['pause', 'You pressed Pause. Pick a speed to carry on']
+      : off ? ['alert', esc(S.ai.error || (S.ai.hasKey ? 'the AI needs attention' : 'add an AI key to bring the villagers to life'))]
+      : S.ai.cooling ? ['hourglass', `${esc(S.ai.error) || 'the AI is busy'}. Trying again in ${S.ai.cooling}s`]
+      : w.limit ? ['clock', 'Call limit reached, waiting for the next free slot']
+      : !waiters && w.night ? ['zzz', (z?.total ? `Sleepers planning tomorrow: ${z.done}/${z.total}${z.thinking.length ? `<br>Thinking now: ${people(z.thinking, 5)}` : ''}` : 'The night lingers while sleepers plan tomorrow') + other]
+      : !waiters && w.other ? ['island', 'Planning the other island']
+      : ['thought', `${waiters || 'The villagers'} ${w.names.length === 1 ? 'is' : 'are'} deciding what to do next${other}`];
+    // Dots only where something is under way. They keep to one clock, so a new countdown second doesn't restart them.
+    const dots = icon === 'pause' || icon === 'alert' ? '' : '<span class="dots" aria-hidden="true"><i>.</i><i>.</i><i>.</i></span>';
+    if (!downOnPanel) setHTML($('wait'), `<svg viewBox="0 0 24 24" aria-hidden="true">${WAIT_ICONS[icon]}</svg><div class="wait-reason">${reason}${dots}</div>`);
+    for (const x of $('wait').getAnimations({ subtree: true })) x.startTime = 0;
+  }
+  const a = S.ai, el = $('ai');
+  el.className = `ai ${a.ready ? (a.error ? 'warn' : 'on') : ''}`;
+  setHTML(el, `<i></i><span>${a.ready ? `${esc(a.name)} minds` : 'Minds asleep'}<small>${a.ready ? (a.error ? (a.cooling ? `Resting ${a.cooling}s` : 'Last request failed') : `${a.lastMinute}${a.rpm ? `/${a.rpm}` : ''} calls a minute`) : a.off ? 'Local and Cloud are off' : a.hasKey ? 'Needs attention' : 'Add a key or local model'}</small></span>`);
+  render();
+}
+function setHTML(el, html) {
+  if (el._html === html) return;
+  const key = el.contains(document.activeElement) && document.activeElement.dataset?.k;
+  const open = [...el.querySelectorAll('details[open]')].map(d => d.dataset.k);
+  el._html = html; el.innerHTML = html;
+  for (const d of el.querySelectorAll('details')) if (open.includes(d.dataset.k)) d.open = true;
+  if (key) el.querySelector(`[data-k="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
+}
+
+// ── side panel
+let lastRender = 0;
+function render(force) {
+  if (!S || downOnPanel || (!force && Date.now() - lastRender < 400)) return;
+  lastRender = Date.now();
+  for (const b of $('tabs').children) b.setAttribute('aria-selected', b.dataset.tab === tab);
+  setHTML($('people'), S.villagers.map(v => `<button class="chip" data-who="${v.id}" data-k="c${v.id}" aria-pressed="${v.id === selected}">${face(v, 30)}<span><b>${esc(v.name)}</b><small>${v.trade ? world.trades[v.trade].label : v.age < 14 ? `Child, ${v.age}` : 'No trade yet'}</small></span></button>`).join(''));
+  setHTML($('panel'), { person: personPanel, village: villagePanel, tech: techPanel, bonds: bondsPanel, sea: seaPanel, stats: statsPanel, log: logPanel }[tab]());
+}
+const icon = i => pic(i, S.known.find(k => k.id === i)?.kind);
+// Fresh food is just "fish" in the stores; say so where it sits beside cooked, preserved and rotten.
+// Food says what state it is in. So does water: what is in the stores has been boiled if the village boils its water.
+const goodsName = i => i === 'water' ? `water (${S.boils ? 'boiled' : 'unboiled'})` : world.raw[i]?.food ? `${i} (raw)` : i;
+const full = v => v.surname ? `${v.name} ${v.surname}` : v.name;
+const who = (id, name) => `<button class="link" data-who="${id}" data-k="w${id}">${esc(name)}</button>`;
+// Turns every name in a piece of text into a link to that person. `ids` says who the text is about, which settles
+// shared first names; `isle` is the island the text comes from. Names of the dead stay plain, as nobody is there to open.
+let folkFor, folkBy;
+function folk() {
+  if (folkFor === S) return folkBy;
+  const all = S.sea.islands.map((x, i) => i === island ? S.villagers.map(v => [v.id, v.name, v.surname || '']) : x.folk || []);
+  folkFor = S;
+  return folkBy = all.map(l => {
+    const by = new Map(), put = (k, id) => by.set(k, [...(by.get(k) || []), id]);
+    for (const [id, name, surname] of l) { put(name, id); if (surname) put(`${name} ${surname}`, id); }
+    const keys = [...by.keys()].sort((a, b) => b.length - a.length).map(k => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    return { by, find: keys.length ? new RegExp(`(?<![\\p{L}])(${keys.join('|')})(?![\\p{L}])`, 'gu') : null };
+  });
+}
+const linkTo = (id, name, isle = island, image = '') => `<button class="link" data-who="${id}"${isle === island ? '' : ` data-from="${isle}"`}>${image}${esc(name)}</button>`;
+function names(text, ids = [], isle = island) {
+  const at = folk()[isle], other = S.sea.contact ? 1 - isle : -1; text = String(text ?? '').replace(/\bgather(ing)? water\b(?! \()/i, '$& (unboiled)');
+  const pick = (f, k) => { const l = f?.by.get(k) || []; return l.length < 2 ? l[0] : l.find(id => ids.includes(id)) ?? l[0]; };
+  const swap = (t, i, rest) => { const f = folk()[i]; if (!f?.find) return rest(t); let out = '', from = 0; for (const m of t.matchAll(f.find)) { out += rest(t.slice(from, m.index)) + linkTo(pick(f, m[0]), m[0], i); from = m.index + m[0].length; } return out + rest(t.slice(from)); };
+  return at ? swap(text, isle, t => other < 0 ? esc(t) : swap(t, other, esc)) : esc(text);
+}
+const items = o => { const e = Object.entries(o).filter(([, n]) => n > 0); return e.length ? `<div class="tags">${e.sort((a, b) => b[1] - a[1]).map(([i, n]) => `<span class="tag" data-item="${esc(i)}" tabindex="0">${icon(i)}${esc(goodsName(i))} <b>${n}</b></span>`).join('')}</div>` : ''; };
+const bar = (label, n, skill) => `<span>${label}</span><div class="bar"><i class="${skill ? 'skill' : n < 25 ? 'bad' : n < 50 ? 'mid' : ''}" style="width:${n}%"></i></div><span>${n}</span>`;
+function face(v, size) {
+  const kid = v.age < 14 ? 0.85 : 1, long = v.sex === 'f';
+  const hair = v.age > 55 ? '#c9ccc9' : HAIR[v.look.hair], on = part => `<g transform="translate(20 32) scale(1.55)" stroke-linejoin="round" stroke-linecap="round">${outfit(v.trade, part)}</g>`;
+  return `<svg class="face" width="${size}" height="${size}" viewBox="0 0 40 40" aria-hidden="true"><path d="M${v.trade ? '10.7 42V31q0-5 5-5h8.6q5 0 5 5v11z' : '6 40a14 12 0 0 1 28 0z'}" fill="${COAT[v.trade] || '#8fb39f'}"${v.trade ? ' stroke="#10302f" stroke-width="1.4"' : ''}/>${long ? `<rect x="10" y="11" width="20" height="19" rx="8" fill="${hair}"/>` : ''}${on('body')}<circle cx="20" cy="18" r="${9 * kid}" fill="${SKIN[v.look.skin]}"/><path d="M10.5 17a9.5 9.5 0 0 1 19 0c-4-5-13-5-19 0z" fill="${hair}"/><circle cx="16.7" cy="19" r="1.2" fill="#222"/><circle cx="23.3" cy="19" r="1.2" fill="#222"/>${on('hat')}${on('tool')}</svg>`;
+}
+function homeLine(v) {
+  const h = S.structures.find(s => s.id === v.house), live = h ? S.villagers.filter(o => o.house === h.id && o !== v) : [];
+  return !h ? 'none, sleeps by the fire' : `<button class="link" data-home="${h.id}" data-k="h${h.id}" title="Show on the map">${esc(h.called || h.type)}</button>${h.called ? ` (${esc(h.type)})` : ''}, ${live.length ? `with ${live.map(o => who(o.id, o.name)).join(', ')}` : 'living alone'}`;
+}
+// What they have planned next, in order. The same thing several times running is one line.
+function queueList(v) {
+  const l = []; for (const t of v.queue) if (l.at(-1)?.t === t) l.at(-1).n++; else l.push({ t, n: 1 });
+  return `<p><b>Coming up:</b>${l.length ? '' : v.asleep ? ' will plan the day while asleep' : ' nothing yet, will decide after this'}</p>${l.length ? `<ol class="queue">${l.map(({ t, n }) => `<li>${names(cap(t))}${n > 1 ? ` <span class="soft">${n} times</span>` : ''}</li>`).join('')}</ol>` : ''}`;
+}
+// Relatives by generation, living and remembered. Everyone living can be clicked.
+function familyTree(v) {
+  const all = [...S.villagers, ...S.graves.map(g => ({ ...g, dead: true }))], by = new Map(all.map(o => [o.id, o])), get = ids => [...new Set(ids)].map(i => by.get(i)).filter(Boolean);
+  const parentsOf = o => get(o.parents.map(p => p.id)), childrenOf = o => all.filter(c => c.parents.some(p => p.id === o.id)), age = l => l.sort((a, b) => a.id - b.id), sexed = (o, m, f) => o.sex === 'm' ? m : f;
+  const parents = parentsOf(v), grand = get(parents.flatMap(p => p.parents.map(q => q.id)));
+  const siblings = age(all.filter(o => o !== v && o.parents.some(p => v.parents.some(q => q.id === p.id)))), kids = age(childrenOf(v));
+  const partners = get([v.partner, ...all.filter(o => o.dead && o.partner === v.id).map(o => o.id), ...kids.flatMap(k => k.parents.map(p => p.id))].filter(i => i && i !== v.id));
+  const grandkids = age([...new Set(kids.flatMap(childrenOf))]);
+  if (!parents.length && !partners.length && !kids.length) return '<p class="empty">No family on the island yet.</p>';
+  const card = (o, tie) => `<${o.dead || o === v ? 'div' : `button data-who="${o.id}" data-k="t${o.id}"`} class="kin${o === v ? ' me' : ''}${o.dead ? ' gone' : ''}">${face(o, 38)}<b>${esc(o.name)}</b>${o.surname ? `<span>${esc(o.surname)}</span>` : ''}<small>${tie}${o.dead ? `, died day ${o.day}` : ''}</small></${o.dead || o === v ? 'div' : 'button'}>`;
+  const row = (l, tie) => l.length ? `<div class="gen">${l.map(o => card(o, tie(o))).join('')}</div>` : '';
+  const middle = `<div class="gen">${siblings.map(o => card(o, sexed(o, 'brother', 'sister'))).join('')}${card(v, 'selected')}${partners.map(o => card(o, o.id === v.partner ? 'partner' : o.dead ? 'late partner' : 'former partner')).join('')}</div>`;
+  return `<div class="tree">${row(grand, o => sexed(o, 'grandfather', 'grandmother'))}${row(parents, o => sexed(o, 'father', 'mother'))}${middle}${row(kids, o => sexed(o, 'son', 'daughter'))}${row(grandkids, o => sexed(o, 'grandson', 'granddaughter'))}</div>`;
+}
+function personPanel() {
+  const v = S.villagers.find(v => v.id === selected);
+  if (!v) return '<p class="empty">Nobody is left on the island. Start a new one to try again.</p>';
+  const rels = S.rels.filter(r => r.a === v.id || r.b === v.id).map(r => ({ id: r.a === v.id ? r.b : r.a, label: r.a === v.id ? r.label : r.back, aff: r.aff })).sort((a, b) => Math.abs(b.aff) - Math.abs(a.aff));
+  const nm = id => S.villagers.find(o => o.id === id)?.name;
+  const gear = Object.fromEntries(Object.values(v.gear).map(i => [i, 1])), carry = { ...gear, ...v.inv };
+  for (const [i, n] of Object.entries(v.bag)) carry[i] = (carry[i] || 0) + n;
+  return `<div class="hero">${face(v, 66)}<div><h2>${esc(full(v))} <span class="sex" role="img" aria-label="${v.sex === 'm' ? 'male' : 'female'}" title="${v.sex === 'm' ? 'Male' : 'Female'}">${pic(v.sex === 'm' ? 'male' : 'female')}</span></h2><div>${v.trade ? `${v.trade === 'herder' ? picture('goat') : pic(v.trade)}${world.trades[v.trade].label}${v.craft ? ` and ${world.trades[v.craft].label.toLowerCase()}` : ''}` : v.age < 14 ? 'Child' : 'No trade yet'}, age ${v.age}</div><div class="soft">${v.traits.map(cap).join(', ')}${v.pregnant ? ', expecting a child' : ''}</div></div></div>
+  ${v.thought ? `<p class="thought">${names(v.thought)}</p>` : ''}
+  ${v.sick ? `<p class="bad"><b>Ill with ${esc(v.sick.name)}</b>, ${/^caught/.test(v.sick.cause) ? '' : 'from '}${names(v.sick.cause)}, since day ${v.sick.day}.</p>` : ''}<p><b>Now:</b> ${names(v.doing)}</p>${queueList(v)}<p><b>Home:</b> ${homeLine(v)}</p>${v.goal ? `<p><b>Ambition:</b> ${names(v.goal)}</p>` : ''}${v.ride ? `<p><b>Travels by:</b> ${v.ride}</p>` : ''}${v.tongue != null ? `<p><b>Speaks with ${esc(S.sea.islands[1 - island].name)}:</b> ${v.tongue < 15 ? 'only gestures' : v.tongue < 45 ? 'a few words' : v.tongue < 80 ? 'gets by' : 'fluently'}</p>` : ''}
+  <h3>Needs</h3><div class="bars">${bar('Health', v.health)}${bar('Food', v.needs.food)}${bar('Water', v.needs.water)}${bar('Warmth', v.needs.warmth)}${bar('Comfort', v.needs.comfort)}${bar('Sleep', v.needs.energy)}${bar('Company', v.needs.social)}${bar('Fun', v.needs.fun)}</div>
+  <h3>Carrying</h3><p class="soft">Load ${v.load} of ${v.limit}. Heavy things count double; tools and clothes are not counted.</p><div class="left"><i style="width:${Math.min(100, v.load / v.limit * 100)}%"></i></div>${items(carry) || '<p class="empty">Empty hands.</p>'}
+  <h3>Skills</h3><div class="bars wide">${Object.entries(v.skills).sort((a, b) => b[1] - a[1]).map(([k, n]) => bar(world.trades[k].skill, n, true)).join('')}</div>
+  <h3>Relationships</h3>${rels.length ? `<ul class="rows">${rels.slice(0, 12).map(r => `<li><span>${who(r.id, nm(r.id))} <span class="soft">${r.label}</span></span><span class="${r.aff < 0 ? 'bad' : 'good'}">${r.aff > 0 ? '+' : ''}${r.aff}</span></li>`).join('')}</ul>` : '<p class="empty">Still getting to know everyone.</p>'}
+  <h3>Family</h3>${familyTree(v)}
+  <h3>Memories</h3>${v.memories.length ? `<ul class="rows">${v.memories.slice().reverse().map(m => `<li><span>${esc(m.text)}</span><span class="soft">Day&nbsp;${m.day}</span></li>`).join('')}</ul>` : '<p class="empty">Nothing memorable yet.</p>'}`;
+}
+// Shared places one by one, then every household's larder together.
+function storage() {
+  const part = (img, name, goods) => goods && Object.keys(goods).length ? `<h4 class="kept">${img}${name}</h4>${items(goods)}` : '', homes = {};
+  for (const s of S.structures) if (s.home) for (const [i, n] of Object.entries(s.store || {})) homes[i] = (homes[i] || 0) + n;
+  return part(pic('pile'), 'Village pile', S.pile) + S.structures.filter(s => !s.home).map(s => part(pic(s.type, 'structure'), cap(esc(s.type)), s.store)).join('') + part(pic('hut'), 'In people\'s homes', homes);
+}
+// Who leads, how they were chosen, and what they have asked everyone to put first.
+function leaderBox() {
+  const l = S.led, v = l && S.villagers.find(v => v.id === l.id); if (!v) return S.laws.length ? lawList() : '';
+  return `<h3>Leader</h3><div class="lead">${face(v, 46)}<div><p>${who(v.id, full(v))}, chosen on day ${l.since} with ${l.votes} of ${l.of} votes.</p>${l.focus ? `<p><b>Comes first:</b> ${esc(l.focus.title)}</p>${l.focus.say ? `<p class="soft">“${names(l.focus.say)}”</p>` : ''}` : '<p class="soft">Will settle tonight what the village should put first.</p>'}</div></div>${lawList()}`;
+}
+function lawList() {
+  return `<h3>Laws</h3>${S.laws.length ? `<ol class="laws">${S.laws.map(l => `<li>${names(l.text)}.<br><span class="soft">Made by ${names(l.by)} on day ${l.day}</span></li>`).join('')}</ol>` : '<p class="empty">No laws yet. The leader makes one when the village needs it.</p>'}`;
+}
+const tradeMark = t => `<span class="mark" role="img" aria-label="${world.trades[t].label}" title="${world.trades[t].label}">${t === 'herder' ? picture('goat') : pic(t)}</span>`;
+// Who is on a job, who has it in their plans, or which trade it is waiting for.
+function jobWho(j) {
+  const list = ids => ids.map(i => S.villagers.find(v => v.id === i)).filter(Boolean).map(v => esc(v.name)).join(', '), label = world.trades[j.trade].label.toLowerCase(), can = S.villagers.filter(v => v.trade === j.trade || v.craft === j.trade).map(v => v.id);
+  const lines = [j.on.length && `<b>Working on it:</b> ${list(j.on)}`, j.next.length && `<b>Planning to:</b> ${list(j.next)}`].filter(Boolean);
+  return lines.join('<br>') || `<b>Waiting for a ${label}</b><br>${can.length ? `${list(can)} ${can.length > 1 ? 'are' : 'is'} doing something else for now` : `Nobody is a ${label} yet, so someone else may help out`}`;
+}
+function villagePanel() {
+  const open = Object.fromEntries(S.trades.map(t => [t.trade, t.need])), built = {};
+  for (const s of S.structures) built[s.type] = (built[s.type] || 0) + 1;
+  return `<h2>The village</h2><p class="soft">Room for ${S.homes} people. ${S.stats.births} births and ${S.stats.deaths} deaths so far.</p>
+  ${leaderBox()}
+  <h3>Trades</h3><ul class="rows">${Object.entries(world.trades).map(([k, t]) => {
+    const p = S.villagers.filter(v => v.trade === k);
+    return `<li><span>${k === 'herder' ? picture('goat') : pic(k)}${t.label}</span><span>${p.length ? p.map(v => who(v.id, v.name)).join(', ') : S.closed[k] ? `<span class="soft why" tabindex="0">${k === 'leader' ? 'Not chosen yet' : 'Not possible yet'}<span class="reason" role="tooltip">${esc(S.closed[k])}</span></span>` : '<span class="soft">Nobody yet; others help out</span>'}</span></li>`;
+  }).join('')}</ul>
+  <h3>Where things are kept</h3>${storage() || '<p class="empty">Nothing stored yet.</p>'}
+  <h3>Built</h3>${items(built) || '<p class="empty">No buildings yet.</p>'}
+  <h3>Animals</h3>${Object.keys(S.herd).length ? `<div class="tags">${Object.entries(S.herd).map(([k, n]) => `<span class="tag">${picture(k)}${k} <b>${n}</b></span>`).join('')}</div>` : '<p class="empty">None tamed yet.</p>'}<p class="soft">${S.animals.filter(a => !a[4]).length} wild animals roam the island.</p>
+  <h3>Most needed work</h3>${S.board.length ? `<ul class="rows">${S.board.slice(0, 10).map(j => `<li class="job ${j.priority.toLowerCase()}"><span class="what">${tradeMark(j.trade)}<span>${names(j.text)}</span></span><span class="level">${j.priority}</span><span class="soft why" tabindex="0">${j.on.length ? `${j.on.length} on it` : j.next.length ? 'Planned' : 'Waiting'}<span class="reason" role="tooltip">${jobWho(j)}</span></span></li>`).join('')}</ul>` : '<p class="empty">Nothing pressing.</p>'}
+  ${S.graves.length ? `<h3>Remembered</h3><ul class="rows">${S.graves.slice().reverse().map(g => `<li><span>${esc(full(g))}, ${g.age}</span><span class="soft">${esc(cap(g.cause))}, day ${g.day}</span></li>`).join('')}</ul>` : ''}`;
+}
+// Troubles people have met, most pressing first, and then the ones an invention has put right.
+const LEVELS = ['Critical', 'High', 'Normal', 'Low'];
+function problemList() {
+  const all = S.problems.filter(p => !p.solved).sort((a, b) => LEVELS.indexOf(a.priority) - LEVELS.indexOf(b.priority) || a.beyond - b.beyond || b.urgency - a.urgency || b.affects - a.affects || b.days - a.days || a.since - b.since), idle = all.filter(p => p.key.startsWith('idle:')), open = all.filter(p => !idle.includes(p)), done = S.problems.filter(p => p.solved).sort((a, b) => b.solved.day - a.solved.day);
+  const when = p => p.since === p.last ? `Day ${p.since}` : `Since day ${p.since}, last on day ${p.last}`;
+  const state = p => { const l = [...p.ideas.map(i => `${names(i.who)} ${i.busy ? 'is testing' : 'has an idea to try'}: ${esc(i.name)}`), ...(p.thinking.length ? [`${p.thinking.map(n => names(n)).join(' and ')} ${p.thinking.length > 1 ? 'are' : 'is'} thinking about it`] : [])];
+    return `<span class="${l.length ? 'good' : 'soft'}">${l.join('. ') || 'Nobody is working on it yet'}.</span>${p.tries ? ` <span class="soft">${p.tries} ${p.tries > 1 ? 'tries have' : 'try has'} failed.</span>` : ''}`; };
+  const later = '<span class="soft"><i>This problem is too advanced for us to solve yet.</i></span>';
+  const card = p => `<div class="idea problem ${p.priority.toLowerCase()}"><span class="level">${p.priority}</span><b>${esc(p.title)}</b> <span class="soft">${when(p)}</span>${p.key === S.led?.focus?.key ? '<br><b class="first">The leader puts this first</b>' : ''}<br>${names(p.text)}${p.affects ? ` <b>Affects ${p.affects} of ${S.villagers.length} people.</b>` : ''}<br>${p.beyond && !p.ideas.length && !p.thinking.length ? later : state(p)}</div>`;
+  return `<h3>Problems to solve</h3>${open.length ? open.map(card).join('') : '<p class="empty">Nothing is troubling the village right now.</p>'}
+  ${idle.length ? `<details data-k="idle"><summary>Find a use for (${idle.length})</summary><div class="inner">${idle.map(card).join('')}</div></details>` : ''}
+  ${done.length ? `<details data-k="solved"><summary>Solved problems (${done.length})</summary>${done.map(p => `<div class="idea"><b>${esc(p.title)}</b><br>Solved by ${esc(p.solved.by)}${p.solved.who ? `, thanks to ${names(p.solved.who)}` : ''}, on day ${p.solved.day}.</div>`).join('')}</details>` : ''}`;
+}
+function techPanel() {
+  return `<h2>Discoveries</h2><p class="soft">${S.stats.experiments} experiments tried, ${S.known.length} things discovered.</p>
+  ${problemList()}
+  <h3>Being worked on</h3>${S.pending.length ? S.pending.map(p => `<div class="idea"><b>${esc(cap(p.name))}</b> <span class="soft">by ${names(p.by)}, ${p.busy ? 'testing now' : 'gathering materials'}</span><br>${esc(cap(p.process))} ${Object.entries(p.ingredients).map(([i, n]) => `${n} ${esc(i)}`).join(' + ')}<br><span class="soft">${names(p.problem)}</span></div>`).join('') : '<p class="empty">No experiments under way.</p>'}
+  ${S.totals.map((e, i) => {
+    const k = S.known.filter(r => r.era === i && !r.custom);
+    return k.length || i <= S.eraNo + 1 ? `<h3 class="era">${e.name}<span>${k.length} of ${e.total}</span></h3>${k.map(tech).join('') || '<p class="empty">Nothing yet.</p>'}` : '';
+  }).join('')}
+  ${S.known.some(k => k.custom) ? `<h3>Island originals</h3>${S.known.filter(k => k.custom).map(tech).join('')}` : ''}
+  <h3>What failed</h3>${S.notes.length ? S.notes.slice().reverse().map(n => `<div class="idea">${names(cap(n.text))}</div>`).join('') : '<p class="empty">No failures recorded.</p>'}`;
+}
+// What it does, in numbers: what goes in and comes out, and which stats it changes.
+const does = (e, as) => `${as ? `<p><b>Counts as ${esc(as)}</b></p>` : ''}${e?.length ? `<ul class="does">${e.map(t => `<li>${esc(t).replace('-&gt;', '<span role="img" aria-label="makes">&rarr;</span>')}</li>`).join('')}</ul>` : ''}`;
+const tech = r => `<details data-k="t-${esc(r.id)}"><summary>${pic(r.id, r.kind)}${esc(cap(r.id))}</summary><p>${esc(cap(r.desc))}.</p>${does(r.effects, r.as)}<p>${esc(cap(r.process))} ${r.needs.map(esc).join(' + ')}.</p><p class="soft">Discovered by ${names(r.by)} on day ${r.day}.</p></details>`;
+const LINE = { partner: '#b0375a', sweetheart: '#e58aa5', family: '#2c7fa3', friend: '#2f7a55', rival: '#cf6a10', other: '#c5d3c9' };
+const lineOf = r => r.label === 'partner' ? 'partner' : r.label === 'sweetheart' ? 'sweetheart' : ['parent', 'child', 'sibling'].includes(r.label) ? 'family' : /friend/.test(r.label) ? 'friend' : r.label === 'rival' ? 'rival' : 'other';
+function bondsPanel() {
+  const n = S.villagers.length, pos = {};
+  S.villagers.forEach((v, i) => { const a = i / n * Math.PI * 2 - Math.PI / 2; pos[v.id] = [200 + Math.cos(a) * 142, 200 + Math.sin(a) * 142, a]; });
+  const mine = r => r.a === selected || r.b === selected, rs = S.rels.slice().sort((a, b) => mine(a) - mine(b));
+  const couples = S.villagers.filter(v => v.partner && v.id < v.partner).map(v => [v, S.villagers.find(o => o.id === v.partner)]).filter(c => c[1]);
+  const kids = S.villagers.filter(v => v.parents.length);
+  return `<h2>Bonds</h2><p class="soft">Choose someone to highlight their ties.</p>
+  <svg class="web" viewBox="0 0 400 400" role="img" aria-label="Relationship web">${rs.map(r => `<line x1="${pos[r.a][0]}" y1="${pos[r.a][1]}" x2="${pos[r.b][0]}" y2="${pos[r.b][1]}" stroke="${LINE[lineOf(r)]}" stroke-width="${mine(r) ? 3.5 : 1.3}" opacity="${mine(r) ? 1 : 0.35}"/>`).join('')}
+  ${S.villagers.map(v => { const [x, y, a] = pos[v.id]; return `<g data-who="${v.id}"><circle cx="${x}" cy="${y}" r="${v.id === selected ? 11 : 8}" fill="${COAT[v.trade] || '#8fb39f'}" stroke="${v.id === selected ? '#15302f' : '#fff'}" stroke-width="2.5"/><text x="${200 + Math.cos(a) * 160}" y="${204 + Math.sin(a) * 160}" text-anchor="${Math.abs(Math.cos(a)) < 0.25 ? 'middle' : Math.cos(a) > 0 ? 'start' : 'end'}">${esc(v.name)}</text></g>`; }).join('')}</svg>
+  <div class="key">${Object.entries(LINE).filter(([k]) => k !== 'other').map(([k, c]) => `<span><i style="background:${c}"></i>${cap(k)}</span>`).join('')}</div>
+  <h3>Couples</h3>${couples.length ? `<ul class="rows">${couples.map(([a, b]) => `<li><span>${who(a.id, a.name)} and ${who(b.id, b.name)} ${esc(a.surname)}</span></li>`).join('')}</ul>` : '<p class="empty">No couples yet.</p>'}
+  <h3>Island-born</h3>${kids.length ? `<ul class="rows">${kids.map(v => `<li><span>${who(v.id, full(v))}, ${v.age}</span><span class="soft">Child of ${v.parents.map(p => names(p.name, [p.id])).join(' and ')}</span></li>`).join('')}</ul>` : '<p class="empty">No children yet.</p>'}`;
+}
+const isleOf = name => Math.max(0, S.sea.islands.findIndex(i => i.name === name));
+const load = o => Object.entries(o).map(([i, n]) => `${n} ${esc(i)}`).join(', ');
+function seaPanel() {
+  const q = S.sea, [a, b] = q.islands, words = Object.entries(q.words), share = Math.round(words.length / q.concepts * 100);
+  const scarce = q.lacks.map((l, i) => l.length ? `<p><b>${esc(q.islands[i].name)}</b> has no ${l.map(esc).join(', ')}.</p>` : '').join('');
+  if (!q.contact) return `<h2>Across the sea</h2><p>${esc(a.name)} and ${esc(b.name)} don't know about each other yet. Someone has to build a canoe and find the way.</p>
+  <p class="soft">${q.boats.some(Boolean) ? 'A boat is ready, and explorers set out in the mornings.' : 'Neither island has a boat yet.'}</p><h3>What each island lacks</h3>${scarce}<p class="soft">Bronze needs both copper and tin, so neither island gets there alone.</p>`;
+  return `<h2>Across the sea</h2><p>${names(q.contact.by, [], isleOf(q.contact.from))} of ${esc(q.contact.from)} made first contact on day ${q.contact.day}.</p>
+  <div class="bars" style="margin-top:12px">${bar('Goodwill', Math.round(q.goodwill))}${bar('Language', q.tongue ? 100 : share, true)}</div>
+  <h3>Language</h3><p>${q.tongue ? `Both islands now share a common tongue, <b>${esc(q.tongue.name)}</b>, settled on day ${q.tongue.day}.` : `${esc(a.name)} speaks ${esc(a.language)} and ${esc(b.name)} speaks ${esc(b.language)}. They agree on ${words.length} of ${q.concepts} words.`}</p>
+  ${words.length ? `<div class="words">${words.map(([c, w]) => `<span><b>${esc(w.word)}</b> <span class="soft">${esc(c)}, ${esc(w.of)}</span></span>`).join('')}</div>` : ''}
+  <h3>Money</h3><p>${q.currency ? `Both islands accept the <b>${esc(q.currency.name)}</b>, in use since day ${q.currency.day}. ${esc(a.name)} holds ${a.coins} and ${esc(b.name)} holds ${b.coins}.` : q.moneyNeeded ? 'Barter is leaving debts behind, and people are looking for something better.' : `Barter only. ${q.friction ? `${q.friction} uneven swaps so far have left somebody owing.` : 'No debts yet.'}`}</p>
+  <h3>Recent voyages</h3>${q.deals.length ? q.deals.slice().reverse().map(d => `<div class="deal"><b>${names(d.by, [], isleOf(d.from))}</b> to ${esc(d.to)} <span class="soft">day ${d.day}${d.muddled ? ', <span class="bad">misunderstood</span>' : ''}</span><br>Gave ${load(d.gave) || 'nothing'}${d.coins < 0 ? ` and ${-d.coins} coins` : ''}<br>Got ${load(d.got) || 'nothing'}${d.coins > 0 ? ` and ${d.coins} coins` : ''}</div>`).join('') : '<p class="empty">No voyages yet.</p>'}
+  <h3>What each island lacks</h3>${scarce}`;
+}
+// Averages over everybody on this island, with the best and worst off for each need.
+const mean = l => l.length ? l.reduce((a, b) => a + b, 0) / l.length : 0;
+function statsPanel() {
+  const all = S.villagers, n = all.length; if (!n) return '<h2>Stats</h2><p class="empty">Nobody is left on the island.</p>';
+  const adults = all.filter(v => v.age >= 14), ill = all.filter(v => v.sick), days = Math.max(1, S.day), tile = (v, l) => `<div><b>${v}</b>${l}</div>`;
+  const needs = [['Health', v => v.health], ['Food', v => v.needs.food], ['Water', v => v.needs.water], ['Warmth', v => v.needs.warmth], ['Comfort', v => v.needs.comfort], ['Sleep', v => v.needs.energy], ['Company', v => v.needs.social], ['Fun', v => v.needs.fun]];
+  const low = needs.map(([l, f]) => { const v = all.reduce((a, b) => f(b) < f(a) ? b : a); return [l, v, f(v)]; }).sort((a, b) => a[2] - b[2]).slice(0, 4);
+  const skills = Object.keys(world.trades).map(k => { const best = adults.reduce((a, b) => !a || b.skills[k] > a.skills[k] ? b : a, null); return [k, Math.round(mean(adults.map(v => v.skills[k]))), best]; }).sort((a, b) => b[1] - a[1]);
+  const ties = l => S.rels.filter(r => lineOf(r) === l).length, tally = l => Object.entries(l.reduce((o, k) => (o[k] = (o[k] || 0) + 1, o), {})).sort((a, b) => b[1] - a[1]);
+  const row = (a, b) => `<li><span>${a}</span><span class="soft">${b}</span></li>`, housed = all.filter(v => v.house != null).length, sickness = tally(ill.map(v => v.sick.name)), causes = tally(S.graves.map(g => g.cause));
+  return `<h2>Stats</h2><p class="soft">Averages for the ${n} people of ${esc(S.sea.islands[island].name)}, right now.</p>
+  <div class="tiles">${tile(n, 'people')}${tile(mean(all.map(v => v.age)).toFixed(0), 'average age')}${tile(S.foodDays.toFixed(1), 'days of food')}${tile(`${housed} of ${n}`, 'have a home')}${tile(ill.length, 'ill now')}${tile(all.filter(v => v.pregnant).length, 'expecting')}</div>
+  <h3>Average needs</h3><div class="bars">${needs.map(([l, f]) => bar(l, Math.round(mean(all.map(f))))).join('')}</div>
+  <h3>Worst off</h3><ul class="rows">${low.map(([l, v, x]) => row(who(v.id, v.name), `${l.toLowerCase()} ${x}`)).join('')}</ul>
+  <h3>Average skills</h3>${adults.length ? `<div class="bars wide">${skills.map(([k, x]) => bar(world.trades[k].skill, x, true)).join('')}</div><h3>Most skilled</h3><ul class="rows">${skills.map(([k, , v]) => row(world.trades[k].skill, `${who(v.id, v.name)} ${v.skills[k]}`)).join('')}</ul>` : '<p class="empty">No adults yet.</p>'}
+  <h3>People</h3><ul class="rows">${row('Women and girls', all.filter(v => v.sex === 'f').length)}${row('Men and boys', all.filter(v => v.sex === 'm').length)}${row('Children under 14', n - adults.length)}${row('Over 60', all.filter(v => v.age > 60).length)}${row('Couples', all.filter(v => v.partner && v.id < v.partner).length)}${row('Friendships', ties('friend'))}${row('Rivalries', ties('rival'))}${row('Average load carried', mean(all.map(v => v.load)).toFixed(1))}</ul>
+  <h3>Since the start</h3><ul class="rows">${row('Births', S.stats.births)}${row('Deaths', S.stats.deaths)}${row('Discoveries', `${S.stats.discoveries}, one every ${(days / Math.max(1, S.stats.discoveries)).toFixed(1)} days`)}${row('Experiments', S.stats.experiments)}${row('Food gone rotten', S.stats.rotted || 0)}${row('Rotten food burned', S.stats.burned || 0)}${row('Rotten food used as bait', S.stats.bait || 0)}${row('Buildings standing', S.structures.length)}${row('Road tiles', S.roads.length)}${row('Bridges', S.bridges.length)}</ul>
+  ${sickness.length ? `<h3>Ill with</h3><ul class="rows">${sickness.map(([k, x]) => row(esc(cap(k)), x)).join('')}</ul>` : ''}${causes.length ? `<h3>Causes of death</h3><ul class="rows">${causes.map(([k, x]) => row(esc(cap(k)), x)).join('')}</ul>` : ''}`;
+}
+const FILTERS = { story: ['Story', ['arrival', 'trade', 'discovery', 'era', 'love', 'bond', 'strife', 'birth', 'death', 'contact', 'animal', 'home']], sea: ['Sea', ['sea', 'contact', 'word']], talk: ['Conversations', ['talk']], ideas: ['Inventing', ['idea', 'fail', 'discovery']], all: ['Everything', null] };
+function logPanel() {
+  const f = FILTERS[filter][1], l = S.log.filter(x => !f || f.includes(x.type)).reverse();
+  return `<h2>Chronicle</h2><div class="filters" style="margin-top:10px">${Object.entries(FILTERS).map(([k, [n]]) => `<button data-filter="${k}" data-k="f${k}" aria-pressed="${k === filter}">${n}</button>`).join('')}</div>
+  ${l.length ? `<ul class="log">${l.map(x => `<li><span>${x.type === 'animal' ? picture('goat') : pic(x.type)}</span><span class="${['era', 'discovery', 'birth', 'death', 'contact'].includes(x.type) ? 'big' : ''}">${names(x.text, x.who)} <small>Day ${x.day}</small></span></li>`).join('')}</ul>` : `<p class="empty">${filter === 'talk' && !S.ai.ready ? 'Conversations are voiced by the AI. Add an NVIDIA key to hear them.' : 'Nothing here yet.'}</p>`}`;
+}
+
+// ── map
+const canvas = $('map'), ctx = canvas.getContext('2d'), P = 24;
+let view = { x: 0, y: 0, z: 1 };
+function hash(x, y) { let h = (x * 374761393 + y * 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
+// Colours of the ground through the year: beach, grass, forest floor, hills, mountain, grass blades, and tree crowns with their highlights.
+const GROUND = {
+  Spring: ['#ecd9a0', '#93c465', '#78ae55', '#a9ad84', '#8b8f88', '#6fa94a', [['#3d8246', '#63ab58'], ['#3d8246', '#63ab58'], ['#d58ba6', '#f3bfcf']]],
+  Summer: ['#ecd9a0', '#86b35a', '#6b9d4b', '#a3a582', '#8b8f88', '#6f9c48', [['#2f6a3c', '#458a4b']]],
+  Autumn: ['#e6d09a', '#b3ab58', '#a08d47', '#aca07c', '#8d8c84', '#94883f', [['#b4552a', '#dd8238'], ['#c28a28', '#e6b549'], ['#93402f', '#c4613a'], ['#4f7440', '#6f9350']]],
+  Winter: ['#ece6d2', '#e9f0f1', '#dbe6e6', '#d3dbdb', '#a7b0b1', '#b9c8c6', [['#4c6d62', '#ffffff'], ['#5c7a6e', '#ffffff']]],
+};
+function paintTerrain(season) {
+  const [beach, grass, forest, hill, mountain, blade, crowns] = GROUND[season] || GROUND.Summer;
+  const { W, H, tiles } = world, c = document.createElement('canvas');
+  c.width = W * P; c.height = H * P;
+  const g = c.getContext('2d'), at = (x, y) => tiles[y * W + x];
+  // Rounded layers from sea floor to summit give a soft, natural outline.
+  const layer = (test, colour, r) => { g.fillStyle = colour; for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (test(at(x, y))) { g.beginPath(); g.arc((x + .5) * P, (y + .5) * P, r * P, 0, 7); g.fill(); } };
+  layer(t => t >= 1, '#17606d', 1.7); layer(t => t >= 1, '#23808a', 1.05); layer(t => t >= 1, '#3fa3a3', .75);
+  layer(t => t >= 2, '#c9ecdf', .92); layer(t => t >= 2, beach, .78);
+  layer(t => t >= 3, grass, .78); layer(t => t === 4, forest, .8);
+  layer(t => t === 5 || t === 6, hill, .82); layer(t => t === 6, mountain, .8);
+  // The river: one continuous stroke through neighbouring tiles, running out into the sea.
+  for (const [colour, wide] of [['#d9d3a0', 1.15], ['#3f9bb5', .8]]) {
+    g.strokeStyle = colour; g.lineWidth = wide * P; g.lineCap = 'round'; g.beginPath();
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (at(x, y) === 7) for (const [a, b] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) {
+      const t = at(x + a, y + b); if (t !== 7 && t > 1) continue;
+      g.moveTo((x + .5) * P, (y + .5) * P); g.lineTo((x + a * (t === 7 ? 1 : .6) + .5) * P, (y + b * (t === 7 ? 1 : .6) + .5) * P);
+    }
+    g.stroke();
+  }
+  g.fillStyle = '#3f9bb5';
+  for (let y = 0; y < H - 1; y++) for (let x = 0; x < W - 1; x++) if ([at(x, y), at(x + 1, y), at(x, y + 1), at(x + 1, y + 1)].every(t => t === 7)) g.fillRect((x + .5) * P, (y + .5) * P, P, P);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const t = at(x, y), h = hash(x, y), k = hash(y + 99, x), px = (x + .2 + h * .6) * P, py = (y + .2 + k * .6) * P;
+    if (t === 3 && h < .5) { g.strokeStyle = blade; g.lineWidth = 1.4; g.beginPath(); g.moveTo(px - 3, py); g.lineTo(px - 4, py - 5); g.moveTo(px, py); g.lineTo(px, py - 6); g.moveTo(px + 3, py); g.lineTo(px + 4, py - 5); g.stroke(); }
+    if (t === 4 && h < .75) tree(g, px, py, .75 + k * .5, crowns[Math.floor(h * 997) % crowns.length], season === 'Winter');
+    if (t === 5 && h < .35) { g.fillStyle = '#8f9273'; g.beginPath(); g.ellipse(px, py, 8, 5, 0, Math.PI, 0); g.fill(); }
+    if (t === 6 && h < .5) { const s = 13 + k * 14; g.fillStyle = '#6d726e'; g.beginPath(); g.moveTo(px - s, py + s * .6); g.lineTo(px, py - s); g.lineTo(px + s, py + s * .6); g.fill(); g.fillStyle = '#f0f4f1'; g.beginPath(); g.moveTo(px - s * .32, py - s * .48); g.lineTo(px, py - s); g.lineTo(px + s * .32, py - s * .48); g.lineTo(px + s * .08, py - s * .36); g.lineTo(px - s * .1, py - s * .5); g.fill(); }
+    if (t < 2 && h < .05) { g.strokeStyle = '#ffffff30'; g.lineWidth = 2; g.beginPath(); g.arc(px, py, 7, Math.PI * 1.15, Math.PI * 1.85); g.stroke(); }
+  }
+  findWater();
+  return c;
+}
+function tree(g, x, y, s, [crown, shine], snow) {
+  g.fillStyle = '#5b4128'; g.fillRect(x - 1.5 * s, y - 2, 3 * s, 8 * s);
+  g.fillStyle = crown; g.beginPath(); g.arc(x, y - 6 * s, 9 * s, 0, 7); g.fill();
+  g.fillStyle = shine; g.beginPath(); if (snow) g.ellipse(x, y - 10.5 * s, 7.4 * s, 4.6 * s, 0, 0, 7); else g.arc(x - 2.5 * s, y - 8.5 * s, 5.5 * s, 0, 7); g.fill();
+}
+const inset = () => ({ w: canvas.clientWidth, h: canvas.clientHeight - $('people').offsetHeight });
+function fit() {
+  const { w, h } = inset(), { W, H, tiles } = world;
+  let x0 = W, x1 = 0, y0 = H, y1 = 0;
+  tiles.forEach((t, i) => { if (t > 1) { const x = i % W, y = Math.floor(i / W); x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); } });
+  view.z = Math.min(w / ((x1 - x0 + 5) * P), h / ((y1 - y0 + 5) * P));
+  view.x = w / 2 - (x0 + x1 + 1) / 2 * P * view.z; view.y = h / 2 - (y0 + y1 + 1) / 2 * P * view.z;
+}
+function zoom(f, cx, cy) {
+  const { w, h } = inset(); cx ??= w / 2; cy ??= h / 2;
+  const z = Math.max(.3, Math.min(4, view.z * f)), k = z / view.z;
+  view.x = cx - (cx - view.x) * k; view.y = cy - (cy - view.y) * k; view.z = z;
+}
+// Brings a building to the middle of the map and opens its label beside it.
+function goHome(id) {
+  const s = S?.structures.find(s => s.id === id); if (!s) return;
+  const { w, h } = inset(), tip = $('tip'); view.z = Math.max(view.z, 2);
+  view.x = w / 2 - (s.x + .5) * P * view.z; view.y = h / 2 - (s.y + .5) * P * view.z;
+  canvas.scrollIntoView({ block: 'nearest' });
+  pinned = id; tip.hidden = false; tip.classList.add('pinned'); setHTML(tip, aboutPlace(s));
+  tip.style.left = `${Math.max(6, Math.min(w - tip.offsetWidth - 6, w / 2 + 22 * view.z))}px`; tip.style.top = `${Math.max(6, Math.min(h - tip.offsetHeight - 6, h / 2 - tip.offsetHeight / 2))}px`;
+}
+// Plants lean in the breeze from their roots. Gusts cross the island, so neighbours move together.
+const BREEZE = { palm: .07, reeds: .13, grain: .12, herb: .07, latex: .03, tree: .03 };
+function sway(id, x, y, size, much, now) {
+  ctx.save(); ctx.translate(x, y + size / 2); ctx.transform(1, 0, much * (Math.sin(now / 900 - x / 90) + Math.sin(now / 370 - y / 40) * .35), 1, 0, 0);
+  art(id, 0, -size / 2, size); ctx.restore();
+}
+// Glints drifting on the river, and small waves rolling in to every shore.
+let waters = [];
+function findWater() {
+  const { W, H, tiles } = world, at = (x, y) => x < 0 || y < 0 || x >= W || y >= H ? 0 : tiles[y * W + x]; waters = [];
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const t = at(x, y), h = hash(x + 7, y + 3), px = (x + .5) * P, py = (y + .5) * P;
+    if (t === 7) { const across = at(x - 1, y) === 7 || at(x + 1, y) === 7; waters.push({ px, py, h, dx: across ? 1 : 0, dy: across ? 0 : 1, river: true }); }
+    else if (t < 2 && h < .7) for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (at(x + a, y + b) >= 2) { waters.push({ px, py, h, dx: a, dy: b }); break; }
+  }
+}
+function ripples(now, x0, y0, x1, y1) {
+  ctx.lineCap = 'round';
+  for (const { px, py, h, dx, dy, river } of waters) {
+    if (px < x0 || px > x1 || py < y0 || py > y1) continue;
+    const k = (now / (river ? 2600 : 4200) + h * 9) % 1, fade = Math.sin(k * Math.PI);
+    ctx.strokeStyle = `rgba(255,255,255,${fade * (river ? .5 : .6)})`; ctx.lineWidth = river ? 1.3 : 1.7; ctx.beginPath();
+    if (river) { const s = (k - .5) * 16, o = (h * 97 % 1 - .5) * 11, x = px + dx * s + dy * o, y = py + dy * s + dx * o; ctx.moveTo(x - dx * 4, y - dy * 4); ctx.quadraticCurveTo(x + dy * 1.6, y + dx * 1.6, x + dx * 4, y + dy * 4); }
+    else { const s = k * 11 - 9, x = px + dx * s, y = py + dy * s, w = 5 + fade * 3; ctx.moveTo(x - dy * w, y - dx * w); ctx.quadraticCurveTo(x + dx * 4, y + dy * 4, x + dy * w, y + dx * w); }
+    ctx.stroke();
+  }
+}
+// The marks over people's heads: floating Zs, a shivering thermometer, a bubbling flask, a bobbing thought.
+function moodMark(mark, x, y, now) {
+  if (mark === 'sleep') { for (let i = 0; i < 3; i++) { const k = (now / 3000 + i / 3) % 1; ctx.globalAlpha = Math.sin(k * Math.PI); art('one z', x - 4 + k * 9 + Math.sin(k * 7) * 1.5, y + 6 - k * 17, 4 + k * 5.5); } ctx.globalAlpha = 1; return; }
+  const t = now / 1000 + x, turn = mark === 'ill' ? Math.sin(t * 16) * .12 * Math.max(0, Math.sin(t * 2)) : mark === 'test' ? Math.sin(t * 5) * .2 : Math.sin(t * 2) * .06;
+  ctx.save(); ctx.translate(x, y + (mark === 'think' ? Math.sin(t * 2.6) * 1.6 : 0)); ctx.rotate(turn); art(mark, 0, 0, 13); ctx.restore();
+  if (mark === 'test') for (let i = 0; i < 3; i++) { const k = (t * .8 + i / 3) % 1; ctx.fillStyle = `rgba(214,140,200,${1 - k})`; ctx.beginPath(); ctx.arc(x + Math.sin(t * 3 + i * 2) * 2.5, y - 7 - k * 9, 1.2 + k, 0, 7); ctx.fill(); }
+}
+const art = (id, x, y, size) => stamp(ctx, id, x, y, size, view.z * (devicePixelRatio || 1));
+// Animals are drawn facing right, in the same outlined style as the villagers.
+const COATS = {
+  deer:  { s: .95, body: '#b9783f', head: '#c4854b', leg: '#8a552b', w: 7.5, h: 4.2, long: 6.5, neck: 5 },
+  boar:  { s: .85, body: '#6b4c3b', head: '#7a5946', leg: '#46302a', w: 8, h: 5.2, long: 4, neck: 0 },
+  goat:  { s: .8, body: '#efe9dc', head: '#e0d6c3', leg: '#a3988a', w: 7, h: 4.4, long: 5, neck: 3 },
+  sheep: { s: .85, body: '#fbf8ee', head: '#4b4442', leg: '#4b4442', w: 7, h: 5, long: 4, neck: 1 },
+  horse: { s: 1.2, body: '#8c5733', head: '#97613b', leg: '#5f3a22', w: 8.2, h: 4.4, long: 7, neck: 5.5 },
+  fowl:  { s: .75 },
+};
+function beast(g, kind, x, y, step = 0, left = false) {
+  const c = COATS[kind], oval = (a, b, rx, ry, colour, turn = 0) => { g.fillStyle = colour; g.beginPath(); g.ellipse(a, b, rx, ry, turn, 0, 7); g.fill(); g.stroke(); };
+  const line = (colour, wide, ...p) => { g.strokeStyle = colour; g.lineWidth = wide; g.beginPath(); g.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]); g.stroke(); g.strokeStyle = '#10302f'; g.lineWidth = 1; };
+  g.save(); g.translate(x, y); g.scale(left ? -c.s : c.s, c.s); g.lineCap = g.lineJoin = 'round'; g.strokeStyle = '#10302f'; g.lineWidth = 1;
+  if (kind === 'fowl') {
+    g.fillStyle = '#0003'; g.beginPath(); g.ellipse(0, 8, 6, 2, 0, 0, 7); g.fill();
+    line('#d9902f', 1.3, -1, 4, -1 - step, 8); line('#d9902f', 1.3, 2, 4, 2 + step, 8);
+    g.fillStyle = '#2f5b4d'; g.beginPath(); g.moveTo(-4, 0); g.quadraticCurveTo(-11, -9, -9, 1); g.quadraticCurveTo(-7, 4, -3, 3); g.fill(); g.stroke();
+    oval(0, 1, 5.6, 4.2, '#b5532c'); oval(4.6, -4.4, 2.8, 2.8, '#c9683a');
+    g.fillStyle = '#e8b23c'; g.beginPath(); g.moveTo(7, -5); g.lineTo(10, -4); g.lineTo(7, -3.2); g.fill();
+    g.fillStyle = '#cf2f2f'; g.beginPath(); g.arc(3.6, -7.4, 1.4, 0, 7); g.arc(5.6, -7.4, 1.3, 0, 7); g.fill();
+    g.fillStyle = '#10302f'; g.beginPath(); g.arc(5.4, -4.8, .7, 0, 7); g.fill();
+    g.restore(); return;
+  }
+  const { w, h, neck, long } = c, foot = h + long - 1, hx = w + 1.5, hy = -h * .4 - neck;
+  g.fillStyle = '#0003'; g.beginPath(); g.ellipse(0, foot + .5, w + 1, 2.4, 0, 0, 7); g.fill();
+  for (const [a, dir] of [[-w * .68, 1], [-w * .4, -1], [w * .4, 1], [w * .68, -1]]) line(c.leg, 2, a, h * .4, a + step * dir * 1.8, foot);
+  if (kind === 'horse') line('#3a2417', 2.6, -w + .5, -2, -w - 3, 1, -w - 2.6, 6);
+  else if (kind === 'boar') line(c.leg, 1.2, -w, -1, -w - 2.4, -2.6);
+  else line(c.body, 2.6, -w + .6, -2, -w - 1.6, -3);
+  if (neck > 2) { line('#10302f', 5.6, w * .55, -1, hx - 1, hy + 1); line(c.body, 3.8, w * .55, -1, hx - 1, hy + 1); }
+  if (kind === 'sheep') for (const [a, b] of [[-5, -2.6], [-1.6, -4.2], [2.2, -4], [5.2, -2], [-6, 1.6], [5.6, 1.6]]) oval(a, b, 2.9, 2.9, c.body);
+  g.fillStyle = c.body; g.beginPath(); g.ellipse(0, 0, w, h, 0, 0, 7); g.fill(); if (kind !== 'sheep') g.stroke();
+  if (kind === 'deer') { g.fillStyle = '#f0d9b5'; for (const [a, b] of [[-4, -1.6], [-1, -2.2], [2, -1.4], [-2.4, .4]]) { g.beginPath(); g.arc(a, b, .7, 0, 7); g.fill(); } }
+  if (kind === 'boar') { line('#3a2822', 1.8, -4, -h + .2, 0, -h - .9, 5, -h + .4); oval(hx - 1, .4, 4, 3.4, c.head, .25); oval(hx + 2.8, 1.8, 1.4, 1.7, '#c08d7b'); line('#fff8e6', 1.3, hx + 1, 3, hx + 2.4, .8); }
+  else oval(hx + .6, hy, kind === 'horse' ? 4.2 : 3.5, 2.4, c.head, .45);
+  const top = kind === 'boar' ? -2 : hy - 1.8;
+  g.fillStyle = c.head; g.beginPath(); g.moveTo(hx - 2.4, top + 1); g.lineTo(hx - 3, top - 2.4); g.lineTo(hx - .4, top + .2); g.fill(); g.stroke();
+  if (kind === 'deer') { line('#7a5a38', 1.2, hx - 1, top, hx - 2, top - 5, hx - 4, top - 7); line('#7a5a38', 1.2, hx - 1.8, top - 4, hx + .8, top - 7); line('#7a5a38', 1.2, hx, top, hx + 2, top - 4.5); }
+  if (kind === 'goat') { line('#7d6f5c', 1.6, hx - .6, top + .2, hx - 2.6, top - 3.6, hx - 5, top - 4); line('#cfc4b0', 1.5, hx + 2.6, hy + 2, hx + 2.2, hy + 4.6); }
+  if (kind === 'horse') { line('#3a2417', 2.4, hx - 2.4, top + .6, w * .72, hy + 3, w * .42, -h + .6); }
+  g.fillStyle = kind === 'sheep' ? '#fff' : '#10302f'; g.beginPath(); g.arc(hx + .8, (kind === 'boar' ? -.6 : hy - .4), .75, 0, 7); g.fill();
+  g.restore();
+}
+function fish(g, x, y) {
+  g.strokeStyle = '#10302f99'; g.lineWidth = .8; g.fillStyle = '#a9c9d6';
+  g.beginPath(); g.moveTo(x - 4, y); g.lineTo(x - 7.5, y - 2.6); g.lineTo(x - 7.5, y + 2.6); g.closePath(); g.fill(); g.stroke();
+  g.beginPath(); g.ellipse(x, y, 5, 2.5, 0, 0, 7); g.fill(); g.stroke();
+  g.fillStyle = '#10302f'; g.beginPath(); g.arc(x + 2.8, y - .5, .6, 0, 7); g.fill();
+}
+// The same drawing as a small picture for the side panel.
+const pictures = {};
+function picture(kind) {
+  if (!pictures[kind]) { const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = c.height = 66; g.scale(2.2, 2.2); beast(g, kind, 14, 16); pictures[kind] = c.toDataURL(); }
+  return `<img class="beast" src="${pictures[kind]}" alt="">`;
+}
+let lastFrame = 0;
+function draw(now) {
+  const frame = Math.min(200, now - lastFrame); lastFrame = now;
+  requestAnimationFrame(draw);
+  const dpr = devicePixelRatio || 1, w = canvas.clientWidth, h = canvas.clientHeight;
+  if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); if (world) fit(); }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.fillStyle = '#0f4a56'; ctx.fillRect(0, 0, w, h);
+  if (!S || !world) return;
+  // The ground is painted once per season, and fades from one to the next.
+  if (painted !== S.season) { fading = terrain && { old: terrain, from: now }; terrain = paintTerrain(S.season); painted = S.season; }
+  ctx.save(); ctx.translate(view.x, view.y); ctx.scale(view.z, view.z);
+  ctx.drawImage(terrain, 0, 0);
+  if (fading) { const k = 1 - (now - fading.from) / 2500; if (k <= 0) fading = null; else { ctx.globalAlpha = Math.min(1, k); ctx.drawImage(fading.old, 0, 0); ctx.globalAlpha = 1; } }
+  ripples(now, -view.x / view.z - P, -view.y / view.z - P, (w - view.x) / view.z + P, (h - view.y) / view.z + P);
+  paths(S.roads);
+  if (effortOn) effortMap();
+  for (const b of S.bridges || []) bridge(...b);
+  for (const [n, type, x, y, amt, farm, left] of S.nodes) {
+    const px = (x + .5) * P, py = (y + .5) * P;
+    if (['game', 'dairy', 'nest', 'fleece'].includes(type)) continue;
+    if (farm) { ctx.fillStyle = '#7a5532'; ctx.fillRect(px - 20, py - 14, 40, 28); for (let i = -2; i < Math.ceil(amt * 5) - 2; i++) sway('crop', px + i * 8, py + (i % 2 ? 5 : -4), 14, .12, now); }
+    else if (type === 'shoal') [[-5, -4], [5, 4], [-6, 6], [6, -6]].slice(0, left < 1 ? 0 : Math.ceil(amt * 4)).forEach(([a, b], i) => fish(ctx, px + a, py + b + Math.sin(now / 500 + x + i * 2) * 1.5));
+    else if (type !== 'spring' || !S.structures.some(s => s.x === x && s.y === y)) {
+      const id = seasonal(`map ${type} ${left < 1 ? 0 : amt > .66 ? 3 : amt > .33 ? 2 : 1}`, S.season, x * 7 + n * 13), size = SIZES[type] || 27, y = py - (type === 'tree' ? 4 : 0);
+      if (BREEZE[type]) sway(id, px, y, size, BREEZE[type], now); else art(id, px, y, size);
+    }
+  }
+  const chiefs = leadersHouse();
+  for (const s of S.structures) {
+    if (s.type === 'garden plot') continue;
+    const px = (s.x + .5) * P, py = (s.y + .5) * P;
+    if (s.type === 'animal pen') { ctx.fillStyle = '#a98f5a88'; ctx.fillRect(px - 32, py - 28, 64, 56); ctx.strokeStyle = '#6b4a2b'; ctx.lineWidth = 3; ctx.strokeRect(px - 32, py - 28, 64, 56); continue; }
+    ctx.fillStyle = S.season === 'Winter' ? '#b8c4c2aa' : '#c7b27c99'; ctx.beginPath(); ctx.ellipse(px, py + 9, 19, 9, 0, 0, 7); ctx.fill();
+    // A chimney stands behind a proper roof, but in front of a lean-to's.
+    const stack = () => { const [a, b] = STACK[s.type]; art(/pipe/.test(s.vent) ? 'pipe stack' : 'clay stack', px + a, py + b, 13); }, fitted = s.vent && STACK[s.type];
+    if (fitted && s.type !== 'lean-to') stack();
+    art(s.type === 'campfire' ? 'fire logs' : s.id === chiefs ? leaderHome(s.type) : s.type, px, py, 34);
+    if (fitted && s.type === 'lean-to') stack();
+  }
+  if (Object.keys(S.pile).length) art('pile', (world.home.x + .5) * P, (world.home.y + .5) * P, 26);
+  for (const [id, kind, x, y] of S.animals) {
+    const tx = (x + .5) * P + (id * 29) % 11 - 5, ty = (y + .5) * P + (id * 41) % 9 - 4, p = beasts.get(id) || { x: tx, y: ty };
+    if (Math.abs(tx - p.x) > 1) p.left = tx < p.x;
+    const going = Math.hypot(tx - p.x, ty - p.y) > 1.5;
+    p.x += (tx - p.x) * .06; p.y += (ty - p.y) * .06; beasts.set(id, p);
+    beast(ctx, kind, p.x, p.y, going ? Math.sin(now / 90 + id) : 0, p.left ?? id % 2 === 0);
+  }
+  // Boats head out from the landing place toward the edge of the map.
+  if (S.port) {
+    const side = S.port.x < world.home.x ? -1 : 1, bx = (S.port.x + .5) * P, by = (S.port.y + .5) * P, ship = S.boat === 'sailing ship' ? 'sailing ship' : 'canoe';
+    const v = S.villagers.find(v => v.voyage != null), vert = Math.abs(S.port.y - world.home.y) > Math.abs(S.port.x - world.home.x) ? (S.port.y < world.home.y ? -1 : 1) : 0;
+    if (v && v.away) art(ship, bx + (vert ? 0 : side) * v.voyage * 14 * P, by + vert * v.voyage * 14 * P + Math.sin(now / 400) * 2, 28);
+    else if (S.boat && !S.villagers.some(v => v.away)) art(ship, bx, by, 22);
+    S.visitors.forEach((g, i) => { art('canoe', bx + 26, by, 22); person({ ...g, id: -1 - i, doing: '' }, { x: bx - 4 + i * 14, y: by }, now); });
+  }
+  drift(now, w, h);
+  // Nightfall, with firelight.
+  const hr = S.hour, dark = hr < 5 ? .5 : hr < 7 ? (7 - hr) * .25 : hr > 20.5 ? .5 : hr > 18 ? (hr - 18) * .2 : 0;
+  if (dark > 0 && !effortOn) {   // the movement layer keeps its true colours at night
+    ctx.fillStyle = `rgba(10,22,60,${dark})`; ctx.fillRect(-view.x / view.z, -view.y / view.z, w / view.z, h / view.z);
+    const lit = S.structures.some(s => s.type === 'electric lights');
+    for (const s of S.structures) if (['campfire', 'kiln', 'bloomery', 'forge', 'electric lights', 'blast furnace', 'cookhouse'].includes(s.type) || lit) {
+      if (s.lit === false) continue;
+      const px = (s.x + .5) * P, py = (s.y + .5) * P, r = (s.type === 'campfire' ? 90 : 60) + Math.sin(now / 160 + s.id) * 4, g = ctx.createRadialGradient(px, py, 2, px, py, r);
+      g.addColorStop(0, `rgba(255,196,92,${dark * .9})`); g.addColorStop(1, 'rgba(255,170,60,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(px, py, r, 0, 7); ctx.fill();
+    }
+  }
+  // Flames go on after the dark so they stay bright at night.
+  for (const s of S.structures) {
+    const f = FLAMES[s.type]; if (!f || s.lit === false) continue;   // no flames without wood
+    fire(ctx, (s.x + .5) * P + f[0], (s.y + .5) * P + f[1], f[2], now, s.id, f[3]);
+  }
+  // Smoke rises from a home's chimney while somebody cooks inside, and thins out once they've finished.
+  for (const v of S.villagers) if (v.inside != null && v.doing === 'Cooking at home') cooked.set(v.inside, now);
+  for (const s of S.structures) {
+    const age = now - (cooked.get(s.id) ?? -1e9); if (!s.vent || !STACK[s.type] || age > 5000) continue;
+    const [a, b] = STACK[s.type], x = (s.x + .5) * P + a, y = (s.y + .5) * P + b - 7;
+    for (let i = 0; i < 4; i++) { const k = (now / 2600 + i / 4 + s.id * .13) % 1; ctx.globalAlpha = Math.sin(k * Math.PI) * .75 * Math.min(1, (5000 - age) / 2500); ctx.fillStyle = '#eef1ee'; ctx.strokeStyle = '#7d8a88'; ctx.lineWidth = .6; ctx.beginPath(); ctx.arc(x + (Math.sin(k * 5 + i) * 1.5 + k * 24) * Math.sign(a), y - k * 11, 1.8 + k * 3.6, 0, 7); ctx.fill(); ctx.stroke(); }
+    ctx.globalAlpha = 1;
+  }
+  const placed = [];
+  for (const v of S.villagers) {
+    if (v.away) { seen.delete(v.id); continue; }
+    const tx = (v.x + .5) * P + ((v.id * 37) % 13 - 6), ty = (v.y + .5) * P + ((v.id * 53) % 11 - 5);
+    // Walk at an even pace that lasts the whole tick, so slow days still move smoothly.
+    const p = seen.get(v.id) || { x: tx, y: ty, tx, ty, left: 0 };
+    if (p.tx !== tx || p.ty !== ty) { p.tx = tx; p.ty = ty; p.left = Math.min(S.tickMs, 5000) * 1.05; }
+    const k = p.left > 0 ? Math.min(1, frame / p.left) : 1; p.left -= frame;
+    p.x += (tx - p.x) * k; p.y += (ty - p.y) * k; p.moving = Math.hypot(tx - p.x, ty - p.y) > 1; seen.set(v.id, p); placed.push([v, p]);
+  }
+  // Once through the door people are out of sight; the building shows how many are in.
+  const indoors = new Map();
+  for (let i = placed.length; i--;) { const [v, p] = placed[i]; if (v.inside == null || p.moving) continue; placed.splice(i, 1); indoors.set(v.inside, [...(indoors.get(v.inside) || []), v]); }
+  placed.sort((a, b) => a[1].y - b[1].y);
+  for (const [v, p] of placed) person(v, p, now);
+  for (const s of S.structures) if (indoors.has(s.id)) headcount((s.x + .5) * P, (s.y + .5) * P - 27, indoors.get(s.id), now);
+  ctx.restore();
+  // Labels and speech stay a readable size at any zoom.
+  said = [];
+  const taken = [], clear = (x, y, w, h) => { if (taken.some(t => x < t[0] + t[2] && t[0] < x + w && y < t[1] + t[3] && t[1] < y + h)) return false; taken.push([x, y, w, h]); return true; };
+  placed.sort((a, b) => (b[0].id === selected) - (a[0].id === selected));
+  for (const [v, p] of placed) {
+    const x = view.x + p.x * view.z, y = view.y + p.y * view.z, on = v.id === selected;
+    ctx.font = '600 12px "Avenir Next",system-ui,sans-serif';
+    const lw = ctx.measureText(v.name).width; if ((on || view.z > 1.15) && clear(x - lw / 2, y + 11 * view.z, lw, 13)) { said.push([x - lw / 2, y + 11 * view.z, lw, 13, v.id]); ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.lineWidth = 3.5; ctx.strokeStyle = '#10302fdd'; ctx.strokeText(v.name, x, y + 11 * view.z); ctx.fillStyle = on ? '#ffd36b' : '#fff'; ctx.fillText(v.name, x, y + 11 * view.z); }
+  }
+  taken.length = 0;
+  for (const s of S.structures) { const v = (indoors.get(s.id) || []).find(v => v.say); if (v) bubble(`${v.name}: ${v.say.text}`, view.x + (s.x + .5) * P * view.z, view.y + ((s.y + .5) * P - 36) * view.z, w, clear, v.id); }
+  for (const [v, p] of placed) if (v.say) bubble(v.say.text, view.x + p.x * view.z, view.y + (p.y - 25) * view.z, w, clear, v.id);
+}
+// Where a chimney stands on each kind of home, from its middle, and when each home was last cooked in.
+const STACK = { 'lean-to': [-5, -13], hut: [6.5, -9], 'stone house': [7, -10] }, cooked = new Map();
+// Where the flames sit in each drawing: across, down, size, and whether it's open to the air.
+const FLAMES = { campfire: [0, 8, 1.15, true], kiln: [0, 11, .5], bloomery: [0, 11, .5], forge: [0, -5, .55], 'blast furnace': [2.6, 11, .45] };
+// Planks from bank to bank, with a rail along each side.
+// The movement layer: how hard each spot is to cross, in the same numbers people use to choose their way. Light is easy, dark is hard.
+const EFFORT = [['road', 'Road', '#fff1dc'], ['plain', 'Open ground, bridge', '#fccf9c'], ['hill', 'Hill', '#f5a05c'], ['mountain', 'Mountain', '#db6a2c'], ['river', 'River', '#a03d12'], ['sea', 'Shallow sea', '#5e1f08']];
+let effortOn = false;
+function effortAt(x, y) {
+  const t = world.tiles[y * world.W + x]; if (!t) return null;
+  if (effortAt.S !== S) { effortAt.S = S; effortAt.easy = new Set([...S.roads, ...(S.spans || [])].map(([a, b]) => b * world.W + a)); effortAt.span = new Set((S.spans || []).map(([a, b]) => b * world.W + a)); }
+  const i = y * world.W + x;
+  return effortAt.span.has(i) ? 'bridge' : effortAt.easy.has(i) ? 'road' : t === 1 ? 'sea' : t === 7 ? 'river' : t === 6 ? 'mountain' : t === 5 ? 'hill' : 'plain';
+}
+const effortOf = k => world.effort[k === 'bridge' ? 'plain' : k];
+function effortMap() {
+  const colour = Object.fromEntries(EFFORT.map(([k, , c]) => [k, c])); colour.bridge = colour.plain;
+  ctx.globalAlpha = .88;
+  for (let y = 0; y < world.H; y++) for (let x = 0; x < world.W; x++) { const k = effortAt(x, y); if (k) { ctx.fillStyle = colour[k]; ctx.fillRect(x * P, y * P, P + .5, P + .5); } }
+  ctx.globalAlpha = 1;
+}
+function showScale() {
+  $('layer').setAttribute('aria-pressed', effortOn); $('scale').hidden = !effortOn;
+  if (effortOn) $('scale').innerHTML = `<b>Effort to cross</b>${EFFORT.map(([k, l, c]) => `<span><i style="background:${c}"></i>${l}<em>${+world.effort[k].toFixed(1)}</em></span>`).join('')}<small>Open ground counts as 1. People choose the way with the lowest total.</small>`;
+}
+function bridge([x0, y0], [x1, y1]) {
+  const a = (x0 + .5) * P, b = (y0 + .5) * P, dx = (x1 - x0) * P, dy = (y1 - y0) * P, d = Math.hypot(dx, dy), end = P * .28;
+  ctx.save(); ctx.translate(a, b); ctx.rotate(Math.atan2(dy, dx));
+  ctx.fillStyle = '#0003'; ctx.fillRect(end, -7, d - end * 2, 18);
+  ctx.fillStyle = '#b98249'; ctx.strokeStyle = '#10302f'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.roundRect(end, -8, d - end * 2, 16, 2); ctx.fill(); ctx.stroke();
+  ctx.strokeStyle = '#7a5230'; ctx.lineWidth = 1; ctx.beginPath(); for (let k = end + 5; k < d - end - 2; k += 5) { ctx.moveTo(k, -7); ctx.lineTo(k, 7); } ctx.stroke();
+  for (const e of [-8.5, 8.5]) for (const [c, w] of [['#10302f', 4], ['#8d5f34', 2]]) { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(end - 2, e); ctx.lineTo(d - end + 2, e); ctx.stroke(); }
+  ctx.restore();
+}
+// Roads join up with whichever road tiles are next to them, cutting corners only where there's no square way round.
+function paths(roads) {
+  if (!roads.length) return;
+  const on = new Set(roads.map(r => r.join())), has = (x, y) => on.has(`${x},${y}`), mid = n => (n + .5) * P;
+  const line = new Path2D(); for (const [x, y] of roads) {
+    line.moveTo(mid(x), mid(y)); line.lineTo(mid(x) + .01, mid(y));
+    for (const [a, b] of [[1, 0], [0, 1], [1, 1], [-1, 1]]) if (has(x + a, y + b) && !(a && b && (has(x + a, y) || has(x, y + b)))) { line.moveTo(mid(x), mid(y)); line.lineTo(mid(x + a), mid(y + b)); }
+  }
+  ctx.lineCap = ctx.lineJoin = 'round';
+  for (const [c, w] of [['#8f7447', 15], ['#d3b47c', 11.5]]) { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.stroke(line); }
+  ctx.fillStyle = '#a98a55'; for (const [x, y] of roads) for (let i = 0; i < 2; i++) ctx.fillRect(mid(x) - 4 + (x * 7 + y * 3 + i * 5) % 8, mid(y) - 3 + (x * 5 + y * 11 + i * 4) % 6, 2, 1.5);
+  ctx.lineCap = 'butt'; ctx.lineJoin = 'miter';
+}
+// Something always in the air: petals in spring, falling leaves in autumn, snow in winter.
+const AIR = { Spring: ['#f6bfd0', 26, 26, 2.2], Autumn: ['#d9803a', 26, 34, 2.8], Winter: ['#ffffff', 90, 30, 1.9] }, still = matchMedia('(prefers-reduced-motion: reduce)');
+function drift(now, w, h) {
+  const a = AIR[S.season]; if (!a || still.matches) return;
+  const [colour, many, speed, size] = a, t = now / 1000, dpr = devicePixelRatio || 1;
+  ctx.save(); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.fillStyle = colour; ctx.globalAlpha = .85;
+  for (let i = 0; i < many; i++) {
+    const f = .6 + hash(i, 1) * .8, x = (hash(i, 2) * w + t * 9 * f + Math.sin(t * f + i) * 16 + w) % w, y = (hash(i, 3) * h + t * speed * f) % h;
+    ctx.beginPath(); if (S.season === 'Winter') ctx.arc(x, y, size * f, 0, 7); else ctx.ellipse(x, y, size * f * 1.5, size * f * .8, t * f + i, 0, 7); ctx.fill();
+  }
+  ctx.restore();
+}
+// A small tag above a building with how many people are inside. It turns gold when the selected person is one of them.
+function headcount(x, y, people, now) {
+  const on = people.some(v => v.id === selected), n = String(people.length);
+  ctx.font = '700 11px "Avenir Next",system-ui,sans-serif'; const w = Math.max(24, ctx.measureText(n).width + 19);
+  ctx.fillStyle = on ? '#ffd36b' : '#fffffff2'; ctx.strokeStyle = '#10302f'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.roundRect(x - w / 2, y - 8, w, 16, 8); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#10302f'; ctx.beginPath(); ctx.arc(x - w / 2 + 7.5, y - 2.4, 2.4, 0, 7); ctx.fill(); ctx.beginPath(); ctx.arc(x - w / 2 + 7.5, y + 4.6, 4, Math.PI, 0); ctx.fill();
+  ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(n, x - w / 2 + 13, y + .5);
+  if (people.some(v => v.asleep)) moodMark('sleep', x + w / 2 + 6, y - 5, now);
+}
+// Eyes that blink and look where they're going, closed in sleep, and a mouth that turns down when they're ill.
+function features(v, p, x, y, s, now) {
+  const look = p.moving ? Math.sign(p.tx - p.x) * .8 : 0, shut = v.asleep || (now + v.id * 977) % 4200 < 130, dark = '#1d1310';
+  ctx.save(); ctx.translate(x + look * s, y); ctx.scale(s, s); ctx.lineCap = 'round'; ctx.strokeStyle = ctx.fillStyle = dark;
+  for (const e of [-2.1, 2.1]) {
+    ctx.beginPath();
+    if (shut) { ctx.lineWidth = .7; ctx.arc(e, -8.9, 1, .3, Math.PI - .3); ctx.stroke(); }
+    else { ctx.ellipse(e, -8.4, .85, 1.05, 0, 0, 7); ctx.fill(); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(e + .3, -8.8, .3, 0, 7); ctx.fill(); ctx.fillStyle = dark; }
+  }
+  ctx.lineWidth = .7; ctx.beginPath(); if (v.sick) ctx.arc(0, -4.6, 1.3, Math.PI + .5, -.5); else ctx.arc(0, -6.7, 1.4, .5, Math.PI - .5); ctx.stroke();
+  ctx.restore();
+}
+function person(v, p, now) {
+  const s = v.age < 14 ? .55 + v.age / 40 : 1, riding = v.ride && p.moving;
+  if (riding) { if (v.ride === 'car') art('motor car', p.x, p.y + 6, 32); else beast(ctx, 'horse', p.x, p.y + 3, Math.sin(now / 70 + v.id), p.tx < p.x); }
+  const bob = riding ? 11 : p.moving ? Math.abs(Math.sin(now / 110 + v.id)) * 2.5 : 0, x = p.x, y = p.y - bob;
+  ctx.fillStyle = '#0003'; ctx.beginPath(); ctx.ellipse(p.x, p.y + 9 * s, 7 * s, 3 * s, 0, 0, 7); ctx.fill();
+  if (v.id === selected) { ctx.strokeStyle = '#ffd36b'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.ellipse(p.x, p.y + 9 * s, 12, 6, 0, 0, 7); ctx.stroke(); }
+  const hair = v.age > 55 ? '#c9ccc9' : HAIR[v.look.hair];
+  ctx.strokeStyle = '#10302f'; ctx.lineWidth = 1;
+  ctx.fillStyle = COAT[v.trade] || '#8fb39f'; ctx.beginPath(); ctx.roundRect(x - 6 * s, y - 4 * s, 12 * s, 14 * s, 5 * s); ctx.fill(); ctx.stroke();
+  if (v.sex === 'f') { ctx.fillStyle = hair; ctx.beginPath(); ctx.roundRect(x - 6.5 * s, y - 15 * s, 13 * s, 13 * s, 5 * s); ctx.fill(); }
+  wear(ctx, v.trade, 'body', x, y, s);
+  ctx.fillStyle = SKIN[v.look.skin]; ctx.beginPath(); ctx.arc(x, y - 9 * s, 5.8 * s, 0, 7); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = hair; ctx.beginPath(); ctx.arc(x, y - 10.5 * s, 5.9 * s, Math.PI, 0); ctx.fill();
+  features(v, p, x, y, s, now);
+  wear(ctx, v.trade, 'hat', x, y, s);
+  if (!v.asleep && !v.wading) wear(ctx, v.trade, 'tool', x, y, s);
+  // Waist deep, with ripples spreading out.
+  if (v.wading) {
+    ctx.fillStyle = '#4b9fc4'; ctx.beginPath(); ctx.ellipse(p.x, p.y + 8 * s, 11 * s, 7 * s, 0, 0, 7); ctx.fill();
+    ctx.strokeStyle = '#ffffffb0'; ctx.lineWidth = 1.2; const w = (now / 900 + v.id * .3) % 1; ctx.globalAlpha = 1 - w; ctx.beginPath(); ctx.ellipse(p.x, p.y + 7 * s, (8 + w * 7) * s, (3 + w * 3) * s, 0, 0, 7); ctx.stroke(); ctx.globalAlpha = 1;
+  }
+  // Whatever they're carrying goes in front of them.
+  const held = !v.asleep && Object.keys({ ...v.bag })[0]; if (held) art(held, x - 6 * s, y + 4 * s, 13 * s);
+  const mark = v.asleep ? 'sleep' : v.sick ? 'ill' : /^Experiment/.test(v.doing) ? 'test' : /^Ponder/.test(v.doing) ? 'think' : '';
+  if (mark) moodMark(mark, x + 11 * s, y - 18 * s, now);
+}
+let said = [];   // where names and speech were last drawn on the map, and whose they are
+function bubble(text, x, y, w, clear, id) {
+  ctx.font = '500 12.5px "Avenir Next",system-ui,sans-serif';
+  const lines = ['']; for (const t of text.split(' ')) { const n = `${lines.at(-1)} ${t}`.trim(); if (ctx.measureText(n).width > 170 && lines.at(-1)) lines.push(t); else lines[lines.length - 1] = n; }
+  const bw = Math.max(...lines.map(l => ctx.measureText(l).width)) + 18, bh = lines.length * 16 + 11, bx = Math.max(6, Math.min(w - bw - 6, x - bw / 2)), by = Math.max(6, y - bh - 6);
+  if (!clear(bx, by, bw, bh + 4)) return;
+  said.push([bx, by, bw, bh, id]);
+  ctx.fillStyle = '#fffffff2'; ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 9); ctx.fill(); ctx.beginPath(); ctx.moveTo(x - 5, by + bh - 1); ctx.lineTo(x, by + bh + 6); ctx.lineTo(x + 5, by + bh - 1); ctx.fill();
+  ctx.fillStyle = '#15302f'; ctx.textAlign = 'left'; ctx.textBaseline = 'top'; lines.forEach((l, i) => ctx.fillText(l, bx + 9, by + 7 + i * 16));
+}
+
+// ── input
+let wanted = null;   // somebody to open once the other island has loaded
+function visit(i, id = null) { if (i === island) return; unpin(); wanted = id; island = i; S = null; world = null; terrain = null; selected = null; beasts.clear(); connect(); }
+function choose(id, open = true) { selected = +id; if (open && tab !== 'bonds') tab = 'person'; $('panel').scrollTop = 0; render(true); }
+// ── what's under the pointer
+const PLACES = { tree: 'Trees', rock: 'Stones', bush: 'Berry bush', palm: 'Coconut palm', reeds: 'Reeds', herb: 'Herbs', grain: 'Wild grain', latex: 'Rubber tree', clay: 'Clay', sand: 'Sand', salt: 'Salt', shoal: 'Fish', limestone: 'Limestone', copper: 'Copper ore', tin: 'Tin ore', sulphur: 'Sulphur', saltpetre: 'Saltpetre', iron: 'Iron ore', coal: 'Coal', lodestone: 'Lodestone', flint: 'Flint', chunk: 'Iron chunks', oil: 'Oil seep', spring: 'Water (unboiled)', dairy: 'Milk', nest: 'Eggs', fleece: 'Wool' };
+let pointer = null, pinned = null;   // a clicked building's label stays put, so the names in it can be clicked
+function unpin() { pinned = null; $('tip').classList.remove('pinned'); $('tip').hidden = true; }
+function useLines(goods) {
+  const found = goods.some(g => g.uses.length);
+  return `<p class="${found ? 'known' : 'new'}">${found ? 'Discovered' : 'Not discovered: no known use yet'}</p>` + goods.filter(g => found || !g.can).map(g => {
+    const shown = g.uses.slice(0, 5), more = g.uses.length - shown.length;
+    return `<p>${icon(g.item)}<b>${cap(esc(g.item))}</b>${g.uses.length ? `: ${shown.map(esc).join(', ')}${more > 0 ? ` and ${more} more` : ''}` : found ? ': no known use yet' : ''}${g.can ? '' : `${found ? ';' : ':'} nobody has a tool to collect it yet`}</p>`;
+  }).join('');
+}
+function amountLine(n, max, regrow) {
+  if (max >= 999) return '<p>Never runs out</p>';
+  if (!max) return `<p>${n} ready to collect</p>`;
+  return `<p><b>${n}</b> of ${max} left${!regrow ? ', and it won\'t come back' : n < max ? `, grows back about ${Math.round(regrow)} a day` : ''}</p><div class="left"><i class="${n < max * .25 ? 'low' : ''}" style="width:${Math.min(100, n / max * 100)}%"></i></div>`;
+}
+// The building the leader lives in, if there is a leader and they have a home.
+const leadersHouse = () => S.led ? S.villagers.find(v => v.id === S.led.id)?.house ?? null : null;
+// A home lists its places and who has claimed them, family by family.
+function aboutPlace(s) {
+  const people = S.villagers.filter(v => v.inside === s.id), now = people.length ? `<p><b>Inside now:</b> ${people.map(v => linkTo(v.id, v.name)).join(', ')}</p>` : '';
+  const chiefs = s.id === leadersHouse(), title = `<h4>${pic(chiefs ? leaderHome(s.type) : s.type, 'structure')}${s.called ? esc(s.called) : cap(esc(s.type))}</h4>${s.called ? `<p>${cap(esc(s.type))}</p>` : ''}${chiefs ? '<p>The leader\'s home</p>' : ''}`;
+  const kept = s.store ? `<p><b>${s.home ? 'Kept at home' : 'Kept here'}</b></p>${items(s.store)}` : s.works ? '<p>Nothing stored here yet</p>' : '';
+  const burning = s.lit === undefined || s.home ? '' : s.wood === undefined ? `<p>${s.lit ? 'The fire is lit' : 'The fire is out until somebody needs it'}</p>` : s.lit ? `<p>Burning, with about <b>${s.wood < 1 ? 'less than an hour' : `${s.wood} hour${s.wood === 1 ? '' : 's'}`}</b> of wood left</p>` : '<p class="new">Gone out. It needs wood, and lighting again</p>';
+  if (!s.home) { const k = S.known.find(k => k.id === s.type); return `${title}${k?.desc ? `<p>${cap(esc(k.desc))}</p>` : ''}${burning}${s.works ? `<p><b>Used by:</b> ${s.works.map(t => world.trades[t].label.toLowerCase()).join(', ')}</p>` : ''}${now}${kept}`; }
+  const live = S.villagers.filter(v => v.house === s.id), left = [...live], families = [];
+  while (left.length) {
+    const g = [left.shift()];
+    for (let grew = true; grew;) { grew = false; for (const o of [...left]) if (g.some(v => v.partner === o.id || v.parents.some(p => p.id === o.id || o.parents.some(q => q.id === p.id)) || o.parents.some(p => p.id === v.id))) { g.push(o); left.splice(left.indexOf(o), 1); grew = true; } }
+    families.push(g.sort((a, b) => b.age - a.age));
+  }
+  return `${title}<p><b>${live.length}</b> of ${s.home} places taken</p><div class="left"><i style="width:${Math.min(100, live.length / s.home * 100)}%"></i></div>` +
+    (families.length ? families.map(g => `<p>${g[0].surname ? `<b>${esc(g[0].surname)}:</b> ` : ''}${g.map(v => `${linkTo(v.id, v.name)}${v.age < 18 ? ` (${v.age})` : ''}`).join(', ')}</p>`).join('') : '<p>Nobody lives here yet</p>') + (s.vent ? `<p>Has a ${esc(s.vent)}, so the family can cook indoors</p>` : '<p>No chimney, so meals are cooked at the fire</p>') + now + kept;
+}
+const waterRisk = () => S.boils ? '<p class="known">Safe: the village boils it before drinking</p>' : '<p class="new">Can give people water fever until they learn to boil it</p>';
+// Water says what kind it is. With the movement layer on, bare ground says what it costs to cross.
+function onGround(x, y) {
+  const a = Math.floor(x / P), b = Math.floor(y / P); if (a < 0 || b < 0 || a >= world.W || b >= world.H) return '';
+  const k = effortAt(a, b), t = world.tiles[b * world.W + a], water = k === 'bridge' ? '' : t < 2 ? `<h4>${icon('water')}Water (salt)</h4><p>Sea water, too salty to drink</p>` : t === 7 ? `<h4>${icon('water')}Water (unboiled)</h4>${waterRisk()}` : '';
+  return water + (effortOn && k ? `<h4>${k === 'bridge' ? 'Bridge' : EFFORT.find(e => e[0] === k)[1].split(',')[0]}</h4><p>Effort to cross: <b>${+effortOf(k).toFixed(1)}</b></p>` : '');
+}
+function describe(x, y) {
+  const reach = Math.max(15, 13 / view.z); let best = null, bd = reach;
+  const near = (px, py, what) => { const d = Math.hypot(px - x, py - y); if (d < bd) { bd = d; best = what; } };
+  for (const n of S.nodes) if (n[1] !== 'game') near((n[2] + .5) * P, (n[3] + .5) * P, { node: n });
+  for (const a of S.animals) { const p = beasts.get(a[0]); if (p) near(p.x, p.y, { animal: a }); }
+  for (const s of S.structures) near((s.x + .5) * P, (s.y + .5) * P, { place: s });
+  if (Object.keys(S.pile).length) near((world.home.x + .5) * P, (world.home.y + .5) * P, { pile: true });
+  // Someone standing here is what you're pointing at, not the ground under them.
+  for (const v of S.villagers) { const p = seen.get(v.id); if (p && !v.away && v.inside == null) near(p.x, p.y - 4, { person: true }); }
+  if (!best) return onGround(x, y);
+  if (best.person) return '';
+  if (best.pile) return `<h4>${pic('pile')}Village pile</h4><p>Things with no better place to be kept</p>${items(S.pile)}`;
+  if (best.place) return aboutPlace(best.place);
+  if (best.node) {
+    const same = S.nodes.filter(n => n[1] !== 'game' && n[2] === best.node[2] && n[3] === best.node[3]);
+    return same.map(([, type, , , , farm, n, max, regrow]) => `<h4>${farm ? 'Garden plot' : PLACES[type] || cap(type)}</h4>${type === 'spring' ? waterRisk() : ''}${amountLine(n, max, regrow)}${useLines(S.resources[type] || [])}`).join('');
+  }
+  const [, kind, , , tame] = best.animal, n = S.animals.filter(a => a[1] === kind && a[4] === tame).length;
+  const goods = kind === 'horse' ? '' : useLines([...S.resources.game, ...(S.resources[{ goat: 'dairy', fowl: 'nest', sheep: 'fleece' }[kind]] || []).filter(() => tame)]);
+  const ride = S.known.some(k => k.id === 'bridle');
+  return `<h4>${picture(kind)}${cap(kind)}, ${tame ? 'tame' : 'wild'}</h4><p><b>${n}</b> ${tame ? 'in the herd' : 'left in the wild'}</p>${goods || `<p class="${ride ? 'known' : 'new'}">${ride ? 'Discovered</p><p>Riding' : 'Not discovered: no known use yet'}</p>`}`;
+}
+function showTip() {
+  const tip = $('tip'), b = canvas.getBoundingClientRect();
+  if (pinned != null) { const s = S?.structures.find(s => s.id === pinned); if (!s) return unpin(); if (!downOnPanel) setHTML(tip, aboutPlace(s)); return; }
+  const html = pointer && S && world && !drag?.moved ? describe((pointer.x - b.left - view.x) / view.z, (pointer.y - b.top - view.y) / view.z) : '';
+  if (tip.hidden !== !html) tip.hidden = !html;
+  if (!html) return;
+  setHTML(tip, html);
+  const x = pointer.x - b.left, y = pointer.y - b.top, w = tip.offsetWidth, h = tip.offsetHeight;
+  tip.style.left = `${Math.max(6, x + 16 + w > b.width ? x - w - 14 : x + 16)}px`; tip.style.top = `${Math.max(6, Math.min(b.height - h - 6, y + 16))}px`;
+}
+canvas.addEventListener('pointermove', e => { pointer = { x: e.clientX, y: e.clientY }; showTip(); });
+canvas.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') { pointer = null; showTip(); } });
+// On a touch screen, tapping a resource shows its label, and tapping elsewhere hides it.
+canvas.addEventListener('pointerdown', e => { pointer = { x: e.clientX, y: e.clientY }; showTip(); });
+setInterval(showTip, 250);
+// ── details of whichever item is pointed at, tapped or reached with the keyboard
+let mouse = null;
+function aboutItem(id) {
+  const g = S.goods?.[id]; if (!g) return '';
+  const some = (l, n = 6) => esc(l.slice(0, n).join(', ')) + (l.length > n ? ` and ${l.length - n} more` : ''), lines = [...g.uses.map(u => esc(cap(u))), ...(g.makes.length ? [`Making ${some(g.makes)}`] : []), ...(g.helps.length ? [`Helps to make ${some(g.helps)}`] : [])];
+  const built = S.structures.filter(s => s.type === id).length;
+  return `<h4>${icon(id)}${cap(esc(goodsName(id)))}</h4>${g.desc ? `<p>${esc(cap(g.desc))}.</p>` : ''}${does(g.effects, g.as)}<h5>Discovered uses</h5>${lines.length ? `<ul>${lines.map(l => `<li>${l}</li>`).join('')}</ul>` : '<p>Nobody has found a use for it yet.</p>'}` +
+    `<dl>${built ? `<dt>Built</dt><dd>${built}</dd>` : `<dt>In store</dt><dd>${S.stock[id] || 0} across the village</dd>`}${g.facts.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join('')}</dl>`;
+}
+function showItem() {
+  // Lists are redrawn as the island changes, so look afresh at what is under the pointer.
+  const under = mouse && document.elementFromPoint(mouse.x, mouse.y)?.closest?.('[data-item]'), focused = document.activeElement?.matches?.('[data-item]:focus-visible') ? document.activeElement : null;
+  const el = under || focused, box = $('about'), html = el && S && world ? aboutItem(el.dataset.item) : '';
+  box.hidden = !html; if (!html) return;
+  setHTML(box, html);
+  const r = el.getBoundingClientRect(), w = box.offsetWidth, h = box.offsetHeight, edge = el.closest('aside')?.getBoundingClientRect().left ?? r.left, beside = edge - w - 10 >= 8;   // over the map, clear of the list
+  box.style.left = `${beside ? edge - w - 10 : Math.max(8, Math.min(innerWidth - w - 8, r.left))}px`;
+  box.style.top = `${Math.max(8, Math.min(innerHeight - h - 8, beside ? r.top - 12 : r.bottom + 8 + h > innerHeight ? r.top - h - 8 : r.bottom + 8))}px`;
+}
+for (const kind of ['pointermove', 'pointerdown']) document.addEventListener(kind, e => { mouse = { x: e.clientX, y: e.clientY }; showItem(); });
+document.addEventListener('pointerleave', () => { mouse = null; showItem(); });
+document.addEventListener('focusin', showItem); document.addEventListener('focusout', () => setTimeout(showItem));
+document.addEventListener('keydown', e => { if (e.key === 'Tab') mouse = null; if (e.key === 'Escape') { mouse = null; document.activeElement?.blur?.(); showItem(); } });
+document.addEventListener('scroll', showItem, true);
+setInterval(showItem, 400);
+let drag = null;
+canvas.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, moved: false }; canvas.setPointerCapture(e.pointerId); });
+canvas.addEventListener('pointermove', e => { if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (Math.hypot(dx, dy) > 4) drag.moved = true; if (drag.moved) { view.x = drag.vx + dx; view.y = drag.vy + dy; } });
+canvas.addEventListener('pointerup', e => {
+  if (drag && !drag.moved && S) {
+    const b = canvas.getBoundingClientRect(), x = (e.clientX - b.left - view.x) / view.z, y = (e.clientY - b.top - view.y) / view.z;
+    unpin();
+    const cx = e.clientX - b.left, cy = e.clientY - b.top, words = said.find(([l, t, w, h]) => cx >= l && cx <= l + w && cy >= t && cy <= t + h);
+    if (words) { drag = null; return choose(words[4]); }
+    let best = null, bd = Math.max(16, 20 / view.z);
+    for (const v of S.villagers) { const p = seen.get(v.id); if (p && v.inside == null) { const d = Math.hypot(p.x - x, p.y - 4 - y); if (d < bd) { bd = d; best = v; } } }
+    if (!best) {
+      const s = S.structures.map(s => [Math.hypot((s.x + .5) * P - x, (s.y + .5) * P - y), s]).filter(([d]) => d < Math.max(18, 14 / view.z)).sort((a, b) => a[0] - b[0])[0]?.[1];
+      if (s) { showTip(); pinned = s.id; $('tip').hidden = false; $('tip').classList.add('pinned'); showTip(); }
+    }
+    if (best) choose(best.id);
+  }
+  drag = null;
+});
+canvas.addEventListener('pointercancel', () => { drag = null; });
+canvas.addEventListener('wheel', e => { e.preventDefault(); const b = canvas.getBoundingClientRect(); zoom(Math.exp(-e.deltaY * .0015), e.clientX - b.left, e.clientY - b.top); }, { passive: false });
+$('zin').onclick = () => zoom(1.35); $('zout').onclick = () => zoom(1 / 1.35); $('zfit').onclick = fit;
+$('layer').onclick = () => { if (!world) return; effortOn = !effortOn; showScale(); };
+$('speeds').onclick = e => { const s = e.target.dataset.speed; if (s !== undefined) control({ speed: +s }); };
+$('isles').onclick = e => { const b = e.target.closest('[data-isle]'); if (b) visit(+b.dataset.isle); };
+$('tabs').onclick = e => { if (e.target.dataset.tab) { tab = e.target.dataset.tab; $('panel').scrollTop = 0; render(true); } };
+// The panel redraws as the island changes, so hold still while a click is in progress.
+document.addEventListener('pointerdown', e => { downOnPanel = !!e.target.closest('#panel,#people,#tip,#toast,#wait'); });
+document.addEventListener('pointercancel', () => { downOnPanel = false; });
+document.addEventListener('pointerup', () => setTimeout(() => { downOnPanel = false; }));
+document.addEventListener('click', e => {
+  const w = e.target.closest('[data-who]'), f = e.target.closest('[data-filter]'), home = e.target.closest('[data-home]');
+  downOnPanel = false;
+  if (home) goHome(+home.dataset.home);
+  if (w) { if (w.dataset.from) visit(+w.dataset.from, +w.dataset.who); else choose(w.dataset.who); if (w.closest('#tip')) unpin(); }
+  if (f) { filter = f.dataset.filter; render(true); }
+});
+function dialog(html, onOk) { $('dlgBody').innerHTML = html; $('dlg').returnValue = ''; $('dlg').onclose = () => { if ($('dlg').returnValue === 'ok') onOk?.(); }; $('dlg').showModal(); }
+$('new').onclick = () => dialog(`<h2>Start again?</h2><p>Both islands and everyone on them will be replaced for good.</p><label>Island seed, if you want a particular one<input id="seed" inputmode="numeric" placeholder="Random"></label><div class="actions"><button value="cancel">Keep these islands</button><button class="go" value="ok">Start again</button></div>`,
+  () => { const s = $('seed').value.trim(); control({ newIsland: true, ...(/^\d{1,9}$/.test(s) ? { seed: +s } : {}) }); });
+// ── AI settings: Local and Cloud switches, their models and the key
+const OWN = '\u0000own';   // the "type a name" choice in a model list
+async function ask(path, body) {
+  const r = await fetch(path, body && { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }), out = await r.json();
+  if (!r.ok) throw new Error(out.error);
+  return out;
+}
+const picker = (kind, model) => `<label>Model<select id="${kind}Pick"></select></label><input id="${kind}Own" aria-label="Model name" placeholder="Model name" value="${esc(model)}" autocomplete="off" spellcheck="false" hidden><p class="hint" id="${kind}Hint" role="status"></p>`;
+function fillPicker(kind, models) {
+  const own = $(`${kind}Own`), now = own.value.trim(), all = now && !models.includes(now) ? [now, ...models] : models, pick = $(`${kind}Pick`);
+  pick.innerHTML = `${now ? '' : '<option value="">Choose a model</option>'}${all.map(m => `<option value="${esc(m)}">${esc(m)}</option>`).join('')}<option value="own">Type another name…</option>`;
+  pick.lastElementChild.value = OWN; pick.value = now; own.hidden = true;
+}
+const listing = {};
+async function listModels(kind) {
+  const mine = listing[kind] = {}, hint = $(`${kind}Hint`), still = () => listing[kind] === mine && hint.isConnected;
+  hint.textContent = 'Loading the list of models…';
+  try {
+    const { models } = await ask('/api/models', { kind, url: $(`${kind}Url`).value, ...(kind === 'cloud' ? { key: $('cloudKey').value } : {}) });
+    if (!still()) return;
+    if ($(`${kind}Own`).hidden) fillPicker(kind, models);
+    hint.textContent = models.length ? `${models.length} model${models.length === 1 ? '' : 's'} available` : kind === 'local' ? 'No models installed yet. In a terminal, run: ollama pull qwen3.5:4b' : 'This service lists no models';
+  } catch (e) { if (still()) hint.textContent = `No list: ${e.message}. You can still type a name.`; }
+}
+$('ai').onclick = async () => {
+  if (!S || $('dlg').open) return;
+  let c; try { c = await ask('/api/ai'); } catch { return; }
+  if ($('dlg').open) return;
+  const a = S.ai, side = (kind, name, about, fields) => `<fieldset><label class="switch"><span><b>${name}</b><small>${about}</small></span><input type="checkbox" role="switch" id="${kind}On" ${c[`${kind}On`] ? 'checked' : ''}></label><div id="${kind}Fields">${fields}</div></fieldset>`;
+  dialog(`<h2>AI minds</h2><p class="soft" id="aiMode"></p>
+    ${side('local', 'Local', 'A model on this computer. No key, no call limit.', `${picker('local', c.localModel)}<details><summary>Address</summary><label>Local AI address<input id="localUrl" value="${esc(c.localUrl)}" spellcheck="false"></label></details>`)}
+    ${side('cloud', 'Cloud', 'A hosted model. Needs an API key.', `<label>API key<input id="cloudKey" type="password" autocomplete="new-password" spellcheck="false"></label><p class="hint" id="keyHint"></p>${picker('cloud', c.cloudModel)}<details><summary>Service and inventing model</summary><label>Service address (OpenAI-compatible)<input id="cloudUrl" value="${esc(c.cloudUrl)}" spellcheck="false"></label><label>Model for inventing<input id="inventor" value="${esc(c.inventor)}" placeholder="Same as above" autocomplete="off" spellcheck="false"></label></details>`)}
+    <p class="soft">${a.ok} answers, ${a.failed} failures, ${a.tokens.toLocaleString()} tokens so far.${a.ok ? ` Average reply ${(a.avgMs / 1000).toFixed(1)}s.` : ''}${a.share ? ` Local answered ${a.share.local}, Cloud ${a.share.cloud}.` : ''}</p>
+    <p class="bad" id="aiError" role="alert">${a.off ? '' : esc(a.error)}</p>
+    <div class="actions"><button type="button" id="aiCancel">Cancel</button><button class="go save" id="aiSave" value="saved">Save</button></div>`);
+  const on = kind => $(`${kind}On`).checked, url = () => $('cloudUrl').value.trim().replace(/\/+$/, '');
+  const show = () => {
+    for (const k of ['local', 'cloud']) $(`${k}Fields`).hidden = !on(k);
+    $('aiMode').textContent = on('local') && on('cloud') ? 'Both on: Local plans villagers\u2019 days, while Cloud invents, voices conversations and helps plan.' : on('local') ? 'Local does all the thinking.' : on('cloud') ? 'Cloud does all the thinking.' : 'Both off: the islands stay paused.';
+    const has = c.keyed.includes(url());
+    $('cloudKey').placeholder = has ? 'Key saved. Paste a new one to replace it' : 'Paste your key';
+    $('keyHint').textContent = has ? '' : url() === c.nvidia ? 'Get a key at build.nvidia.com.' : 'Each service needs its own key.';
+  };
+  for (const k of ['local', 'cloud']) {
+    fillPicker(k, []);
+    $(`${k}On`).onchange = () => { show(); if (on(k)) listModels(k); };
+    $(`${k}Url`).onchange = () => { show(); listModels(k); };
+    $(`${k}Pick`).onchange = e => { const own = e.target.value === OWN; $(`${k}Own`).hidden = !own; $(`${k}Own`).value = own ? '' : e.target.value; if (own) $(`${k}Own`).focus(); };
+    if (on(k)) listModels(k);
+  }
+  $('cloudKey').onchange = () => listModels('cloud');
+  $('aiCancel').onclick = () => $('dlg').close();
+  $('aiSave').onclick = async e => {
+    e.preventDefault();
+    const button = e.currentTarget; button.disabled = true; $('aiError').textContent = '';
+    try {
+      await ask('/api/ai', { localOn: on('local'), localUrl: $('localUrl').value, localModel: $('localOwn').value, cloudOn: on('cloud'), cloudUrl: $('cloudUrl').value, cloudModel: $('cloudOwn').value, cloudKey: $('cloudKey').value, inventor: $('inventor').value });
+      if (button.isConnected) { $('cloudKey').value = ''; $('dlg').close(); }
+    } catch (err) { if (button.isConnected) $('aiError').textContent = err.message; } finally { button.disabled = false; }
+  };
+  show();
+};
+requestAnimationFrame(draw);
+connect();

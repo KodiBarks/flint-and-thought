@@ -1,0 +1,9 @@
+{
+  "name": "flint-and-thought",
+  "version": "1.0.0",
+  "description": "An AI-driven island of villagers, from sticks and stones to radio",
+  "type": "module",
+  "private": true,
+  "engines": { "node": ">=20.12" },
+  "scripts": { "start": "node server.js", "test": "node --test" }
+}

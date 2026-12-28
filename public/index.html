@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flint and Thought</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' stroke='%2310302f'><ellipse cx='12' cy='18' rx='11' ry='5' fill='%235fa8c7'/><ellipse cx='12' cy='17' rx='8' ry='3' fill='%23ecd9a0'/><path d='M11 17Q13 11 12 7h2Q15 12 13 17Z' fill='%23a8743f'/><path d='M13 7Q7 1 3 8Q8 6 13 7ZM13 7Q18 1 22 8Q17 6 13 7Z' fill='%235c9a4c'/></svg>">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+  <h1>Flint and Thought</h1>
+  <div class="isles" role="group" aria-label="Island" id="isles"></div>
+  <div class="when"><b id="era">Stone Age</b><span id="date"></span></div>
+  <div class="facts" id="facts"></div>
+  <div class="speeds" role="group" aria-label="Speed" id="speeds">
+    <button data-speed="0" aria-label="Pause">Pause</button><button data-speed="1">1×</button><button data-speed="2">2×</button><button data-speed="5">5×</button><button data-speed="10">10×</button>
+  </div>
+  <button id="ai" class="ai"></button>
+  <button id="new" class="quiet">Start again</button>
+</header>
+<main>
+  <section class="map" aria-label="Island map">
+    <canvas id="map"></canvas>
+    <div class="zoom"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button><button id="zfit">Fit</button></div>
+    <button id="layer" class="layer" aria-pressed="false">Movement cost</button>
+    <div id="scale" class="scale" hidden></div>
+    <div id="lost" class="lost" hidden>Lost contact with the island. Is the server still running? Reconnecting…</div>
+    <div id="wait" class="wait" role="status" hidden></div>
+    <div id="tip" class="tip" role="status" hidden></div>
+    <div id="toast" class="toast" role="status" hidden></div>
+    <nav id="people" class="people" aria-label="Islanders"></nav>
+  </section>
+  <aside>
+    <div class="tabs" role="tablist" id="tabs">
+      <button role="tab" data-tab="person">Islander</button><button role="tab" data-tab="village">Village</button><button role="tab" data-tab="tech">Discoveries</button><button role="tab" data-tab="bonds">Bonds</button><button role="tab" data-tab="sea">Sea</button><button role="tab" data-tab="stats">Stats</button><button role="tab" data-tab="log">Chronicle</button>
+    </div>
+    <div id="about" class="about" role="tooltip" hidden></div>
+    <div id="panel" class="panel" role="tabpanel" tabindex="0"></div>
+  </aside>
+</main>
+<dialog id="dlg"><form method="dialog" id="dlgBody"></form></dialog>
+<script src="/art.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>

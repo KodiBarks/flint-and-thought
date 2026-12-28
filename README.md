@@ -1,0 +1,117 @@
+# Flint and Thought
+
+Two living islands of villagers who begin with sticks and stones and invent their way forward. Each has needs, skills, a trade, relationships, memories and a family. AI models (NVIDIA-hosted by default) supply their thoughts, conversations and inventions.
+
+## Start
+
+Needs Node.js 20.12 or newer. There is nothing to install.
+
+```bash
+npm start
+```
+
+Open http://localhost:4600.
+
+## Give the villagers AI minds
+
+1. Get a key at https://build.nvidia.com.
+2. Click the AI button at the top right of the page.
+3. Switch on Cloud, paste the key, pick a model and save. It takes effect straight away.
+
+To use a model on your own computer instead, switch on Local and pick one. Switching both on shares the work, and switching both off pauses the islands.
+
+These choices, including any key you paste, are saved as plain text in `data/ai-settings.json`, which only your user account can read and git ignores. They win over the AI settings in `.env`; delete the file to go back to `.env`. The page is never sent a saved key.
+
+The AI chooses every villager's actions, so the islands stay paused until a key or a local model is added.
+
+### Another provider, or a model on your own computer
+
+Any OpenAI-compatible service works. In the AI settings, change the service address under Cloud, or the address under Local. Or in `.env`, set `AI_BASE_URL` and `AI_MODEL` in `.env`, plus `AI_API_KEY` if it needs one, then restart. For example, with Ollama use `AI_BASE_URL=http://localhost:11434/v1`. Local models need no key and have no call limit, so your computer's speed sets the pace. Your NVIDIA key is only ever sent to NVIDIA.
+
+### Both at once
+
+Switch on both Local and Cloud, or set `LOCAL_AI_MODEL` in `.env` (for example `qwen3.5:4b` in Ollama) to share the work. The local model plans villagers' days, while the cloud model invents, judges ideas, voices conversations and plans when it has room. If either stops, the other carries on.
+
+## How the AI plays
+
+On the island you are viewing, each villager gets their own call, which plans their next several actions. The other island runs in the background: one call a day plans for everybody there, people repeat that plan if they finish it early, and their chats aren't voiced. Switch islands and the roles swap. Drinking, eating and sleeping need no thought, so local logic handles them between planned actions, and people get tomorrow's plan while they sleep. The night lasts until everybody has one, so mornings start without a wait. Conversations are voiced up to four at a time. Time on both islands stops whenever somebody has no decision to act on, when the AI provider throttles requests, or when it can't be reached. The engine supplies only the physics: needs, travel, yields, chance and what recipes really work.
+
+## How inventing works
+
+1. The village's job board works backwards from what people need to the materials that would provide it.
+2. When something can't be made, a villager ponders the problem using only materials the village can already reach.
+3. The AI proposes an experiment: ingredients and a way of working them. Others gather the materials, then it is tried.
+4. The engine compares it with 100 hidden real-world recipes in `src/items.js`. Villagers never see these. A near miss gives a clue for next time.
+5. A genuinely original idea goes to a second AI call that judges whether it would work. Successes become "Island originals". One that amounts to a real thing (a "water purifier" is boiled water, a "grinding stone" is a way to make flour) counts as that thing, and any other must meet a need: food, fun, sleep, warmth, health, carrying, comfort at home or work. Another way to do a job the village can already do has to be at least a quarter better. That is weighed up when the idea comes, so nobody gathers materials for something that does nothing new: they drop it and turn to another problem. Their power is capped so they can't skip ahead. Every item and discovery lists what goes in, what comes out and which stats it changes.
+
+## Two islands
+
+Ember Isle has no tin, sulphur or lodestone. Tide Isle has no copper, saltpetre or latex. Bronze needs copper and tin, so somebody must build a canoe and find the other people.
+
+- **Language.** Each island speaks its own. Early deals get misunderstood and ideas are hard to explain. Every voyage agrees a word or two, until the islands settle on a common tongue.
+- **Money.** Trade begins as barter. When uneven swaps leave enough debts, people start looking for something better, and coins can be invented. If barter stays fair, money never appears.
+- **Ideas** spread across the sea as understanding grows.
+
+## Weather and warmth
+
+The temperature follows the seasons, from about 26°C on a summer afternoon to well below freezing on a winter night, and each day varies a little. The map changes too: blossom in spring, orange and gold trees in autumn, snow in winter. Everyone has a warmth level. Working, being indoors, standing by a fire, warm clothes and a proper bed all raise it. Cold people go to warm up by themselves, and those who can't lose health and fall ill more easily.
+
+Fires need wood. A campfire burns day and night, one stick keeps it going for two hours and a log for eight, and it holds a day's worth. If nobody brings more, it goes out: no warmth, no cooked food and no boiled water until it's lit again. Rubbing sticks takes two hours. Flint and lumps of iron lie on the ground, and struck together they do it in twenty minutes. Cookhouses, kilns, furnaces and home hearths are only lit when used, for one stick or log each time.
+
+## Animals and transport
+
+Water is labelled too: the sea is salt water, rivers and springs are unboiled and can cause water fever, and a village that knows how to boil it, with a fire and a clay pot, drinks boiled water.
+
+Raw fish and meat fill people a little but can cause food poisoning; raw eggs and milk carry a smaller risk. Cooked and preserved food is always safe. Food is kept as raw, cooked, preserved or rotten. Raw fish and meat last about two days, cooked food about five and preserved food far longer, and cold weather slows the rot. Only the starving eat rotten food, and it often makes them ill; the rest is used as bait, which brings home more fish and game, or burned on a fire. Anything left slowly breaks down and feeds the garden plots. A sharp flake is enough to hunt with, but a spear is quicker and brings home more. With a fire and a clay pot a village can discover boiling water, which ends water fever. Once somebody falls ill from raw food the village avoids raw flesh unless starving, and its inventors look for a way to make it safe.
+
+Point at any resource or animal on the map to see what it is, its known uses and how much is left. Trees, plants, fish and herds grow back, but anything mined is gone for good. When every deposit of something is empty, only stores and trade are left.
+
+Everyone also has a comfort level. Sleeping in the open, being cold or soaked and sharing with strangers lower it. A home and a proper bed raise it, more so in better houses. Uncomfortable people work slower and have less fun, and an uncomfortable village sees to roofs and beds sooner.
+
+Every household claims its own home: a couple or single adult, with their children. People dislike sharing with strangers or rivals, so they move when somewhere better comes free and builders put up more homes. Buildings nobody needs, such as empty homes beyond two spares, are taken down and their materials carried back into store. People inside a building are out of sight, and a tag above it counts them. Point at a home to see its places, who lives there and who is in.
+
+The first villagers have only first names. A couple takes the surname the man was born with, or one made from his trade when they marry (a fisher's family become the Fishers), and children inherit it. No two unrelated families share a surname: a second fishing family might be the Anglers or the Shores. A first name is only reused when the full name differs. Children learn beside their parents and lean towards their trades, though a trade nobody does always comes first.
+
+With a fire, and a cookhouse, grill or oven to go with it, a village starts cooking its raw food without having to invent that separately.
+
+A family can cook inside its own home only once a chimney, smoke pipe or something like it has been fitted. Until then they cook at the nearest fire and bring the meal home.
+
+Everything is kept somewhere. Food goes into the finder's own larder until it holds about two days' worth, and the rest goes to the market. Tools and materials stay with the trade that uses them, at its place of work or, before one is built, at that person's home. Villages can invent a work yard, workshop, cookhouse, healing hut and market. People walk to fetch what a job needs and are limited in what they can carry (a grown adult 8, heavy things count double, baskets, horses and carts add more). Builders lay roads along the routes people walk most, which doubles the pace, and unused roads grow over. Families cook at home, and swap spare food at the market. Neighbours share with anyone going hungry.
+
+Rivers can be waded, and so can the shallow sea, but it is slow, tiring and cold, and a river's current sometimes knocks people over and carries off part of what they hold. People go round when that isn't much further. Hills and mountains are slow to climb without a road. New roads branch off existing ones, and roads that end near each other get joined up. Once somebody works out how to build a bridge, builders put one where people cross most.
+
+The Movement cost button colours the map by how hard each spot is to cross. Villagers stop collecting what they have plenty of, keep only a small sample of anything they have no use for, and turn unused piles into puzzles for the thinkers. Point at any item in a list to see what it is and what the villagers have found it's good for. Once there are seven adults who have had three days to get to know each other, the villagers choose a leader, whoever they like and trust most, and vote again each year. The leader keeps their old trade, goes round cheering people up and settling quarrels, and each night decides what the village should put first, which thinkers and workers then lean towards. A leader can also make laws, such as nobody eating raw meat or the ill resting until they are well, and end them again; one or two can be in the leader's own words, which villagers keep in mind as they plan. The Discoveries tab lists problems the villagers have run into, how pressing each one is (Critical, High, Normal or Low, from the harm it can do and how many it affects, with those too advanced to solve yet kept at the bottom), who is working on it, and what solved the earlier ones. The Stats tab has averages for the whole village. Click any name, on the map or in the panel, to open that person. Click a building to keep its label open.
+
+Herds roam, breed and are hunted. With a lasso and a pen, people tame goats, sheep, fowl and boar for milk, wool, eggs and meat. A bridle allows horses, which carry riders faster and pull carts. Cars come last and need steel, rubber, a combustion engine and petrol.
+
+## Settings
+
+The AI button sets keys, models, and Local and Cloud. The rest is in `.env`: requests per minute, starting villagers and population limit per island and port. A season lasts 3 days, so a year is 12. Villagers grow a year older every 4 days. A day takes at least 1 minute at 1× (`DAY_MINUTES`), but the AI usually needs longer, so days pass as fast as the call limit or your local model allows.
+
+The island saves to `data/island.json` every 30 seconds and when you stop the server.
+
+## Code
+
+| File | Purpose |
+| --- | --- |
+| `server.js` | Web server, live updates, saving |
+| `src/sim.js` | Needs, jobs, trades, families, experiments |
+| `src/climate.js` | Temperature and warmth |
+| `src/roads.js` | Counting trips and laying roads |
+| `src/river.js` | Wading and bridges |
+| `src/stores.js` | Where goods are kept, carrying, larders and the market |
+| `src/family.js` | Surnames and family trades |
+| `src/leader.js` | Choosing a leader, and what they ask for |
+| `src/laws.js` | Laws a leader can make, and what they change |
+| `src/problems.js` | Problems people have run into, and who they affect |
+| `src/homes.js` | Who lives where, and how they feel about it |
+| `src/items.js` | Raw materials, trades and hidden recipes |
+| `src/animals.js` | Herds, taming, riding |
+| `src/sea.js` | Voyages, trade, language, money |
+| `src/world.js` | Island generation and pathfinding |
+| `src/mind.js` | AI prompts and reply checking |
+| `src/ai.js` | AI client, settings, throttling and backoff |
+| `public/app.js` | The web UI, map and animals |
+| `public/art.js` | Every drawn icon |
+
+Run the tests with `npm test`. They use a stand-in for NVIDIA, so they need no key.
