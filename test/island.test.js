@@ -1,4 +1,6 @@
-import { fires, lighting, stoke, burnDown } from '../src/fire.js';
+import { influence, gifts } from '../src/influence.js';
+import { leadFor, spend, recall } from '../src/leads.js';
+import { fires, lighting, stoke, burnDown, kept } from '../src/fire.js';
 import { effects, cosy } from '../src/originals.js';
 import { marry, SURNAMES } from '../src/family.js';
 import test from 'node:test';
@@ -649,8 +651,9 @@ test('people in the river stop at the bank to drink, and shelter is the first wo
   const s = new Sim({ seed: 9 }), v = s.villagers[0], w = s.world.nodes.find(n => n.type === 'spring');
   s.start(v, 'x'); s.goTo(v, w.x, w.y); while (v.steps.length) if (s.runStep(v, v.steps[0])) v.steps.shift();
   assert.ok(!s.snapshot().villagers[0].wading && Math.hypot(v.x - w.x, v.y - w.y) < 2);
-  s.add('stick', 20); s.add('stone', 9); let cut = 0; for (let i = 0; i < 40; i++) if (s.choosePuzzle(v).id === 'sharp flake') cut++; assert.ok(cut > 28, `cutting ${cut}`);
-  s.known.push('sharp flake', 'campfire'); s.add('sharp flake', 4); s._local = null; let roof = 0; for (let i = 0; i < 40; i++) if (s.choosePuzzle(v).id === 'lean-to') roof++; assert.ok(roof > 28, `shelter ${roof}`);
+  s.known.push('campfire'); s.add('stick', 20); s.add('stone', 9); let cut = 0;   // fire comes before even this
+  for (let i = 0; i < 40; i++) if (s.choosePuzzle(v).id === 'sharp flake') cut++; assert.ok(cut > 28, `cutting ${cut}`);
+  s.known.push('sharp flake'); s.add('sharp flake', 4); s._local = null; let roof = 0; for (let i = 0; i < 40; i++) if (s.choosePuzzle(v).id === 'lean-to') roof++; assert.ok(roof > 28, `shelter ${roof}`);
 });
 
 test('sleeping in the open is uncomfortable, a home and a bed are not', () => {
@@ -789,7 +792,7 @@ test('problems are noticed, worked on and solved', () => {
   s.discover(v, s.recipe('lean-to'), { byName: v.name, puzzle: 'lean-to', idea: { ingredients: {} } }); assert.deepEqual([get('shelter').solved.by, get('shelter').solved.who], ['lean-to', v.name]);
   // Something already solved never becomes a problem, and a pile that is used up is forgotten.
   s.stock.bone = 0; s.stores = {}; look(); assert.equal(get('idle:bone'), undefined);
-  const w = Sim.load(JSON.parse(JSON.stringify(s))); assert.ok(w.snapshot().problems.some(p => p.key === 'raw')); delete w.problems; assert.deepEqual(w.snapshot().problems, []);
+  const w = Sim.load(JSON.parse(JSON.stringify(s))); assert.ok(w.snapshot().problems.some(p => p.key === 'raw')); delete w.problems; assert.deepEqual(w.snapshot().problems.filter(p => !p.live), []);
 });
 
 test('no two unrelated families share a surname', () => {
@@ -1059,7 +1062,7 @@ test('fires need wood, go out without it, and are quicker to light with flint an
   s.add('meat', 4); assert.ok(!s.startJob?.(v, { kind: 'craft', recipe: 'grilled food', key: 'craft:grilled food', text: 'Make grilled food' }), 'nothing to cook with');
   s.add('stick', 20); s.buildBoard(); const job = s.board.find(j => j.kind === 'feed'); assert.match(job.text, /Light the fire again/);
   assert.equal(lighting(s, f), 12); s.known.push('flint and iron'); s.add('flint and iron', 1); assert.equal(lighting(s, f), 2);
-  stoke(s, f, { stick: 5 }); assert.equal(f.fuel, 60); assert.equal(fires(s).length, 1); assert.equal(lighting(s, f), 0); stoke(s, f, { log: 9 }); assert.equal(f.fuel, 144, 'only so much fits');
+  stoke(s, f, { stick: 5 }); assert.equal(f.fuel, 90); assert.equal(fires(s).length, 1); assert.equal(lighting(s, f), 0); stoke(s, f, { log: 9 }); assert.equal(f.fuel, 144, 'only so much fits');
   s.place('kiln'); const k = s.structures.at(-1); assert.equal(fires(s).length, 1, 'a kiln is cold until it is used'); stoke(s, k, { stick: 1 }); assert.equal(fires(s).length, 2);
   s.known = s.known.filter(k => k !== 'flint and iron');
   assert.equal(s.judge({ name: 'spark striker', purpose: 'light fires', process: 'strike', ingredients: { flint: 1, 'iron chunk': 1 } }, 'flint and iron').recipe?.id, 'flint and iron');
@@ -1067,3 +1070,61 @@ test('fires need wood, go out without it, and are quicker to light with flint an
   const old = JSON.parse(JSON.stringify(s)); old.world.nodes = old.world.nodes.filter(n => !['flint', 'chunk'].includes(n.type)); delete old.structures.find(b => b.id === f.id).fuel;
   const t = Sim.load(old), put = t.world.nodes.filter(n => ['flint', 'chunk'].includes(n.type)); assert.ok(put.length >= 6); assert.ok(put.every(n => !t.structures.some(b => b.x === n.x && b.y === n.y))); assert.equal(t.structures.find(b => b.id === f.id).fuel, 72);
 });
+
+test('having no fire is always critical, and somebody sees to it at once', () => {
+  // Not worked out yet: the first thing anybody thinks about.
+  const s = new Sim({ seed: 35 }), v = s.villagers.find(v => v.age >= 18), top = () => { s.buildBoard(); return s.board.find(j => j.urgent); }, fires = k => s.snapshot().problems.find(p => p.key === k);
+  assert.equal(top().kind, 'invent'); let n = 0; for (let i = 0; i < 40; i++) if (s.choosePuzzle(v).id === 'campfire') n++; assert.ok(n > 36, `${n} of 40`);
+  for (let i = 0; i < 6; i++) s.tick(); assert.equal(fires('fire').priority, 'Critical');
+  // Known but not built.
+  const b = new Sim({ seed: 35 }), w = b.villagers.find(v => v.age >= 18); b.known.push('campfire'); b.stock.stick = 20; b.buildBoard(); assert.equal(b.board.find(j => j.key === 'craft:campfire').urgent, true);
+  assert.equal(b.snapshot().problems.find(p => p.key === 'out').priority, 'Critical'); b.place('campfire'); const f = b.structures.at(-1); assert.ok(!b.snapshot().problems.some(p => p.key === 'out'));
+  // Gone out: the next person free goes, but only one, and nobody gets up at night.
+  f.fuel = 0; b.tickNo = DAY + 60; b.buildBoard(); assert.equal(b.board[0].kind, 'feed'); assert.equal(b.snapshot().board[0].priority, 'Critical'); assert.match(b.snapshot().problems[0].title, /gone out/);
+  b.finish(w); b.tickNo = DAY + 6; assert.equal(b.seeToFire(w), false, 'asleep'); b.tickNo = DAY + 60; assert.equal(b.seeToFire(w), true); assert.equal(w.job, 'feed');
+  const o = b.villagers.find(v => v !== w && v.age >= 18); b.finish(o); assert.equal(b.seeToFire(o), false, 'one is enough'); assert.deepEqual(b.snapshot().problems[0].doing, [w.name]); assert.equal(b.snapshot().board.find(j => /fire/i.test(j.text)).priority, 'Critical', 'still critical while somebody is on it');
+  for (let i = 0; i < 40 && !f.fuel; i++) b.tick(); assert.ok(f.fuel > 0); assert.ok(!b.snapshot().problems.some(p => p.key === 'out'));
+  // The last sticks are for the fire.
+  b.stock.stick = 7; b.stock.log = 0; assert.equal(kept(b, 'stick'), 6); assert.equal(kept(b, 'stone'), 0);
+});
+
+test('a hint is followed up next, by whoever got it, and the next idea does what it says', async () => {
+  const s = new Sim({ seed: 21 }), v = s.villagers.find(v => v.age >= 18), o = s.villagers.find(x => x !== v && x.age >= 18), answers = [], m = new Mind({ json: async () => answers.shift() }, s);
+  s.known.push('campfire', 'sharp flake'); s.place('campfire'); s.structures.at(-1).fuel = 100; s.add('sharp flake', 3); s.tickNo = 60; s.buildBoard();
+  const fail = (process, ingredients, name = 'fibre rope') => s.runExperiment(v, { id: 1, by: v.id, byName: v.name, idea: { name, purpose: 'to tie things', process, ingredients }, puzzle: 'cordage', problem: 'x' });
+  s.fails.cordage = 1; fail('bind', { 'plant fibre': 2 }); const lead = s.leads[0];
+  assert.equal(lead.id, 'cordage'); assert.match(lead.hint, /weave/);
+  // Not somebody else's to take yet, but the next thing its owner does, ahead of the plan they had.
+  assert.equal(leadFor(s, o), null); v.plan = [{ kind: 'drink', text: 'Drink' }]; Object.assign(v.needs, { food: 90, water: 90, energy: 90, warmth: 90 });
+  s.finish(v); assert.equal(s.followUp(v), true); assert.equal(v.puzzle.id, 'cordage'); assert.equal(v.doing, 'Following up a hint'); assert.equal(v.plan.length, 1);
+  // An answer that ignores the hint goes back once, saying why; after that they do as the hint says.
+  const again = { name: 'fibre rope', purpose: 'tie', process: 'bind', ingredients: { 'plant fibre': 2 } }, ask = { vid: v.id, puzzle: v.puzzle };
+  answers.push(again, again); await assert.rejects(m.invent(ask), e => /must be weave/.test(e.ignored));
+  await m.invent({ ...ask, tries: 1, ignored: 'x' }); assert.equal(v.idea.process, 'weave'); assert.equal(s.judge(v.idea, 'cordage').recipe.id, 'cordage');
+  s.finish(v); assert.ok(leadFor(s, v)); s.discover(v, s.recipe('cordage'), { byName: v.name, puzzle: 'cordage', idea: v.idea }); assert.equal(leadFor(s, v), null, 'done with');
+  // Left lying, it is anybody's; leading nowhere, it is given a rest. It survives saving.
+  s.known.splice(s.known.indexOf('cordage'), 1); s.leads = [{ ...lead, tick: s.tickNo }]; const w = Sim.load(JSON.parse(JSON.stringify(s))); assert.equal(w.leads.length, 1);
+  s.tickNo += DAY; assert.equal(leadFor(s, o).id, 'cordage'); for (let i = 0; i < 6; i++) spend(s, { lead }); assert.equal(leadFor(s, v), null);
+  // Older villages take up the hints still in their notes.
+  delete s.leads; s.notes = [{ day: s.day, puzzle: 'cordage', text: 'bind plant fibre for "fibre rope": the right materials' }]; recall(s); assert.equal(s.leads[0].id, 'cordage');
+});
+
+test('the player can set stats, give items and unlock recipes, and nothing else', () => {
+  const s = new Sim({ seed: 12 }), v = s.villagers[0], o = s.villagers[1], had = o.needs.food;
+  influence(s, { kind: 'stat', who: v.id, stat: 'food', value: 7 }); assert.equal(v.needs.food, 7); assert.equal(o.needs.food, had);
+  influence(s, { kind: 'stat', who: 'all', stat: 'health', value: -5 }); assert.ok(s.villagers.every(x => x.health === 1), 'never straight to death');
+  influence(s, { kind: 'stat', who: 'all', stat: 'health', value: 100 }); influence(s, { kind: 'stat', who: v.id, stat: 'skill:builder', value: 80 }); assert.equal(v.skills.builder, 80);
+  influence(s, { kind: 'give', item: 'berries', n: 25 }); assert.equal(s.stock.berries, 25); assert.match(s.log.at(-1).text, /give the village 25 berries/);
+  influence(s, { kind: 'unlock', id: 'campfire' }); assert.ok(s.knows('campfire') && s.has('campfire')); assert.equal(s.stats.discoveries, 0); influence(s, { kind: 'unlock', id: 'sharp flake' }); assert.ok(s.stock['sharp flake'] > 0);
+  const e = new Sim({ seed: 12 }); e.notes = []; for (const r of Object.values(RECIPES)) if (!e.knows(r.id)) influence(e, { kind: 'unlock', id: r.id });
+  for (const i of gifts(e)) influence(e, { kind: 'give', item: i, n: 1 }); for (let i = 0; i < 30; i++) e.tick(); e.snapshot();
+  for (const b of [{}, { kind: 'stat', who: 'all', stat: 'constructor', value: 5 }, { kind: 'stat', who: 'all', stat: 'skill:toString', value: 5 }, { kind: 'stat', who: 999, stat: 'food', value: 5 }, { kind: 'stat', who: 'all', stat: 'food', value: 'x' }, { kind: 'give', item: '__proto__', n: 5 }, { kind: 'give', item: 'lean-to', n: 5 }, { kind: 'give', item: 'berries' }, { kind: 'unlock', id: 'campfire' }, { kind: 'unlock', id: 'constructor' }]) assert.throws(() => influence(s, b), x => x.status === 400, JSON.stringify(b));
+});
+
+test('a deposit mined to the last leaves the map, while plants that grow back stay', () => {
+  const s = new Sim({ seed: 8 }), rock = s.world.nodes.find(n => n.type === 'rock'), bush = s.world.nodes.find(n => n.type === 'bush'), shown = n => s.snapshot().nodes.some(x => x[0] === n.id);
+  rock.amount = 0; bush.amount = 0; s.tick(); assert.ok(!shown(rock) && shown(bush)); assert.ok(s.local('stone'), 'others are left');
+  for (const n of s.world.nodes) if (n.type === 'clay') n.amount = 0; s.tick(); assert.ok(!s.local('clay'));
+  const w = Sim.load(JSON.parse(JSON.stringify(s))); assert.ok(!w.snapshot().nodes.some(x => x[1] === 'clay' || x[0] === rock.id), 'and stays gone after a restart');
+});
+

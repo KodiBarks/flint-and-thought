@@ -4,6 +4,7 @@ import { idle, useful } from './supply.js';
 import { choices } from './food.js';
 import { mood } from './homes.js';
 import { CHILLY } from './climate.js';
+import { fireless } from './fire.js';
 
 const some = l => l.length === 1 ? l[0].name : l.length === 2 ? `${l[0].name} and ${l[1].name}` : `${l[0].name} and ${l.length - 1} others`;
 const RECENT = 2;   // a trouble still counts for somebody for this many days
@@ -12,8 +13,8 @@ const about = (l, text) => l.length ? [text(some(l), l), l] : null;
 const TROUBLES = [
   { key: 'shelter', title: 'Nowhere to shelter', cure: r => !!r.home,
     now: s => about(s.villagers.filter(v => v.house == null), (n, l) => `${n} ${l.length > 1 ? 'have' : 'has'} to sleep in the open.`) },
-  { key: 'fire', title: 'No fire against the cold', cure: r => !!r.heat_out,
-    now: s => about(s.villagers.filter(v => v.needs.warmth < CHILLY), n => `${n} got badly cold.`) },
+  { key: 'fire', title: 'We have no fire', cure: r => !!r.heat_out,
+    now: s => about(s.villagers.filter(v => v.needs.warmth < CHILLY), n => `${n} got badly cold.`) || (!s.knownRecipes().some(r => r.heat_out) && ['We have no fire to keep warm, cook or see by.', s.villagers]) },
   { key: 'clothes', title: 'Cold away from the fire', cure: r => r.kind === 'clothing',
     now: s => s.knownRecipes().some(r => r.heat_out) && about(s.villagers.filter(v => v.needs.warmth < CHILLY), n => `${n} got badly cold even though we have fire.`) },
   { key: 'raw', title: 'Raw food makes people ill', cure: r => r.makes === 'cooked',
@@ -82,15 +83,18 @@ export function affects(sim, r) {
 }
 // For the page: who is on it, and how many tries have failed. What the answer might be is never given away.
 export function report(sim) {
-  return (sim.problems || []).map(p => {
+  // A fire that has gone out, or that nobody has built, is a problem only until it burns again, so it isn't kept.
+  const out = sim.knows('campfire') && fireless(sim), built = sim.structures.some(s => s.type === 'campfire'), on = sim.villagers.filter(v => (sim.board || []).some(j => j.urgent && j.key === v.job)).map(v => v.name);
+  const live = out ? [{ key: 'out', live: true, title: built ? 'The fire has gone out' : 'We have no fire', text: 'Without one there is no warmth, cooked food or safe water.', since: sim.day, last: sim.day, days: 1, solved: null, affects: sim.villagers.length, urgency: 9, beyond: false, priority: 'Critical', tries: 0, ideas: [], thinking: [], doing: on }] : [];
+  return live.concat((sim.problems || []).map(p => {
     const t = trouble(p.key), item = p.key.startsWith('idle:') && p.key.slice(5), out = { key: p.key, title: t.title, text: p.text, since: p.since, last: p.last, days: p.days, solved: p.solved, affects: hurt(sim, p), urgency: urgency(sim, p) };
     out.beyond = !reachable(sim, p.key);
-    out.priority = out.beyond ? 'Low' : level(out.urgency + (p.key === sim.focus?.key ? 1 : 0));   // what the leader asks for goes up a step
+    out.priority = p.key === 'fire' ? 'Critical' : out.beyond ? 'Low' : level(out.urgency + (p.key === sim.focus?.key ? 1 : 0));   // what the leader asks for goes up a step
     if (p.solved) return out;
     const ids = new Set(Object.values(RECIPES).filter(r => !sim.knows(r.id) && helps(sim, p.key, r)).map(r => r.id));
     const on = (id, text, used) => item ? used?.[item] || new RegExp(`\\b${item}\\b`).test(text || '') : ids.has(id);
     return { ...out, tries: item ? 0 : [...ids].reduce((n, id) => n + (sim.fails[id] || 0), 0),
       ideas: sim.pending.filter(e => on(e.puzzle, e.problem, e.idea.ingredients)).map(e => ({ who: e.byName, name: e.idea.name, busy: !!e.busy })),
       thinking: sim.villagers.filter(v => v.job === 'invent' && v.puzzle && on(v.puzzle.id, v.puzzle.text)).map(v => v.name) };
-  });
+  }));
 }

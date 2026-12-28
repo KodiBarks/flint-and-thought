@@ -56,7 +56,7 @@ Ember Isle has no tin, sulphur or lodestone. Tide Isle has no copper, saltpetre 
 
 The temperature follows the seasons, from about 26°C on a summer afternoon to well below freezing on a winter night, and each day varies a little. The map changes too: blossom in spring, orange and gold trees in autumn, snow in winter. Everyone has a warmth level. Working, being indoors, standing by a fire, warm clothes and a proper bed all raise it. Cold people go to warm up by themselves, and those who can't lose health and fall ill more easily.
 
-Fires need wood. A campfire burns day and night, one stick keeps it going for two hours and a log for eight, and it holds a day's worth. If nobody brings more, it goes out: no warmth, no cooked food and no boiled water until it's lit again. Rubbing sticks takes two hours. Flint and lumps of iron lie on the ground, and struck together they do it in twenty minutes. Cookhouses, kilns, furnaces and home hearths are only lit when used, for one stick or log each time.
+Fires need wood. A campfire burns day and night, one stick keeps it going for three hours and a log for twelve, and it holds a day's worth. Having no fire is always critical: the next person free sees to it at once, without waiting for the AI, and the last few sticks are never used for anything else. Until an island discovers fire, every mention of fire, cooking or burning on its pages reads "??????". If nobody brings more, it goes out: no warmth, no cooked food and no boiled water until it's lit again. Rubbing sticks takes two hours. Flint and lumps of iron lie on the ground, and struck together they do it in twenty minutes. Cookhouses, kilns, furnaces and home hearths are only lit when used, for one stick or log each time.
 
 ## Animals and transport
 
@@ -79,6 +79,10 @@ A family can cook inside its own home only once a chimney, smoke pipe or somethi
 Everything is kept somewhere. Food goes into the finder's own larder until it holds about two days' worth, and the rest goes to the market. Tools and materials stay with the trade that uses them, at its place of work or, before one is built, at that person's home. Villages can invent a work yard, workshop, cookhouse, healing hut and market. People walk to fetch what a job needs and are limited in what they can carry (a grown adult 8, heavy things count double, baskets, horses and carts add more). Builders lay roads along the routes people walk most, which doubles the pace, and unused roads grow over. Families cook at home, and swap spare food at the market. Neighbours share with anyone going hungry.
 
 Rivers can be waded, and so can the shallow sea, but it is slow, tiring and cold, and a river's current sometimes knocks people over and carries off part of what they hold. People go round when that isn't much further. Hills and mountains are slow to climb without a road. New roads branch off existing ones, and roads that end near each other get joined up. Once somebody works out how to build a bridge, builders put one where people cross most.
+
+Deposits that never grow back, such as stone, flint and ore, disappear from the map once they are used up.
+
+The Influence tab lets you step in yourself: set anyone's needs, health and skills, give items to the stores, or unlock a recipe. When an experiment nearly works, whoever tried it follows up the hint next, and their next idea has to do what it says.
 
 The Movement cost button colours the map by how hard each spot is to cross. Villagers stop collecting what they have plenty of, keep only a small sample of anything they have no use for, and turn unused piles into puzzles for the thinkers. Point at any item in a list to see what it is and what the villagers have found it's good for. Once there are seven adults who have had three days to get to know each other, the villagers choose a leader, whoever they like and trust most, and vote again each year. The leader keeps their old trade, goes round cheering people up and settling quarrels, and each night decides what the village should put first, which thinkers and workers then lean towards. A leader can also make laws, such as nobody eating raw meat or the ill resting until they are well, and end them again; one or two can be in the leader's own words, which villagers keep in mind as they plan. The Discoveries tab lists problems the villagers have run into, how pressing each one is (Critical, High, Normal or Low, from the harm it can do and how many it affects, with those too advanced to solve yet kept at the bottom), who is working on it, and what solved the earlier ones. The Stats tab has averages for the whole village. Click any name, on the map or in the panel, to open that person. Click a building to keep its label open.
 
@@ -136,6 +140,8 @@ The game reports to the address in `"heartbeat"` in `package.json`, which ends i
 | `src/leader.js` | Choosing a leader, and what they ask for |
 | `src/laws.js` | Laws a leader can make, and what they change |
 | `src/problems.js` | Problems people have run into, and who they affect |
+| `src/leads.js` | Following up hints from failed experiments |
+| `src/influence.js` | What the player can set, give and unlock |
 | `src/homes.js` | Who lives where, and how they feel about it |
 | `src/items.js` | Raw materials, trades and hidden recipes |
 | `src/animals.js` | Herds, taming, riding |

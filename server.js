@@ -8,7 +8,8 @@ import { Mind } from './src/mind.js';
 import { AISettings } from './src/ai.js';
 import { Heartbeat } from './src/heartbeat.js';
 import { Updates } from './src/updates.js';
-import { TRADES, RAW } from './src/items.js';
+import { TRADES, RAW, RECIPES, ERAS } from './src/items.js';
+import { influence } from './src/influence.js';
 import { W, H, EFFORT } from './src/world.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -128,7 +129,7 @@ const server = http.createServer(async (req, res) => {
     }
     const sim = sea.islands[which(url)];
     if (req.method === 'GET' && url.pathname === '/api/world')
-      return reply(res, 200, { W, H, seed: sim.seed, tiles: sim.world.tiles, home: sim.home, trades: TRADES, effort: EFFORT, raw: Object.fromEntries(Object.entries(RAW).map(([k, r]) => [k, { desc: r.desc, food: !!r.food }])) });
+      return reply(res, 200, { W, H, seed: sim.seed, tiles: sim.world.tiles, home: sim.home, trades: TRADES, effort: EFFORT, eras: ERAS, recipes: Object.values(RECIPES).map(r => ({ id: r.id, era: r.era, kind: r.kind, desc: r.desc })), raw: Object.fromEntries(Object.entries(RAW).map(([k, r]) => [k, { desc: r.desc, food: !!r.food }])) });
     if (req.method === 'GET' && url.pathname === '/api/stream') {
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
       res.island = which(url); clients.add(res); watched = res.island; watch(); res.write(`data: ${state(res.island)}\n\n`);
@@ -140,6 +141,12 @@ const server = http.createServer(async (req, res) => {
       if (b.newIsland === true) { adopt(new Sea({ ...options, ...(Number.isInteger(b.seed) && b.seed >= 0 ? { seed: b.seed } : {}) })); await save(); }
       broadcast();
       return reply(res, 200, { ok: true });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/influence') {
+      const b = await body(req), said = influence(sim, b);
+      if (b.kind === 'unlock') heart.had?.[which(url)]?.add(b.id);   // the player's doing, not a discovery
+      broadcast();
+      return reply(res, 200, { said });
     }
     if (req.method === 'GET' && url.pathname === '/api/ai') return reply(res, 200, settings.shown());
     if (req.method === 'POST' && url.pathname === '/api/ai') { await changeAI(await body(req)); broadcast(); return reply(res, 200, settings.shown()); }

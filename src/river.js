@@ -54,7 +54,7 @@ function narrows(sim) {
   tiles.forEach((t, i) => {
     if (t !== T.RIVER) return;
     const x = i % W, y = Math.floor(i / W);
-    if (sim.world.nodes.some(n => n.x === x && n.y === y) || !clear(sim, [[x, y]])) return;
+    if (sim.world.nodes.some(n => !n.gone && n.x === x && n.y === y) || !clear(sim, [[x, y]])) return;
     for (const [a, b] of [[1, 0], [0, 1]]) if (sim.dry(x - a, y - b) && sim.dry(x + a, y + b)) spots.push({ tiles: [[x, y]], ends: [[x - a, y - b], [x + a, y + b]], d: Math.hypot(x - sim.home.x, y - sim.home.y) });
   });
   return spots.sort((a, b) => a.d - b.d)[0];

@@ -10,19 +10,21 @@ import { HEARTH, CLEANS, cleaner, amountsTo, outdone, homely, vents, unvented, f
 import { useful, goal, plenty, idle } from './supply.js';
 import { notice, wanted, report, affects } from './problems.js';
 import { law, gather } from './laws.js';
+import { gifts } from './influence.js';
+import { learn, leadFor, spend, recall } from './leads.js';
 import { leader, guide, called, rounds, hearten } from './leader.js';
 import { fullName, marry, inherit, calling, nameFamilies } from './family.js';
 import { inside, empties, unneeded, settle, homeOf, nightAtHome, room, ease, mood, SORE, homeName } from './homes.js';
 import { PILE, change, shelf, sources, spotOf, loads, heft, tidy, inventory, at as goodsAt, meals, larderRoom, dropOff, openTo, market, workplaceOf, swapChoice } from './stores.js';
 import { bridged, inRiver, inSea, enter, wading, leave, planBridge, bank, raise } from './river.js';
 import { countTrip, planRoads, nextStretch, lay, wear, isRoad, roadList } from './roads.js';
-import { lit, canHeat, heated, lighting, fuel, stoke, burnDown, hungry, wood, flame, LOW, FULL } from './fire.js';
+import { lit, canHeat, heated, lighting, fuel, stoke, burnDown, hungry, wood, flame, fireless, kept, LOW, FULL, URGENT } from './fire.js';
 import { SEASON_DAYS, temperature, fires, warm, shelter, COLD, CHILLY } from './climate.js';
 import { makeWorld, strew, NODES, MINED, FARM_REGROW, findPath, costs, climb, flood, rng, T, W, idx } from './world.js';
 
 export const DAY = 144;            // ticks per day (10 minutes each)
 // Shaping wood, bone or stone is carving by another name.
-const sameWork = (needed, tried) => PROCESSES[needed] === PROCESSES[tried] || (tried === 'shape' && PROCESSES[needed] === 'work');
+export const sameWork = (needed, tried) => PROCESSES[needed] === PROCESSES[tried] || (tried === 'shape' && PROCESSES[needed] === 'work');
 const CARRIES = /\b(carr(y|ier|ying)|baskets?|bags?|sacks?|pouch(es)?|(back)?packs?|haul(er|ing)?)\b/i;
 // What an invention must be, or be for, before it counts as a tool for that work. A chimney is no axe, whatever the judge says.
 const SUITS = {
@@ -233,7 +235,7 @@ export class Sim {
       const need = n - inHand(this, item) - (coming[item] || 0);
       if (need <= 0) return;
       const p = [...path, item], raw = RAW[item];
-      if (!path.length && prio !== TRIAL) prio *= 0.55 + 0.45 * need / n;   // the fuller the store, the less it matters
+      if (!path.length && prio !== TRIAL && prio < URGENT) prio *= 0.55 + 0.45 * need / n;   // the fuller the store, the less it matters
       if (raw) {
         if (!this.local(item)) return;
         if (raw.cap && !wantCap(raw.cap, raw.lvl, prio, p)) return;
@@ -253,10 +255,10 @@ export class Sim {
       if (r.cap && !wantCap(r.cap, 1, prio, path)) return;
       let ready = true;
       for (const n of r.needs) {
-        if (choices(r, n).some(a => (this.stock[a] || 0) >= n.qty)) continue;
+        if (choices(r, n).some(a => (this.stock[a] || 0) - kept(this, a) >= n.qty)) continue;
         ready = false;
         const opts = n.any.filter(a => canMake(a, path)).sort((a, b) => (this.stock[b] || 0) - (this.stock[a] || 0));
-        if (opts[0]) want(opts[0], n.qty * batches, prio * 1.03, path);
+        if (opts[0]) want(opts[0], n.qty * batches + kept(this, opts[0]), prio * 1.03, path);
       }
       if (r.heat && !wood(this)) return want('stick', 2, prio * 1.05, path);   // nothing to light the fire with
       if (ready && !(['structure', 'bridge'].includes(r.kind) && busy[`craft:${r.id}`]))
@@ -300,7 +302,7 @@ export class Sim {
     for (const r of this.knownRecipes()) {
       if (r.kind === 'structure' && !r.home) {
         const n = this.structures.filter(s => s.type === r.id).length;
-        if (n < (r.per ? Math.ceil(pop / r.per) : 1)) make(r, 1, r.heat_out === 1 ? 4 : 2.4, [r.id]);
+        if (n < (r.per ? Math.ceil(pop / r.per) : 1)) make(r, 1, r.id === 'campfire' ? URGENT : r.heat_out === 1 ? 4 : 2.4, [r.id]);
       }
       if (r.kind === 'material') want(r.id, goal(this, r.id), useful(this, r.id) ? 1 : 0.5);
       if (r.kind === 'medicine') want(r.id, 3, 1.6);
@@ -315,7 +317,8 @@ export class Sim {
     if (this.roadPlan) post('road', { kind: 'road', trade: 'builder', text: this.roadPlan.join ? 'Join two roads together' : `Lay a road between ${this.roadPlan.name}` }, 2.1);
     // Fires need wood: enough in store for the day, and somebody to put it on before the fire goes out.
     if (this.structures.some(s => this.recipe(s.type).heat_out)) {
-      const low = hungry(this); want('stick', 14, low ? low.prio : 1.8);
+      const low = hungry(this); if (low?.prio === URGENT && wood(this) < 6) want('stick', 8, URGENT);   // enough to last, not just a stick or two
+      want('stick', 14, Math.min(4.8, low?.prio || 1.8));
       if (low && wood(this)) post('feed', { kind: 'feed', trade: 'woodcutter', text: lit(this, low.place) ? 'Bring wood to the fire' : 'Light the fire again' }, low.prio + 0.3);
     }
     if (waste(this) >= 5 && fires(this).length) post('burn', { kind: 'burn', trade: 'cook', text: 'Burn the rotten food' }, 2.4);
@@ -337,20 +340,24 @@ export class Sim {
       if (this.contact && since > DAY / 2 && this.worthSailing()) post('voyage', { kind: 'voyage', trade: 'trader', text: `Sail to trade with ${this.peer.name}` }, 3.6);
     }
     // Experiments, new ideas, care and entertainment.
+    const dark = !this.knows('campfire');   // nobody has worked out fire yet
     for (const e of this.pending) {
       if (e.busy) continue;
+      const now = dark && e.puzzle === 'campfire';
       const short = Object.entries(e.idea.ingredients).filter(([i, n]) => (this.stock[i] || 0) < n);
-      for (const [i, n] of short) want(i, n, TRIAL);
-      if (!short.length) post(`test:${e.id}`, { kind: 'test', exp: e.id, trade: 'thinker', text: `Try an idea: ${e.idea.name}` }, 3.6);
+      for (const [i, n] of short) want(i, n, now ? URGENT : TRIAL);
+      if (!short.length) post(`test:${e.id}`, { kind: 'test', exp: e.id, trade: 'thinker', text: `Try an idea: ${e.idea.name}` }, now ? URGENT : 3.6);
     }
-    if (this.tickNo - (this.lastIdea || 0) > 12 + this.era * 14 && this.pending.length + (busy.invent || 0) < 2 + Math.floor(pop / 8)) post('invent', { kind: 'invent', trade: 'thinker', text: 'Ponder a new invention' }, idle(this).length ? 3 : 2.6);
+    const hint = this.aiOn && !busy.invent && !dark && leadFor(this);
+    if (hint) post('invent', { kind: 'invent', trade: 'thinker', text: 'Follow up a hint' }, 4);
+    else if (this.tickNo - (this.lastIdea || 0) > 12 + this.era * 14 && this.pending.length + (busy.invent || 0) < 2 + Math.floor(pop / 8)) post('invent', { kind: 'invent', trade: 'thinker', text: 'Ponder a new invention' }, dark && !this.pending.some(e => e.puzzle === 'campfire') && !this.villagers.some(v => v.job === 'invent' && v.puzzle?.id === 'campfire') ? URGENT : idle(this).length ? 3 : 2.6);
     const ill = this.villagers.filter(v => v.sick || v.health < 45);
     if (ill.length && this.knownRecipes().some(r => r.kind === 'medicine' && this.stock[r.id])) post('heal', { kind: 'heal', trade: 'healer', text: 'Tend the sick' }, 5);
     const joy = this.villagers.reduce((s, v) => s + v.needs.fun, 0) / Math.max(1, pop);
     if (leader(this) && this.tickNo - (this.led.round || 0) > 90) post('lead', { kind: 'lead', trade: 'leader', text: 'Go round the village as its leader' }, 5);
     if (joy < 75) post('perform', { kind: 'perform', trade: 'storyteller', text: 'Entertain the village' }, 1 + (75 - joy) / 25);
     // Don't send everybody to one job.
-    this.board = [...jobs.values()].map(j => ({ ...j, busy: busy[j.key] || 0, prio: j.prio * called(this, j.trade) / (1 + (busy[j.key] || 0) * 0.7) })).sort((a, b) => b.prio - a.prio);
+    this.board = [...jobs.values()].map(j => ({ ...j, urgent: j.prio >= URGENT, busy: busy[j.key] || 0, prio: j.prio * called(this, j.trade) / (1 + (busy[j.key] || 0) * 0.7) })).sort((a, b) => b.prio - a.prio);
   }
   worthSailing() {
     const load = chooseCargo(this, this.peer, this.boat().cargo);
@@ -377,7 +384,7 @@ export class Sim {
   // ── trades: people drift toward what the village lacks and what they're good at
   tradeNeed() {
     const need = Object.fromEntries(TRADE_KEYS.map(t => [t, 0]));
-    for (const j of this.board || []) need[j.trade] += j.prio;
+    for (const j of this.board || []) need[j.trade] += Math.min(5, j.prio);
     const holders = Object.fromEntries(TRADE_KEYS.map(t => [t, this.adults().filter(v => v.trade === t).length]));
     return PICKABLE.filter(t => this.tradeOpen(t)).map(t => ({ trade: t, holders: holders[t], need: need[t] + 1 }));
   }
@@ -479,7 +486,7 @@ export class Sim {
   }
   // Before cooking or firing anything: put some wood on, and get the fire going if it's out.
   light(v, place) {
-    const full = place.type === 'campfire' && (place.fuel ?? 48) > LOW, hold = full ? {} : fuel(this, 12, 1);
+    const full = place.type === 'campfire' && (place.fuel ?? 48) > LOW, hold = full ? {} : fuel(this, 18, 1);
     for (const [i, n] of Object.entries(hold)) this.add(i, -n, null, v);
     if (Object.keys(hold).length) v.steps.push({ do: 'light', place: place.id, hold, t: 1 + lighting(this, place) });
   }
@@ -551,7 +558,7 @@ export class Sim {
       if (r.cap && !this.takeTool(v, r.cap)) return false;
       const hold = {};
       for (const n of r.needs) {
-        const a = choices(r, n).filter(a => (this.stock[a] || 0) - (hold[a] || 0) >= n.qty).sort((a, b) => (r.makes && RAW[a].food && RAW[b].food ? gain(r, b) - gain(r, a) : 0) || this.stock[b] - this.stock[a])[0];
+        const a = choices(r, n).filter(a => (this.stock[a] || 0) - (hold[a] || 0) - kept(this, a) >= n.qty).sort((a, b) => (r.makes && RAW[a].food && RAW[b].food ? gain(r, b) - gain(r, a) : 0) || this.stock[b] - this.stock[a])[0];
         if (!a) return false;
         hold[a] = (hold[a] || 0) + n.qty;
       }
@@ -576,8 +583,8 @@ export class Sim {
     if (job.kind === 'invent') {
       const puzzle = this.choosePuzzle(v);
       if (!puzzle) return false;
-      this.start(v, 'Pondering a problem', job.key);
-      v.thought = puzzle.text;
+      this.start(v, puzzle.lead ? 'Following up a hint' : 'Pondering a problem', job.key);
+      v.thought = puzzle.lead ? `${puzzle.lead.hint[0].toUpperCase()}${puzzle.lead.hint.slice(1)}. I'll act on that next.` : puzzle.text;
       const s = this.spot(v); this.goTo(v, s.x, s.y);
       v.puzzle = puzzle; v.idea = null;
       if (this.aiOn) this.asks.push({ type: 'invent', vid: v.id, puzzle, tick: this.tickNo });
@@ -679,7 +686,7 @@ export class Sim {
       const a = d * 2.4, q = 2 + Math.sqrt(d) * 0.95, x = Math.round(this.home.x + Math.cos(a) * q * 1.3), y = Math.round(this.home.y + Math.sin(a) * q);
       const t = this.world.tiles[idx(x, y)];
       if (![T.GRASS, T.FOREST, T.HILL, T.SAND].includes(t)) continue;
-      if (this.structures.some(s => Math.abs(s.x - x) < 2 && Math.abs(s.y - y) < 2) || isRoad(this, x, y) || this.world.nodes.some(n => n.x === x && n.y === y)) continue;
+      if (this.structures.some(s => Math.abs(s.x - x) < 2 && Math.abs(s.y - y) < 2) || isRoad(this, x, y) || this.world.nodes.some(n => !n.gone && n.x === x && n.y === y)) continue;
       if (this.villagers.some(v => v.steps.some(s => s.site && s.site.x === x && s.site.y === y))) continue;
       return { x, y };
     }
@@ -710,6 +717,9 @@ export class Sim {
   choosePuzzle(v) {
     const taken = new Set([...this.pending.map(e => e.puzzle), ...this.villagers.filter(x => x !== v && x.job === 'invent').map(x => x.puzzle?.id)]);
     const open = this.frontier().filter(r => !taken.has(r.id));
+    // A hint is followed up before anything new is thought about. Only having no fire comes first.
+    const lead = this.aiOn && leadFor(this, v), dark = !this.knows('campfire') && open.some(r => r.id === 'campfire');
+    if (lead && (!dark || lead.target === 'campfire')) return { id: lead.target, text: RECIPES[lead.target].why, lead };
     // A pile of something useless begs for a use.
     const spare = idle(this), uses = r => r.needs.some(n => n.any.some(i => spare.includes(i)));
     const odd = spare.length && { id: 'free', text: `We have ${this.stock[spare[0]]} ${spare[0]} and nobody knows what it is good for. What could we make with it?` };
@@ -722,13 +732,13 @@ export class Sim {
     // Bread feeds people far better than whole grain, which matters most when stores are low.
     const hungry = (this.foodDays ?? 9) < 3, bread = r => (r.id === 'flour' || r.id === 'bread') && !this.knows('bread');
     // After an idea has been tried, other troubles get a turn.
-    const rested = r => this.tickNo - (this.tried?.[r.id] ?? -9999) < DAY * 3 ? 0.3 : 1;
+    const rested = r => r.id === 'campfire' ? 1 : this.tickNo - (this.tried?.[r.id] ?? -9999) < DAY * 3 ? 0.3 : 1;
     // Raw flesh piling up uneaten, or having made someone ill, makes safe food a pressing problem.
     const rawStock = Object.keys(RAW_RISK).reduce((n, i) => n + (this.stock[i] || 0), 0), cooks = r => r.food && r.needs.some(n => n.any.some(i => RAW_RISK[i] && this.stock[i] > 0));
     const fever = this.log.some(l => l.type === 'sick' && l.text.includes('water fever'));
     // Nobody should sleep outside for long, and nearly everything starts with something that cuts.
     const roofless = !this.knownRecipes().some(r => r.home), blunt = !this.capAround('cut');
-    const pressing = r => r.home && roofless ? (mood(this) < 45 ? 9 : 6) : r.caps?.cut && blunt ? 6 : r.id === 'bridge' && this.bridgePlan ? 6 : cooks(r) && !this.knownRecipes().some(k => !k.custom && cooks(k)) ? (this.rawLesson ? 5 : rawStock > 20 ? 2.5 : 1) : r.id === 'boiled water' && fever ? 5 : r.makes === 'preserved' && this.spoilt > 12 ? 3 : bread(r) ? (hungry ? 4 : 2) : 1;
+    const pressing = r => r.id === 'campfire' ? 20 : r.home && roofless ? (mood(this) < 45 ? 9 : 6) : r.caps?.cut && blunt ? 6 : r.id === 'bridge' && this.bridgePlan ? 6 : cooks(r) && !this.knownRecipes().some(k => !k.custom && cooks(k)) ? (this.rawLesson ? 5 : rawStock > 20 ? 2.5 : 1) : r.id === 'boiled water' && fever ? 5 : r.makes === 'preserved' && this.spoilt > 12 ? 3 : bread(r) ? (hungry ? 4 : 2) : 1;
     const scored = open.map(r => ({ r, s: rested(r) * unlocks(r) * wanted(this, r, pressing(r)) * (uses(r) ? 1.8 : 1) * (r.era === lowEra ? 2 : 1) * (mine(v, r.trade) ? 1.5 : 1) * this.rand(0.4, 1.6) / (1 + (this.fails[r.id] || 0) * 0.15) })).sort((a, b) => b.s - a.s);
     const pile = spare.find(i => scored[0].r.needs.some(n => n.any.includes(i)));
     const top = scored[0].r, raw = cooks(top) && Object.keys(RAW_RISK).filter(i => top.needs.some(n => n.any.includes(i))).sort((a, b) => (this.stock[b] || 0) - (this.stock[a] || 0))[0];
@@ -753,7 +763,7 @@ export class Sim {
     return this.knownRecipes().reduce((s, r) => s + (r.kind === 'lore' && this.stock[r.id] ? r.value : 0), 0) + this.structures.reduce((s, x) => s + (this.recipe(x.type).lore || 0), 0);
   }
   propose(v, idea, puzzle) {
-    const e = { id: this.nextId++, by: v.id, byName: v.name, idea, puzzle: puzzle.id, problem: puzzle.text, busy: 0, tick: this.tickNo };
+    const e = { id: this.nextId++, by: v.id, byName: v.name, idea, puzzle: puzzle.id, problem: puzzle.text, ...(puzzle.lead ? { lead: puzzle.lead } : {}), busy: 0, tick: this.tickNo };
     this.pending.push(e); this.lastIdea = this.tickNo; (this.tried ||= {})[puzzle.id] = this.tickNo;
     this.practise(v, 'thinker', 0.8);
     this.note('idea', `${v.name} has an idea: ${idea.name} (${idea.process} ${Object.entries(idea.ingredients).map(([i, n]) => `${n} ${i}`).join(' + ')}).`, [v.id]);
@@ -778,18 +788,21 @@ export class Sim {
         if (!near || s > near.s) near = { r, s, missing, same, extras, named };
       }
     }
+    // What was close, and what the clue about it says to do next.
+    const almost = n => ({ near: this.clue(n), original: !n.named, like: n.r.id, meant: n.named || n.r.id === puzzleId, lacks: n.missing.length ? 'ingredient' : !n.same ? 'process' : n.extras > 1 ? 'fewer' : 'close',
+      need: n.missing[0]?.any.filter(a => this.accessible(a)), named: !n.missing.length && !n.same && (this.fails[n.r.id] || 0) >= 1 });
     // One way to make water safe is enough.
     if (!hit && this.knows('boiled water') && cleaner(idea)) return { known: 'boiled water' };
     // An unknown thing whose clear name was intended beats a known thing made from the same parts.
-    if (hit && this.knows(hit.r.id)) return near && near.s > hit.a ? { near: this.clue(near) } : { known: hit.r.id };
+    if (hit && this.knows(hit.r.id)) return near && near.s > hit.a ? { ...almost(near), original: false } : { known: hit.r.id };
     if (hit) {
       const r = hit.r;
-      if (r.heat > this.maxHeat()) return { near: `the materials for ${idea.name} seem right, but our fire is nowhere near hot enough` };
-      if (r.station && !this.has(r.station)) return { near: `${idea.name} seems possible, but we first need a ${this.knows(r.station) ? r.station : 'better place to make it'}` };
-      if (r.cap && !this.capAround(r.cap)) return { near: `${idea.name} seems possible, but we lack a tool that can ${r.cap}` };
+      if (r.heat > this.maxHeat()) return { near: `the materials for ${idea.name} seem right, but our fire is nowhere near hot enough`, like: r.id, meant: true, lacks: 'heat' };
+      if (r.station && !this.has(r.station)) return { near: `${idea.name} seems possible, but we first need a ${this.knows(r.station) ? r.station : 'better place to make it'}`, like: r.id, meant: true, lacks: 'place' };
+      if (r.cap && !this.capAround(r.cap)) return { near: `${idea.name} seems possible, but we lack a tool that can ${r.cap}`, like: r.id, meant: true, lacks: 'tool' };
       return { recipe: r };
     }
-    return near && near.s > -1 ? { near: this.clue(near), original: !near.named } : {};
+    return near && near.s > -1 ? almost(near) : {};
   }
   clue({ r, missing, same, extras }) {
     const tries = this.fails[r.id] || 0;
@@ -806,6 +819,7 @@ export class Sim {
     this.stats.experiments++;
     const out = this.judge(e.idea, e.puzzle);
     if (out.recipe) return this.discover(v, out.recipe, e);
+    e.hint = out;
     if (this.original(out, e.idea)) { e.clue = out.near || ''; if (e.idea.verdict) return this.rule(v, e, e.idea.verdict); this.asks.push({ type: 'judge', exp: e, vid: v.id, tick: this.tickNo }); v.thought = `Something is happening with my ${e.idea.name}…`; return; }
     this.failExperiment(v, e, out.known ? `that only makes ${out.known}, which we already know` : out.near || 'nothing useful happened');
   }
@@ -813,17 +827,22 @@ export class Sim {
   original(out, idea) { return (!out.near || out.original) && !out.known && !out.recipe && this.aiOn && !idea.blind; }
   rule(v, e, out) {
     if (out.works === true) this.discoverCustom(v, e, out);
-    else this.failExperiment(v, e, [out.reason, e.clue].filter(Boolean).join('; ') || 'nothing useful happened');
+    else this.failExperiment(v, e, [out.reason, e.clue].filter(Boolean).join('; ') || 'nothing useful happened', 'judge');
   }
   // Thinking it over, they see it would do nothing new, so they drop it before gathering anything and turn to something else.
   dropIdea(v, idea, puzzle, why) {
+    this.onFail?.({ idea, puzzle: puzzle.id, said: why, by: 'worth', dropped: true });
     (this.tried ||= {})[puzzle.id] = this.tickNo; this.lastIdea = this.tickNo;
     this.notes.push({ day: this.day, puzzle: puzzle.id, text: `${idea.name}, dropped before trying: ${why}` }); if (this.notes.length > 60) this.notes.shift();
     this.remember(v, `I thought of ${idea.name}, but ${why}`); this.practise(v, 'thinker', 0.3);
+    if (puzzle.lead) spend(this, puzzle);
     v.idea = null; this.finish(v); v.thought = `${idea.name[0].toUpperCase()}${idea.name.slice(1)}? No, ${why}.`;
   }
-  failExperiment(v, e, lesson) {
+  // `by` says who turned it down, when it wasn't the laws of the island: the AI judge, or it being of no worth.
+  failExperiment(v, e, lesson, by) {
+    this.onFail?.({ idea: e.idea, puzzle: e.puzzle, said: lesson, by, dropped: false });
     this.fails[e.puzzle] = (this.fails[e.puzzle] || 0) + 1;
+    if (e.lead) spend(this, e); learn(this, v, e, e.hint);
     this.notes.push({ day: this.day, puzzle: e.puzzle, text: `${e.idea.process} ${Object.keys(e.idea.ingredients).join(' + ')} for "${e.idea.name}": ${lesson}` });
     if (this.notes.length > 60) this.notes.shift();
     if (v) { this.practise(v, 'thinker', 0.5); this.remember(v, `My ${e.idea.name} failed: ${lesson}`); }
@@ -881,7 +900,7 @@ export class Sim {
   }
   // An original invention the AI judge ruled plausible. Its power is limited to what the village already has.
   discoverCustom(v, e, verdict) {
-    const { r, no } = this.appraise(e, verdict); if (no) return this.failExperiment(v, e, no);
+    const { r, no } = this.appraise(e, verdict); if (no) return this.failExperiment(v, e, no, 'worth');
     this.custom[r.id] = r; this.discover(v, r, e); if (r.as) this.grant(v, r.as, r.id);
   }
   // What an idea would turn out to be if it works, or why nobody needs it.
@@ -1148,7 +1167,7 @@ export class Sim {
     for (const v of this.villagers) {
       if (v.steps.length) continue;
       this.finish(v); this.equip(v);
-      if (this.selfCare(v)) continue;
+      if (this.seeToFire(v) || this.selfCare(v) || this.followUp(v)) continue;
       while (v.plan?.length && !v.steps.length) {
         const a = v.plan.shift();
         if (this.act(v, a)) v.stuck = '';
@@ -1157,6 +1176,20 @@ export class Sim {
       if (!v.steps.length) waiting.push(v);
     }
     return waiting;
+  }
+  // With no fire, the next person free sees to it at once, without having to think it over. Nobody gets up in the night for it, or goes when they're in a bad way.
+  seeToFire(v) {
+    const n = v.needs; if (v.age < 14 || v.sick || v.away || this.hour >= 21.5 || this.hour < 5 || Math.min(n.food, n.water, n.energy) < 15) return false;
+    const jobs = (this.board || []).filter(j => j.urgent && j.kind !== 'invent' && this.mayWork(v, j)); if (!jobs.length) return false;
+    if (this.villagers.some(o => o !== v && jobs.some(j => j.key === o.job))) return false;
+    if (!jobs.some(j => this.startJob(v, j))) return false;
+    this.buildBoard(); return true;
+  }
+  // Whoever was given a hint acts on it next, before going on with their plan.
+  followUp(v) {
+    if (!this.aiOn || v.age < 14 || v.sick || v.away || this.hour >= 20 || this.hour < 5 || !leadFor(this, v, true)) return false;
+    if (this.board?.some(j => j.urgent && j.kind === 'invent')) return false;
+    return !!this.startJob(v, { key: 'invent', kind: 'invent', trade: 'thinker', text: 'Follow up a hint' });
   }
   // Drinking, eating and sleeping need no thought. The body sees to them between planned actions;
   // afterwards the plan carries on, or the villager is ready for the AI to think again.
@@ -1286,6 +1319,7 @@ export class Sim {
         this.start(v, `Fetching ${this.drink()} to drink`); this.goTo(v, w.x, w.y); v.steps.push({ do: 'drink', t: 1 }); return;
       }
     }
+    if (this.seeToFire(v)) return;
     if (n.warmth < CHILLY && !night && this.warmUp(v)) return;
     if (n.food < 50 || (night && n.food < 70)) {
       const ate = this.meal(v); if (v.steps.length) return;
@@ -1341,6 +1375,8 @@ export class Sim {
     this.tickNo++; burnDown(this);
     const winter = this.season === 'Winter', air = temperature(this), hot = fires(this);
     const cheer = this.structures.reduce((s, x) => s + (this.recipe(x.type).cheer || 0), 0);
+    // What was mined to the last is gone for good, and leaves the map.
+    for (const n of this.world.nodes) if (!n.gone && n.amount < 1 && MINED.has(n.type)) { n.gone = true; this._local = null; }
     for (const n of this.world.nodes) n.amount = Math.min(n.max, n.amount + n.regrow / DAY * (winter && ['bush', 'grain', 'reeds'].includes(n.type) ? 0.4 : 1));
     if (!this.board || this.tickNo % 3 === 0) this.buildBoard();
     if (this.tickNo % 12 === 0) this.reviewTrades();
@@ -1402,10 +1438,10 @@ export class Sim {
         away: !!v.away, wading: inRiver(this, v.x, v.y) || inSea(this, v.x, v.y), ride: v.ride || null, tongue: this.contact ? Math.round(understanding(this, v) * 100) : null, voyage: v.steps[0]?.do === 'sail' ? (v.steps[0].out ? 1 - v.steps[0].t / v.steps[0].total : v.steps[0].t / v.steps[0].total) : null,
       })),
       rels, structures: this.structures.map(s => ({ ...s, ...flame(this, s), home: room(this, s), called: homeName(this, s), works: this.recipe(s.type).works, store: stores[s.id] })), pile: stores[PILE] || {}, nodes: this.world.nodes.filter(n => !n.gone).map(n => [n.id, n.type, n.x, n.y, n.max ? +(n.amount / n.max).toFixed(2) : 1, n.farm ? 1 : 0, Math.floor(n.amount), n.max, +(n.regrow || 0).toFixed(1)]), resources: this.resources(), boils: this.boils(),
-      stock: this.stock, goods: catalogue(this), foodDays: this.foodDays || 0, homes: this.homes(), known: this.knownRecipes().map(recipes),
+      stock: this.stock, gifts: gifts(this), goods: catalogue(this), foodDays: this.foodDays || 0, homes: this.homes(), known: this.knownRecipes().map(recipes),
       totals: ERAS.map((name, i) => ({ name, total: Object.values(RECIPES).filter(r => r.era === i).length })),
       led: leader(this) ? { ...this.led, id: leader(this).id, focus: this.focus } : null, laws: this.laws, problems: report(this), pending: this.pending.map(e => ({ id: e.id, by: e.byName, name: e.idea.name, process: e.idea.process, ingredients: e.idea.ingredients, problem: e.problem, busy: !!e.busy })),
-      notes: this.notes.slice(-12), board: (this.board || []).slice(0, 14).map(j => ({ text: j.text, trade: j.trade, busy: j.busy, priority: j.prio >= 5 ? 'Critical' : j.prio >= 3 ? 'High' : j.prio >= 1.2 ? 'Normal' : 'Low', on: this.villagers.filter(v => v.job === j.key).map(v => v.id), next: this.villagers.filter(v => v.job !== j.key && v.plan?.some(a => a.job === j.key)).map(v => v.id) })), bridges: this.bridges.map(b => b.ends), spans: this.bridges.flatMap(b => b.tiles), closed: Object.fromEntries(TRADE_KEYS.filter(t => !this.tradeOpen(t)).map(t => [t, this.tradeWhy(t)])), roads: roadList(this), trades: this.board ? this.tradeNeed().map(t => ({ trade: t.trade, need: Math.round(t.need) })) : [],
+      notes: this.notes.slice(-12), board: (this.board || []).slice(0, 14).map(j => ({ text: j.text, trade: j.trade, busy: j.busy, priority: j.urgent || j.prio >= 5 ? 'Critical' : j.prio >= 3 ? 'High' : j.prio >= 1.2 ? 'Normal' : 'Low', on: this.villagers.filter(v => v.job === j.key).map(v => v.id), next: this.villagers.filter(v => v.job !== j.key && v.plan?.some(a => a.job === j.key)).map(v => v.id) })), bridges: this.bridges.map(b => b.ends), spans: this.bridges.flatMap(b => b.tiles), closed: Object.fromEntries(TRADE_KEYS.filter(t => !this.tradeOpen(t)).map(t => [t, this.tradeWhy(t)])), roads: roadList(this), trades: this.board ? this.tradeNeed().map(t => ({ trade: t.trade, need: Math.round(t.need) })) : [],
       log: this.log.slice(-160), graves: this.graves.map(g => ({ id: g.id, name: g.name, surname: g.surname || '', sex: g.sex, look: g.look, partner: g.partner, parents: (g.parents || []).map(p => ({ id: p })), age: g.age, cause: g.cause, day: g.day, trade: g.trade })), stats: this.stats,
     };
   }
@@ -1438,7 +1474,7 @@ export class Sim {
     // Islands from before flint and iron chunks get them where nothing stands. Old fires start with half a day's wood.
     strew(s.world, [...s.structures, ...Object.keys(s.roads).map(k => ({ x: k % W, y: Math.floor(k / W) }))]); s._local = null;
     for (const b of s.structures) if (b.type === 'campfire') b.fuel ??= LOW;
-    s.tried ||= {}; s.graspObvious(); sortOriginals(s, suits);
+    s.tried ||= {}; recall(s); s.graspObvious(); sortOriginals(s, suits);
     // Older saves only knew that somebody was ill, not with what.
     for (const v of s.villagers) if (v.sick === true) v.sick = catchIllness(s, v);
     return s;

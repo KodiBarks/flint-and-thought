@@ -7,6 +7,8 @@ import { TRADES, PROCESSES, ERAS } from './items.js';
 import { label } from './food.js';
 import { real } from './originals.js';
 import { idle } from './supply.js';
+import { told, strays, heed } from './leads.js';
+import { sameWork } from './sim.js';
 import { leader, agenda, setFocus } from './leader.js';
 import { possible, makeLaw, dropLaw } from './laws.js';
 
@@ -119,9 +121,9 @@ export class Mind {
       // Nothing is decided without the AI: the question simply goes back in the queue.
       if (['lead', 'judge', 'invent', 'name'].includes(ask.type)) {
         const bad = !this.ai.cooling || e.unusable;
-        ask.tries = (ask.tries || 0) + (bad ? 1 : 0);
+        ask.tries = (ask.tries || 0) + (bad ? 1 : 0); if (e.ignored) ask.ignored = e.ignored;
         if (ask.tries < 4) sim.asks.push(ask);
-        else if (ask.type === 'judge') sim.failExperiment(sim.v(ask.vid), ask.exp, ask.exp.clue || 'nothing useful happened');
+        else if (ask.type === 'judge') sim.failExperiment(sim.v(ask.vid), ask.exp, ask.exp.clue || 'nothing useful happened', 'unjudged');
         else if (ask.type === 'invent') { const v = sim.v(ask.vid); if (v?.job === 'invent') { sim.finish(v); v.stuck = 'Ponder a new invention'; } }
       }
     } finally { this.busy--; for (const v of who) v.thinking = false; }
@@ -273,7 +275,7 @@ Lately: ${v.memories.slice(-5).map(m => m.text).join('; ') || 'you just arrived'
     s.note('contact', text); s.peer.note('contact', text);
   }
 
-  async invent({ vid, puzzle }) {
+  async invent({ vid, puzzle, ignored, tries }) {
     const s = this.sim, v = s.v(vid);
     if (!v) return;
     const spare = idle(s), mats = s.materials(), show = m => `- ${m}: ${s.info(m).desc}${s.stock[m] ? ` (have ${s.stock[m]}${spare.includes(m) ? ', no use found for it yet' : ''})` : ''}`;
@@ -283,11 +285,15 @@ Lately: ${v.memories.slice(-5).map(m => m.text).join('; ') || 'you just arrived'
       `You are the inventive mind of a villager who solves problems using only what the island offers. Work out ONE realistic next invention, as real history might have done it, from the listed materials.
 Rules: use 1 to 4 ingredients, spelled exactly as listed. Never use anything unlisted. Do not list a tool you merely work with. Pick one process from: ${Object.keys(PROCESSES).join(', ')}. Use a plain, common name. Learn from past failures and do not repeat them. Do not propose something already known, or another way to do what a known thing already does, unless it is far better${s.knows('boiled water') ? ', or any other way to clean water, because the village already boils it' : ''}.
 Reply with only a JSON object: {"thought": "<first-person reasoning, max 25 words>", "name": "<1-3 words>", "purpose": "<max 12 words>", "process": "<process>", "ingredients": {"<material>": <quantity 1-8>}}`,
-      `${v.name} is a ${v.traits.join(', ')} villager in the ${ERAS[s.era]}.\nPROBLEM: ${puzzle.text}\n\nMATERIALS:\n${mats.map(show).join('\n')}\n\nHEAT AVAILABLE: ${heat}\nPLACES: ${[...new Set(s.structures.map(x => x.type))].join(', ') || 'none'}\nALREADY KNOWN: ${s.known.join(', ') || 'nothing'}\n\nPAST FAILURES:\n${notes.map(n => `- ${n.text}`).join('\n') || '- none yet'}`,
+      `${v.name} is a ${v.traits.join(', ')} villager in the ${ERAS[s.era]}.\nPROBLEM: ${puzzle.text}${puzzle.lead ? `\n\n${puzzle.lead.target !== puzzle.lead.id ? `WHY NOW: we want a ${puzzle.lead.id}, but cannot make one until the problem above is solved. Your next idea MUST solve the problem above, and nothing else.` : `HINT: ${told(puzzle.lead)} Your next idea MUST do what this hint says. Change only what it tells you to change.`}${ignored ? ` Your last answer ignored it: ${ignored}.` : ''}` : ''}\n\nMATERIALS:\n${mats.map(show).join('\n')}\n\nHEAT AVAILABLE: ${heat}\nPLACES: ${[...new Set(s.structures.map(x => x.type))].join(', ') || 'none'}\nALREADY KNOWN: ${s.known.join(', ') || 'nothing'}\n\nPAST FAILURES:\n${notes.map(n => `- ${n.text}`).join('\n') || '- none yet'}`,
       { maxTokens: 320, temperature: 0.7, inventor: true });
     if (v.job !== 'invent') return;
-    const idea = cleanIdea(out, mats);
+    let idea = cleanIdea(out, mats);
     if (!idea) throw unusable('unusable idea');
+    // An answer that ignores the hint is sent back once. After that they simply do as the hint says.
+    const wrong = puzzle.lead && strays(puzzle.lead, idea, sameWork);
+    if (wrong && !tries) throw Object.assign(unusable('ignored the hint'), { ignored: wrong });
+    if (wrong) idea = heed(puzzle.lead, idea, sameWork, Object.keys(PROCESSES));
     if (s.pending.some(e => e.idea.name === idea.name) || s.villagers.some(o => o.idea?.name === idea.name)) throw unusable('someone is already trying that');
     // Before anyone gathers a thing: would it do anything new? If the judge can't be asked now, it's asked once the thing is made.
     const guess = s.judge(idea, puzzle.id), exp = { idea, puzzle: puzzle.id, problem: puzzle.text };

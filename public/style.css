@@ -145,3 +145,9 @@ fieldset .switch { display: flex; justify-content: space-between; align-items: c
 dialog .sent { max-height: 220px; overflow: auto; font-size: 12px; background: #dfe9e1; padding: 10px; border-radius: 7px; }
 dialog .tick { display: flex; gap: 10px; align-items: flex-start; margin: 12px 0; } dialog .tick input { width: auto; margin: 4px 0 0; } dialog .tick small { display: block; font-weight: 400; }
 .update { padding: 8px 12px; border-radius: 8px; font-weight: 600; background: #f2c14e; color: #10302f; text-decoration: none; } .update[hidden] { display: none; }
+
+/* influence */
+.slide { display: grid; grid-template-columns: 92px 1fr 30px; align-items: center; gap: 10px; padding: 3px 0; font-size: 14px; } .slide input { width: 100%; accent-color: var(--moss); } .slide output { text-align: right; font-variant-numeric: tabular-nums; }
+.field { display: block; font-size: 13px; font-weight: 600; margin: 8px 0; } .field select, .field input { font: inherit; font-weight: 400; font-size: 14px; display: block; width: 100%; margin-top: 4px; padding: 8px 10px; border: 1px solid #9db8aa; border-radius: 7px; background: #fff; color: inherit; }
+.give { display: grid; grid-template-columns: 1fr 100px; gap: 10px; } .do { margin-top: 6px; padding: 9px 16px; border-radius: 8px; background: var(--moss); color: #fff; font-weight: 700; } .do:hover { background: #25634a; }
+.said { min-height: 20px; font-weight: 600; color: var(--moss); }

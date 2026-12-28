@@ -36,7 +36,7 @@ const CALLS = [
 ];
 // What the leader could ask for, most pressing first.
 export function agenda(sim) {
-  const open = report(sim).filter(p => !p.solved && !p.beyond && !p.key.startsWith('idle:') && p.affects).sort((a, b) => b.urgency - a.urgency || b.days - a.days).slice(0, 6).map(p => ({ key: p.key, title: p.title, text: `${p.priority}. ${p.text} Affects ${p.affects} of ${sim.villagers.length} people.` }));
+  const open = report(sim).filter(p => !p.solved && !p.live && !p.beyond && !p.key.startsWith('idle:') && p.affects).sort((a, b) => b.urgency - a.urgency || b.days - a.days).slice(0, 6).map(p => ({ key: p.key, title: p.title, text: `${p.priority}. ${p.text} Affects ${p.affects} of ${sim.villagers.length} people.` }));
   const calls = CALLS.map(c => ({ key: c.key, title: c.title, text: c.key === 'food' ? `We have food for ${(sim.foodDays || 0).toFixed(1)} days.` : '' }));
   return (sim.foodDays || 0) < 1 ? [calls[0], ...open, ...calls.slice(1)] : [...open, ...calls];
 }
