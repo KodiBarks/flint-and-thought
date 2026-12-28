@@ -41,6 +41,26 @@ const trouble = key => key.startsWith('idle:') ? spare(key.slice(5)) : TROUBLES.
 // Cooking and boiling both need a fire, so without one, working out fire is the first step. Boiling needs a pot as well.
 const helps = (sim, key, r) => trouble(key).cure(r) || key === 'fever' && !!r.caps?.boil && !sim.knownRecipes().some(k => k.caps?.boil) || (key === 'raw' || key === 'fever') && !!r.heat_out && !sim.knownRecipes().some(k => k.heat_out);
 
+// What a failed idea was meant to put right, in a sentence.
+export const aimOf = n => n.problem || RECIPES[n.puzzle]?.why || '';
+// Was this failed idea a try at this problem?
+const triedFor = (sim, p, n) => p.key.startsWith('idle:') ? new RegExp(`\\b${p.key.slice(5)}\\b`).test(`${n.text} ${n.problem || ''}`) : !!RECIPES[n.puzzle] && helps(sim, p.key, RECIPES[n.puzzle]);
+const MEMORY = 12, SHOWN = 5;   // tries kept for each problem, and how many of the latest the page lists
+const brief = n => ({ day: n.day, by: n.by, text: n.text, dropped: n.dropped });
+const keep = (p, n) => { p.attempts = [...p.attempts || [], brief(n)].slice(-MEMORY); };
+// Tries made before anybody saw it as a problem, or before tries were kept, are found in the notes.
+const recalled = (sim, p) => sim.notes.filter(n => (!p.solved || n.day <= p.solved.day) && triedFor(sim, p, n)).map(brief).slice(-MEMORY);
+// Writes a failure down, both in the village's notes and beside every open problem it was meant to solve.
+export function jot(sim, n) {
+  sim.notes.push(n); if (sim.notes.length > 60) sim.notes.shift();
+  for (const p of sim.problems || []) if (!p.solved && p.attempts && triedFor(sim, p, n)) keep(p, n);
+}
+// How a discovery was made: what they really used, or for things learned some other way, the usual recipe.
+function recipeOf(sim, id) {
+  const d = sim.discoveries?.[id], r = sim.recipe(id); if (d?.with) return d.with;
+  return r && { process: r.process, ingredients: Object.fromEntries(r.needs.map(n => [n.any.find(a => sim.accessible(a)) || n.any[0], n.qty])) };
+}
+
 export function notice(sim) {
   const list = sim.problems ||= [], known = sim.knownRecipes();
   const meet = (key, text, who = []) => {
@@ -58,6 +78,7 @@ export function notice(sim) {
     const fix = known.find(trouble(p.key).cure); if (fix) p.solved = { by: fix.id, who: sim.discoveries?.[fix.id]?.by || '', day: sim.discoveries?.[fix.id]?.day ?? sim.day };
     if (p.solved && sim.focus?.key === p.key) sim.focus = null;   // done: the leader picks something else tonight
   }
+  for (const p of list) p.attempts ||= recalled(sim, p);
   if (sim.focus && list.some(p => p.key === sim.focus.key) && !reachable(sim, sim.focus.key)) sim.focus = null;   // no use asking for what nobody can do yet
   // A useless pile that has gone is no longer a problem. Only the latest solutions are kept.
   const done = list.filter(p => p.solved).sort((a, b) => b.solved.day - a.solved.day).slice(0, 25);
@@ -90,7 +111,7 @@ export function report(sim) {
   const out = sim.knows('campfire') && fireless(sim), built = sim.structures.some(s => s.type === 'campfire'), on = sim.villagers.filter(v => (sim.board || []).some(j => j.urgent && j.key === v.job)).map(v => v.name);
   const live = out ? [{ key: 'out', live: true, title: built ? 'The fire has gone out' : 'We have no fire', text: 'Without one there is no warmth, cooked food or safe water.', since: sim.day, last: sim.day, days: 1, solved: null, affects: sim.villagers.length, urgency: 9, beyond: false, priority: 'Critical', tries: 0, ideas: [], thinking: [], doing: on }] : [];
   return live.concat((sim.problems || []).map(p => {
-    const t = trouble(p.key), item = p.key.startsWith('idle:') && p.key.slice(5), out = { key: p.key, title: t.title, text: p.text, since: p.since, last: p.last, days: p.days, solved: p.solved, affects: hurt(sim, p), urgency: urgency(sim, p) };
+    const t = trouble(p.key), tries = p.attempts || recalled(sim, p), item = p.key.startsWith('idle:') && p.key.slice(5), out = { key: p.key, title: t.title, text: p.text, since: p.since, last: p.last, days: p.days, solved: p.solved && { ...p.solved, how: recipeOf(sim, p.solved.by) }, attempts: tries.slice(-SHOWN).reverse(), earlier: Math.max(0, tries.length - SHOWN), affects: hurt(sim, p), urgency: urgency(sim, p) };
     out.beyond = !reachable(sim, p.key);
     out.priority = p.key === 'fire' ? 'Critical' : out.beyond ? 'Low' : level(out.urgency + (p.key === sim.focus?.key ? 1 : 0));   // what the leader asks for goes up a step
     if (p.solved) return out;

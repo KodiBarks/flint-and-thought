@@ -33,7 +33,7 @@ export const claimed = (sim, item, v = null) => ahead(sim, v).reduce((n, o) => n
 export const claimedForHomes = (sim, item, v = null) => ahead(sim, v).reduce((n, o) => n + (o.task.home ? o.task.need[item] || 0 : 0), 0);
 export const holders = (sim, key) => sim.villagers.filter(v => v.task?.key === key);
 // What somebody has put by so far, for the page. The fire's last few sticks aren't theirs.
-export const progress = (sim, v) => v.task && { text: v.task.text, parts: Object.entries(v.task.need).map(([item, need]) => ({ item, need, have: Math.max(0, Math.min(need, (sim.stock[item] || 0) - claimed(sim, item, v) - (v.task.kind === 'craft' ? kept(sim, item) : 0))) })) };
+export const progress = (sim, v) => v.task && { text: v.task.text, by: v.task.by === undefined ? 'logic' : v.task.by, parts: Object.entries(v.task.need).map(([item, need]) => ({ item, need, have: Math.max(0, Math.min(need, (sim.stock[item] || 0) - claimed(sim, item, v) - (v.task.kind === 'craft' ? kept(sim, item) : 0))) })) };
 export const reserved = (sim, item) => sim.villagers.filter(v => v.task?.need[item]).map(v => ({ ...progress(sim, v).parts.find(p => p.item === item), by: v.name, text: v.task.text })).filter(p => p.have > 0);
 
 // Which material to use for each need: one there's enough of already, or else whichever they're closest to having.

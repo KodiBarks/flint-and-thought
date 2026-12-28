@@ -228,11 +228,14 @@ function homeLine(v) {
   const h = S.structures.find(s => s.id === v.house), live = h ? S.villagers.filter(o => o.house === h.id && o !== v) : [];
   return !h ? 'none, sleeps by the fire' : `<button class="link" data-home="${h.id}" data-k="h${h.id}" title="Show on the map">${esc(h.called || h.type)}</button>${h.called ? ` (${esc(h.type)})` : ''}, ${live.length ? `with ${live.map(o => who(o.id, o.name)).join(', ')}` : 'living alone'}`;
 }
+// Who chose a task: the AI, or the game's own rules, which see to everything that needs no thought.
+const CHOSE = { ai: ['AI', 'The AI chose this'], logic: ['Logic', 'Local logic chose this, with no AI call'] };
+const chose = by => CHOSE[by] ? ` <span class="by ${by}" title="${CHOSE[by][1]}">${CHOSE[by][0]}</span>` : '';
 // What they have planned next, in order. The same thing several times running is one line.
 function queueList(v) {
-  const l = []; for (const t of v.queue) if (l.at(-1)?.t === t) l.at(-1).n++; else l.push({ t, n: 1 });
-  const t = v.task, busy = t ? `<p><b>Seeing through:</b> ${names(t.text)}</p><ul class="queue">${t.parts.map(p => `<li>${esc(goodsName(p.item))}: ${p.have} of ${p.need} set aside</li>`).join('')}</ul>` : '';
-  return `${busy}<p><b>Coming up:</b>${l.length ? '' : v.asleep ? ' will plan the day while asleep' : ' nothing yet, will decide after this'}</p>${l.length ? `<ol class="queue">${l.map(({ t, n }) => `<li>${names(cap(t))}${n > 1 ? ` <span class="soft">${n} times</span>` : ''}</li>`).join('')}</ol>` : ''}`;
+  const l = []; for (const { text: t, by } of v.queue) if (l.at(-1)?.t === t && l.at(-1).by === by) l.at(-1).n++; else l.push({ t, by, n: 1 });
+  const t = v.task, busy = t ? `<p><b>Seeing through:</b> ${names(t.text)}${chose(t.by)}</p><ul class="queue">${t.parts.map(p => `<li>${esc(goodsName(p.item))}: ${p.have} of ${p.need} set aside</li>`).join('')}</ul>` : '';
+  return `${busy}<p><b>Coming up:</b>${l.length ? '' : v.asleep ? ' will plan the day while asleep' : ' nothing yet, will decide after this'}</p>${l.length ? `<ol class="queue">${l.map(({ t, n, by }) => `<li>${names(cap(t))}${n > 1 ? ` <span class="soft">${n} times</span>` : ''}${chose(by)}</li>`).join('')}</ol><p class="soft">Local logic steps in between these when they need to eat, drink, sleep or warm up.</p>` : ''}`;
 }
 // Relatives by generation, living and remembered. Everyone living can be clicked.
 function familyTree(v) {
@@ -275,7 +278,7 @@ function personPanel() {
   return `<div class="hero">${face(v, 66)}<div><h2>${esc(full(v))} <span class="sex" role="img" aria-label="${v.sex === 'm' ? 'male' : 'female'}" title="${v.sex === 'm' ? 'Male' : 'Female'}">${pic(v.sex === 'm' ? 'male' : 'female')}</span></h2><div>${v.trade ? `${v.trade === 'herder' ? picture('goat') : tradePic(v.trade)}${world.trades[v.trade].label}${v.craft ? ` and ${world.trades[v.craft].label.toLowerCase()}` : ''}` : v.age < 14 ? 'Child' : 'No trade yet'}, age ${v.age}</div><div class="soft">${v.traits.map(cap).join(', ')}${v.pregnant ? ', expecting a child' : ''}</div><div>${flag(v.origin)} From ${esc(v.origin)}${v.moved != null ? `, moved here on day ${v.moved}` : ''}</div></div></div>
   ${v.voice ? `<p class="heard">${pic('voice')} Heard a voice say: “${names(v.voice.text)}”</p>` : ''}${v.penance ? `<p class="bad">${pic('justice')} Working off a punishment, with no play by day.</p>` : ''}${v.shunned ? `<p class="bad">${pic('justice')} Being shunned. Only family will speak to them.</p>` : ''}
   ${v.thought ? `<p class="thought">${names(v.thought)}</p>` : ''}
-  ${v.sick ? `<p class="bad"><b>Ill with ${esc(v.sick.name)}</b>, ${/^caught/.test(v.sick.cause) ? '' : 'from '}${names(v.sick.cause)}, since day ${v.sick.day}.${v.sick.dressed ? ' Bandaged, and on the mend.' : ''}</p>` : ''}<p><b>Now:</b> ${names(v.doing)}</p>${queueList(v)}<p><b>Home:</b> ${homeLine(v)}</p>${v.goal ? `<p><b>Ambition:</b> ${names(v.goal)}</p>` : ''}${v.ride ? `<p><b>Travels by:</b> ${v.ride}</p>` : ''}${v.tongue != null ? `<p><b>Speaks with ${esc(S.sea.islands[1 - island].name)}:</b> ${v.tongue < 15 ? 'only gestures' : v.tongue < 45 ? 'a few words' : v.tongue < 80 ? 'gets by' : 'fluently'}</p>` : ''}
+  ${v.sick ? `<p class="bad"><b>Ill with ${esc(v.sick.name)}</b>, ${/^caught/.test(v.sick.cause) ? '' : 'from '}${names(v.sick.cause)}, since day ${v.sick.day}.${v.sick.dressed ? ' Bandaged, and on the mend.' : ''}</p>` : ''}<p><b>Now:</b> ${names(v.doing)}${chose(v.by)}</p>${queueList(v)}<p><b>Home:</b> ${homeLine(v)}</p>${v.goal ? `<p><b>Ambition:</b> ${names(v.goal)}</p>` : ''}${v.ride ? `<p><b>Travels by:</b> ${v.ride}</p>` : ''}${v.tongue != null ? `<p><b>Speaks with ${esc(S.sea.islands[1 - island].name)}:</b> ${v.tongue < 15 ? 'only gestures' : v.tongue < 45 ? 'a few words' : v.tongue < 80 ? 'gets by' : 'fluently'}</p>` : ''}
   <h3>Needs</h3><div class="bars">${bar('Health', v.health)}${bar('Food', v.needs.food)}${bar('Water', v.needs.water)}${bar('Warmth', v.needs.warmth)}${bar('Comfort', v.needs.comfort)}${bar('Sleep', v.needs.energy)}${bar('Company', v.needs.social)}${bar('Fun', v.needs.fun)}</div>
   <h3>Equipment</h3>${equipment(v)}
   <h3>Carrying</h3><p class="soft">Load ${v.load} of ${v.limit}. Heavy things count double; equipment is not counted.</p><div class="left"><i style="width:${Math.min(100, v.load / v.limit * 100)}%"></i></div>${items(carry) || '<p class="empty">Nothing in their bag.</p>'}
@@ -334,6 +337,15 @@ function villagePanel() {
   <h3>Most needed work</h3>${S.board.length ? `<ul class="rows">${S.board.slice(0, 10).map(j => `<li class="job ${j.priority.toLowerCase()}"><span class="what">${tradeMark(j.trade)}<span>${names(j.text)}</span></span><span class="level">${j.priority}</span><span class="soft why" tabindex="0">${j.on.length ? `${j.on.length} on it` : j.next.length ? 'Planned' : 'Waiting'}<span class="reason" role="tooltip">${jobWho(j)}</span></span></li>`).join('')}</ul>` : '<p class="empty">Nothing pressing.</p>'}
   ${S.graves.length ? `<h3>Remembered</h3><ul class="rows">${S.graves.slice().reverse().map(g => `<li><span>${esc(full(g))}, ${g.age}</span><span class="soft">${esc(cap(g.cause))}, day ${g.day}</span></li>`).join('')}</ul>` : ''}`;
 }
+const foundBy = (who, say = esc) => !who ? '' : who === 'you' ? ', unlocked by you' : /^the people of /.test(who) ? `, learned from ${esc(who)}` : `, discovered by ${say(who)}`;
+// The recipe behind a discovery, drawn with its ingredients.
+const madeFrom = (h, named) => !h ? '' : h.via ? `<b>How:</b> worked out from the ${esc(h.via)} they already had` : `<b>Recipe:</b> ${esc(h.process)} ${Object.entries(h.ingredients).map(([i, n]) => `<span class="part"${named ? '' : ` data-item="${esc(i)}"`}>${n}x ${icon(i)}${esc(goodsName(i))}</span>`).join(' + ')}`;
+// Pointing at a problem shows what people have tried, and what worked in the end.
+function aboutProblem(key) {
+  const p = S.problems.find(p => p.key === key); if (!p || p.live) return '';
+  const tries = p.attempts || [];
+  return `<h4>${esc(p.title)}</h4>${p.solved ? `<h5>What worked</h5><p>${icon(p.solved.by)}<b>${esc(cap(p.solved.by))}</b>${foundBy(p.solved.who)}, on day ${p.solved.day}</p><p>${madeFrom(p.solved.how, true)}</p>` : ''}<h5>${p.solved ? 'What they tried first' : 'What they have tried'}</h5>${tries.length ? `<ul>${tries.map(n => `<li>${esc(cap(n.text))} <span class="soft">${n.by ? `${esc(n.by)}, ` : ''}day ${n.day}</span></li>`).join('')}</ul>${p.earlier ? `<p class="soft">And ${p.earlier} earlier.</p>` : ''}` : `<p>${p.tries ? 'Their early tries were not written down.' : p.solved ? 'No failed tries on record.' : 'Nothing yet.'}</p>`}`;
+}
 // Troubles people have met, most pressing first, and then the ones an invention has put right.
 const LEVELS = ['Critical', 'High', 'Normal', 'Low'];
 function problemList() {
@@ -342,10 +354,10 @@ function problemList() {
   const state = p => { const l = [...p.ideas.map(i => `${names(i.who)} ${i.busy ? 'is testing' : 'has an idea to try'}: ${esc(i.name)}`), ...(p.thinking.length ? [`${p.thinking.map(n => names(n)).join(' and ')} ${p.thinking.length > 1 ? 'are' : 'is'} thinking about it`] : []), ...(p.doing?.length ? [`${p.doing.map(n => names(n)).join(' and ')} ${p.doing.length > 1 ? 'are' : 'is'} seeing to it`] : [])];
     return `<span class="${l.length ? 'good' : 'soft'}">${l.join('. ') || 'Nobody is working on it yet'}.</span>${p.tries ? ` <span class="soft">${p.tries} ${p.tries > 1 ? 'tries have' : 'try has'} failed.</span>` : ''}`; };
   const later = '<span class="soft"><i>This problem is too advanced for us to solve yet.</i></span>';
-  const card = p => `<div class="idea problem ${p.priority.toLowerCase()}"><span class="level">${p.priority}</span><b>${esc(p.title)}</b> <span class="soft">${when(p)}</span>${p.key === S.led?.focus?.key ? '<br><b class="first">The leader puts this first</b>' : ''}<br>${names(p.text)}${p.affects ? ` <b>Affects ${p.affects} of ${S.villagers.length} people.</b>` : ''}<br>${p.beyond && !p.ideas.length && !p.thinking.length ? later : state(p)}</div>`;
+  const card = p => `<div class="idea problem ${p.priority.toLowerCase()}" data-problem="${esc(p.key)}" tabindex="0"><span class="level">${p.priority}</span><b>${esc(p.title)}</b> <span class="soft">${when(p)}</span>${p.key === S.led?.focus?.key ? '<br><b class="first">The leader puts this first</b>' : ''}<br>${names(p.text)}${p.affects ? ` <b>Affects ${p.affects} of ${S.villagers.length} people.</b>` : ''}<br>${p.beyond && !p.ideas.length && !p.thinking.length ? later : state(p)}</div>`;
   return `<h3>Problems to solve</h3>${open.length ? open.map(card).join('') : '<p class="empty">Nothing is troubling the village right now.</p>'}
   ${idle.length ? `<details data-k="idle"><summary>Find a use for (${idle.length})</summary><div class="inner">${idle.map(card).join('')}</div></details>` : ''}
-  ${done.length ? `<details data-k="solved"><summary>Solved problems (${done.length})</summary>${done.map(p => `<div class="idea"><b>${esc(p.title)}</b><br>Solved by ${esc(p.solved.by)}${p.solved.who ? `, thanks to ${names(p.solved.who)}` : ''}, on day ${p.solved.day}.</div>`).join('')}</details>` : ''}`;
+  ${done.length ? `<details data-k="solved"><summary>Solved problems (${done.length})</summary><div class="inner">${done.map(p => `<div class="idea" data-problem="${esc(p.key)}" tabindex="0"><b>${esc(p.title)}</b><br>Solved by ${esc(p.solved.by)} on day ${p.solved.day}${foundBy(p.solved.who, names)}.<br>${madeFrom(p.solved.how)}</div>`).join('')}</div></details>` : ''}`;
 }
 function techPanel() {
   return `<h2>Discoveries</h2><p class="soft">${S.stats.experiments} experiments tried, ${S.known.length} things discovered.</p>
@@ -356,7 +368,7 @@ function techPanel() {
     return k.length || i <= S.eraNo + 1 ? `<h3 class="era">${e.name}<span>${k.length} of ${e.total}</span></h3>${k.map(tech).join('') || '<p class="empty">Nothing yet.</p>'}` : '';
   }).join('')}
   ${S.known.some(k => k.custom) ? `<h3>Island originals</h3>${S.known.filter(k => k.custom).map(tech).join('')}` : ''}
-  <h3>What failed</h3>${S.notes.length ? S.notes.slice().reverse().map(n => `<div class="idea">${names(cap(n.text))}</div>`).join('') : '<p class="empty">No failures recorded.</p>'}`;
+  <h3>What failed</h3>${S.notes.length ? S.notes.slice().reverse().map(n => `<div class="idea">${n.problem ? `<b>Problem:</b> ${names(n.problem)}<br>` : ''}<b>Tried:</b> ${names(n.text)}<br><span class="soft">${n.by ? `${names(n.by)}, ` : ''}day ${n.day}</span></div>`).join('') : '<p class="empty">No failures recorded.</p>'}`;
 }
 // What it does, in numbers: what goes in and comes out, and which stats it changes.
 // "2x Meat (raw) + 1x Salt -> 2x Meat (preserved)" drawn as icons, each named when pointed at. A hover panel can't be pointed at, so there the names are written out.
@@ -367,7 +379,7 @@ const swapLine = (t, named) => t.split(/( \+ | -> )/).map(part => {
   return named ? `<span class="part">${m[1]}x ${icon(id)}${esc(m[2])}</span>` : `<span class="part" data-item="${esc(id)}" data-name="${esc(m[2])}" role="img" aria-label="${esc(`${m[1]} ${m[2]}`)}" tabindex="0">${m[1]}x ${icon(id)}</span>`;
 }).join('');
 const does = (e, as, named) => `${as ? `<p><b>Counts as ${esc(as)}</b></p>` : ''}${e?.length ? `<ul class="does">${e.map(t => `<li>${t.includes(' -> ') ? swapLine(t, named) : esc(t)}</li>`).join('')}</ul>` : ''}`;
-const tech = r => `<details data-k="t-${esc(r.id)}"><summary>${pic(r.id, r.kind)}${esc(cap(r.id))}</summary><p>${esc(cap(r.desc))}.</p>${does(r.effects, r.as)}<p>${esc(cap(r.process))} ${r.needs.map(esc).join(' + ')}.</p><p class="soft">Discovered by ${names(r.by)} on day ${r.day}.</p></details>`;
+const tech = r => `<details data-k="t-${esc(r.id)}"><summary>${pic(r.id, r.kind)}${esc(cap(r.id))}</summary><p>${esc(cap(r.desc))}.</p>${does(r.effects, r.as)}<p>${esc(cap(r.process))} ${r.needs.map(esc).join(' + ')}.</p>${r.problem ? `<p><b>Problem:</b> ${names(r.problem)}</p>` : ''}<p class="soft">${r.by === 'you' ? 'Unlocked by you' : `Discovered by ${names(r.by)}`} on day ${r.day}.${r.with ? ` ${madeFrom(r.with)}` : ''}</p></details>`;
 const LINE = { partner: '#b0375a', sweetheart: '#e58aa5', family: '#2c7fa3', friend: '#2f7a55', rival: '#cf6a10', other: '#c5d3c9' };
 const lineOf = r => r.label === 'partner' ? 'partner' : r.label === 'sweetheart' ? 'sweetheart' : ['parent', 'child', 'sibling'].includes(r.label) ? 'family' : /friend/.test(r.label) ? 'friend' : r.label === 'rival' ? 'rival' : 'other';
 function bondsPanel() {
@@ -919,8 +931,8 @@ function aboutItem(id, name = goodsName(id)) {
 }
 function showItem() {
   // Lists are redrawn as the island changes, so look afresh at what is under the pointer.
-  const under = mouse && document.elementFromPoint(mouse.x, mouse.y)?.closest?.('[data-item]'), focused = document.activeElement?.matches?.('[data-item]:focus-visible') ? document.activeElement : null;
-  const el = under || focused, box = $('about'), html = el && S && world ? aboutItem(el.dataset.item, el.dataset.name) : '';
+  const under = mouse && document.elementFromPoint(mouse.x, mouse.y)?.closest?.('[data-item],[data-problem]'), focused = document.activeElement?.matches?.('[data-item]:focus-visible,[data-problem]:focus-visible') ? document.activeElement : null;
+  const el = under || focused, box = $('about'), html = !el || !S || !world ? '' : el.dataset.problem ? aboutProblem(el.dataset.problem) : aboutItem(el.dataset.item, el.dataset.name);
   box.hidden = !html; if (!html) return;
   setHTML(box, html);
   const r = el.getBoundingClientRect(), w = box.offsetWidth, h = box.offsetHeight, edge = el.closest('aside')?.getBoundingClientRect().left ?? r.left, beside = edge - w - 10 >= 8;   // over the map, clear of the list

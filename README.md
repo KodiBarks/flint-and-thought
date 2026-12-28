@@ -78,6 +78,8 @@ Every household claims its own home: a couple or single adult, with their childr
 
 The first villagers have only first names. A couple takes the surname the man was born with, or one made from his trade when they marry (a fisher's family become the Fishers), and children inherit it. No two unrelated families share a surname: a second fishing family might be the Anglers or the Shores. A first name is only reused when the full name differs. Children learn beside their parents and lean towards their trades, though a trade nobody does always comes first.
 
+The Discoveries page keeps track of the problems people run into. Point at one to see what they have tried so far and, once it is solved, who made the discovery and the recipe they used. Each failed idea says which problem it was meant to solve.
+
 With a fire, and a cookhouse, grill or oven to go with it, a village starts cooking its raw food without having to invent that separately.
 
 A family can cook inside its own home only once a chimney, smoke pipe or something like it has been fitted. Until then they cook at the nearest fire and bring the meal home.
@@ -93,6 +95,8 @@ The Influence tab lets you step in yourself: set anyone's needs, health and skil
 People don't always get along. Somebody with an empty larder or a grasping nature may steal, and rivals may come to blows, though nobody dies in a village fight. If they are seen, the leader decides what becomes of them: forgiveness, making amends, two days of work, a day of being shunned, or for repeat offenders being sent to the other island. With no leader nothing is done, and grudges grow.
 
 Once there has been trouble, a village of ten or more grown-ups can spare guards and soldiers. A guard on watch puts thieves off, often catches them in the act and pulls fights apart. Soldiers train, and are the first to go on a raid. Both wear the best the village can make: leather, bronze, plate and at last modern armour, wooden, bronze and iron shields, and spears, bows, swords, muskets and rifles. Bows need arrows and guns need bullets. Good arms win battles, and shields and armour mean fewer wounds and deaths. Healers bind cuts, bruises and battle wounds with bandages, so they do less harm and heal sooner, and keep medicine for the ill.
+
+A villager's profile marks what they are doing now and each planned task as **AI** or **Logic**. The AI chooses the plan, and local logic sees to whatever needs no thought, such as eating, drinking, sleeping and keeping the fire going.
 
 Everyone has slots for what they equip: something in hand, a weapon, a shield, armour, clothes, a basket, a water carrier and something for fun. They fill these themselves with the best the stores hold and take up the tool each job needs, and the map shows what they really have. Tools wear out with use. If there is trouble, people who aren't fighters may arm themselves too. Press Change beside a slot in somebody's profile to choose for them. They keep to your choice until it wears out or you let them decide again.
 

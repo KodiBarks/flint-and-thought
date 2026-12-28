@@ -26,6 +26,7 @@ const holding = new WeakMap();   // island -> villagers holding up time who have
 
 // Said only while people sleep outside and somebody knows how to build.
 const roofs = s => { const n = roofless(s), h = n && s.knownRecipes().filter(r => r.home).sort((a, b) => a.home - b.home)[0]; return h ? ` ${n} ${n > 1 ? 'people sleep' : 'person sleeps'} in the open, so gathering ${h.needs.map(x => x.any[0]).join(' and ')} to build a ${h.id} comes next, whatever their trade.` : ''; };
+const logic = plan => plan.map(a => ({ ...a, by: 'logic' }));   // plans made here, without asking the AI
 export class Mind {
   constructor(ai, sim) {
     this.ai = ai; this.sim = sim; this.waiting = [];
@@ -46,10 +47,10 @@ export class Mind {
     this.waiting = sim.prepare();
     // Babies need no thought: they doze, play and stay near a parent.
     const babies = this.waiting.filter(v => v.age < 3);
-    if (babies.length && ai.ready) { for (const v of babies) { const mum = v.parents.map(i => sim.v(i)).find(p => p && !p.away); v.plan = [{ kind: 'rest', text: 'rest' }, { kind: 'play', text: 'play' }, ...(mum ? [{ kind: 'talk', who: mum.id, text: `talk to ${mum.name}` }] : []), { kind: 'home', text: 'home' }]; } this.waiting = sim.prepare(); }
+    if (babies.length && ai.ready) { for (const v of babies) { const mum = v.parents.map(i => sim.v(i)).find(p => p && !p.away); v.plan = logic([{ kind: 'rest', text: 'rest' }, { kind: 'play', text: 'play' }, ...(mum ? [{ kind: 'talk', who: mum.id, text: `talk to ${mum.name}` }] : []), { kind: 'home', text: 'home' }]); } this.waiting = sim.prepare(); }
     // Nobody is watching: people repeat the last plan the AI gave them until the next island-wide call.
     if (this.background && ai.ready && this.waiting.some(v => v.routine?.length)) {
-      for (const v of this.waiting) if (v.routine?.length) v.plan = [...v.routine, { kind: 'rest', text: 'rest' }];
+      for (const v of this.waiting) if (v.routine?.length) v.plan = logic([...v.routine, { kind: 'rest', text: 'rest' }]);
       this.waiting = sim.prepare();
     }
     if (!ai.ready) return false;
@@ -144,7 +145,7 @@ export class Mind {
     // An answer that can't be used, three times running, must not stop time for everyone. They take it easy for a bit, then are asked again.
     if (ask.type === 'plan' && (!failed || failed.unusable)) for (const v of who) {
       v.misses = v.plan?.length || v.steps.length ? 0 : (v.misses || 0) + 1;
-      if (v.misses >= 3) { v.misses = 0; v.plan = [{ kind: 'rest', text: 'rest' }, { kind: 'play', text: 'play' }]; }
+      if (v.misses >= 3) { v.misses = 0; v.plan = logic([{ kind: 'rest', text: 'rest' }, { kind: 'play', text: 'play' }]); }
     }
   }
 
@@ -219,7 +220,7 @@ Reply with only a JSON object: {"do": ${slow ? `"<${ahead} codes separated by co
       let p = out.do ? out : out.plans?.[called(s, v)] || out[called(s, v)];   // some models wrap the answer in a name
       if (whole && (typeof p === 'string' || Array.isArray(p))) p = { do: p, trade: out.trades?.[called(s, v)] };
       if (!p || typeof p !== 'object') continue;
-      const plan = (Array.isArray(p.do) ? p.do : String(p.do || '').split(/[,;\n]/)).slice(0, ahead).map(c => parseAction(c, jobs, s)).filter((a, i, all) => a && !(a.kind === 'sleep' && all.findIndex(b => b?.kind === 'sleep') < i) && (a.kind !== 'learn' || v.age < 14) && !(['talk', 'fight'].includes(a.kind) && a.who === v.id));
+      const plan = (Array.isArray(p.do) ? p.do : String(p.do || '').split(/[,;\n]/)).slice(0, ahead).map(c => parseAction(c, jobs, s)).filter((a, i, all) => a && !(a.kind === 'sleep' && all.findIndex(b => b?.kind === 'sleep') < i) && (a.kind !== 'learn' || v.age < 14) && !(['talk', 'fight'].includes(a.kind) && a.who === v.id)).map(a => ({ ...a, by: 'ai' }));
       if (word.get(v)) for (const a of plan) if (a.kind === 'job' && jobs.findIndex(j => j.key === a.job) < named) a.told = true;
       if (!plan.length) continue;
       v.plan = whole && date ? plan : [...(v.plan || []), ...plan]; v.routine = [...plan]; if (whole && date) this.planned = date;

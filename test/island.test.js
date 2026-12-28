@@ -21,7 +21,7 @@ import { ease } from '../src/homes.js';
 import { Sim, DAY, NAMES } from '../src/sim.js';
 import { RECIPES, RAW, TRADES, PROCESSES } from '../src/items.js';
 import { leader, election, setFocus, agenda, guide } from '../src/leader.js';
-import { wanted } from '../src/problems.js';
+import { wanted, notice } from '../src/problems.js';
 import { makeLaw, dropLaw, settleLaws, settleQuarrels, gather } from '../src/laws.js';
 import { Mind, cleanIdea, parseAction } from '../src/mind.js';
 import { Sea, land, understanding } from '../src/sea.js';
@@ -921,7 +921,7 @@ test('needed work says who is on it and who plans to be', () => {
   for (const v of s.villagers) { v.job = null; v.plan = []; } assert.deepEqual([row().on, row().next], [[], []]);
   assert.ok(['Critical', 'High', 'Normal', 'Low'].includes(row().priority)); const order = s.snapshot().board.map(j => ['Critical', 'High', 'Normal', 'Low'].indexOf(j.priority)); assert.deepEqual(order, [...order].sort((x, y) => x - y));
   a.job = key; b.plan = [{ kind: 'job', job: key, text: 'x' }]; assert.deepEqual([row().on, row().next], [[a.id], [b.id]]); assert.ok(TRADES[row().trade]);
-  assert.deepEqual(s.snapshot().villagers.find(v => v.id === b.id).queue, ['x']);
+  assert.deepEqual(s.snapshot().villagers.find(v => v.id === b.id).queue, [{ text: 'x', by: null }]);
 });
 
 test('an unusable plan never stops time for good', async () => {
@@ -1383,4 +1383,33 @@ test('beds are fitted to homes, for everyone who lives there', () => {
   // Beds people carried about in an older save go into their homes, and spare ones back to what they were made of.
   const old = JSON.parse(JSON.stringify(s)); for (const h of old.structures) delete h.bed; old.stock['plant fibre'] = 0; for (const v of old.villagers.slice(0, 5)) v.gear.bed = 'reed bed';
   const now = Sim.load(old); assert.ok(now.structures.every(h => h.bed === 'reed bed')); assert.ok(now.villagers.every(v => !v.gear.bed)); assert.equal(now.stock['plant fibre'], 15); assert.ok(now.snapshot().goods['reed bed']);
+});
+
+test('every task says whether the AI or local logic chose it', async () => {
+  const s = new Sim({ seed: 44 }); s.pending ||= []; const m = new Mind({ ready: true, compact: false, json: async () => ({ do: ['PLAY', 'HOME', 'REST'], thought: 'x' }) }, s), v = s.adults()[0], view = () => s.snapshot().villagers.find(o => o.id === v.id);
+  s.seeToFire = s.raiseRoof = s.followUp = () => false; const well = () => { for (const o of s.villagers) { Object.assign(o.needs, { food: 90, water: 90, energy: 90, warmth: 90 }); o.sick = false; } }; while (s.hour < 9 || s.hour > 10) s.tickNo++; well(); s.buildBoard();
+  await m.plan({ who: [v.id], whole: false }); assert.deepEqual(view().queue.map(q => q.by), ['ai', 'ai', 'ai']);
+  v.steps = []; s.prepare(); assert.equal(view().by, 'ai'); assert.equal(view().queue.length, 2);
+  v.steps = []; v.needs.water = 20; s.prepare(); assert.match(view().doing, /drink/i); assert.equal(view().by, 'logic'); assert.equal(view().queue.length, 2, 'the plan waits');
+  // A job that takes several trips stays the AI's choice, errands and all.
+  v.steps = []; well(); s.known.push('sharp flake', 'cordage'); s.stock['plant fibre'] = 0; delete s.stock.cordage; s.buildBoard(); v.plan = [{ kind: 'job', job: 'craft:cordage', def: { kind: 'craft', key: 'craft:cordage', recipe: 'cordage', text: 'Make cordage', trade: 'crafter' }, text: 'Make cordage', by: 'ai' }];
+  s.prepare(); assert.match(view().doing, /Gathering .* to make cordage/); assert.deepEqual([view().by, view().task.by], ['ai', 'ai']);
+  v.steps = []; well(); s.prepare(); assert.match(view().doing, /to make cordage/); assert.equal(view().by, 'ai');
+  v.steps = []; v.task = null; v.age = 2; v.plan = []; s.prepare = () => v.plan.length ? [] : [v]; m.ready(); assert.ok(v.plan.length && v.plan.every(a => a.by === 'logic'), 'babies need no AI');
+});
+
+test('failures say what they were for, and problems keep what was tried and what worked', () => {
+  const s = new Sim({ seed: 45 }), v = s.adults()[0], get = k => s.snapshot().problems.find(p => p.key === k); s.known.push('sharp flake'); s.add('sharp flake', 2);
+  const idea = (name, ingredients, process = 'grind') => ({ name, purpose: 'x', process, ingredients }), exp = (puzzle, i) => ({ id: 1, idea: i, puzzle, problem: `long words about ${puzzle}`, byName: v.name });
+  s.failExperiment(v, exp('lean-to', idea('mud pile', { clay: 2 })), 'it slumps'); notice(s);
+  assert.equal(s.snapshot().notes.at(-1).problem, RECIPES['lean-to'].why); assert.equal(s.snapshot().notes.at(-1).by, v.name);
+  assert.deepEqual(get('shelter').attempts.map(n => n.by), [v.name], 'tries from before it was seen as a problem count'); assert.match(get('shelter').attempts[0].text, /mud pile.*slumps/); assert.ok(!get('fire').attempts.length);
+  s.dropIdea(v, idea('leaf hat', { 'palm leaf': 1 }), { id: 'lean-to', text: 'x' }, 'it is only a hat'); for (let i = 0; i < 6; i++) s.failExperiment(v, exp('lean-to', idea(`wall ${i}`, { clay: 1 })), 'no'); assert.equal(get('shelter').attempts.length, 5); assert.equal(get('shelter').earlier, 3); assert.match(get('shelter').attempts[0].text, /wall 5/);
+  const used = Object.fromEntries(RECIPES['lean-to'].needs.map(n => [n.any[0], n.qty])); s.discover(v, RECIPES['lean-to'], exp('lean-to', idea('lean-to', used, RECIPES['lean-to'].process))); notice(s);
+  const done = get('shelter'); assert.equal(done.solved.who, v.name); assert.deepEqual(done.solved.how, { process: RECIPES['lean-to'].process, ingredients: used }); assert.equal(done.attempts.length, 5);
+  assert.equal(s.snapshot().known.find(k => k.id === 'lean-to').problem, RECIPES['lean-to'].why);
+  // Older saves have neither, so they fall back on the notes and the usual recipe.
+  const old = JSON.parse(JSON.stringify(s)); delete old.discoveries['lean-to'].with; for (const p of old.problems) delete p.attempts; for (const n of old.notes) { delete n.by; delete n.problem; }
+  old.notes.push({ day: s.day + 2, puzzle: 'hut', text: 'build stone for "late hut": no' });
+  const w = Sim.load(old); notice(w); const p = w.snapshot().problems.find(p => p.key === 'shelter'); assert.ok(!p.attempts.some(n => /late hut/.test(n.text)), 'only tries made before it was solved'); assert.equal(p.solved.how.process, RECIPES['lean-to'].process); assert.ok(p.attempts.length); assert.equal(w.snapshot().notes.at(-2).problem, RECIPES['lean-to'].why);
 });
