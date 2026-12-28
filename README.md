@@ -90,6 +90,12 @@ The AI button sets keys, models, and Local and Cloud. The rest is in `.env`: req
 
 The island saves to `data/island.json` every 30 seconds and when you stop the server.
 
+## Updates
+
+When it starts, and once a day after that, the game asks GitHub for the newest release. If it is newer than yours, a button at the top of the page links to it. Nothing is downloaded or installed for you. GitHub sees your network address, as with any web request, but the game sends nothing about you. `UPDATE_CHECK=0` in `.env` turns this off.
+
+To put out a new version, raise `version` in both `package.json` and `desktop/package.json`, build, then publish a GitHub release tagged to match, such as `v1.1.0`. Drafts and pre-releases aren't offered to players.
+
 ## Anonymous stats
 
 If the build has a reporting address, the game asks once whether you want to share anonymous stats. Nothing is sent unless you say yes, and you can change your mind at the bottom of the Stats tab. Saying no also forgets the random number that stood for your install. `DO_NOT_TRACK=1` in `.env` rules it out altogether.
@@ -137,6 +143,7 @@ The game reports to the address in `"heartbeat"` in `package.json`, which ends i
 | `src/world.js` | Island generation and pathfinding |
 | `src/mind.js` | AI prompts and reply checking |
 | `src/ai.js` | AI client, settings, throttling and backoff |
+| `src/updates.js` | Looks for a newer release on GitHub |
 | `src/heartbeat.js` | Anonymous stats, sent only if the player agrees |
 | `heartbeat/receiver.js` | Collects those stats and shows the totals |
 | `public/app.js` | The web UI, map and animals |

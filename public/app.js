@@ -55,6 +55,8 @@ function onState() {
   if (lastLog) { const big = S.log.filter(l => l.id > lastLog && ['discovery', 'era', 'birth', 'death', 'contact', 'animal'].includes(l.type)).at(-1); if (big) toast(big.type, big.text, big.who); }
   lastLog = top;
   setHTML($('isles'), S.sea.islands.map((x, i) => `<button data-isle="${i}" data-k="i${i}" aria-pressed="${i === island}">${esc(x.name)}<small>${x.people}${S.background?.[i] ? ', in background' : ' people'}</small></button>`).join(''));
+  $('update').hidden = !S.update;
+  if (S.update) { $('update').href = S.update.url; $('update').textContent = `Get version ${S.update.version}`; }
   $('date').title = `Day ${S.seasonDay} of ${S.seasonDays} in ${S.season.toLowerCase()}`;
   $('era').textContent = `${S.era}, ${String(S.temp).replace('-', '\u2212')}°C`;
   const h = Math.floor(S.hour), m = Math.floor((S.hour % 1) * 60);
@@ -240,7 +242,14 @@ function techPanel() {
   <h3>What failed</h3>${S.notes.length ? S.notes.slice().reverse().map(n => `<div class="idea">${names(cap(n.text))}</div>`).join('') : '<p class="empty">No failures recorded.</p>'}`;
 }
 // What it does, in numbers: what goes in and comes out, and which stats it changes.
-const does = (e, as) => `${as ? `<p><b>Counts as ${esc(as)}</b></p>` : ''}${e?.length ? `<ul class="does">${e.map(t => `<li>${esc(t).replace('-&gt;', '<span role="img" aria-label="makes">&rarr;</span>')}</li>`).join('')}</ul>` : ''}`;
+// "2x Meat (raw) + 1x Salt -> 2x Meat (preserved)" drawn as icons, each named when pointed at. A hover panel can't be pointed at, so there the names are written out.
+const swapLine = (t, named) => t.split(/( \+ | -> )/).map(part => {
+  if (part === ' -> ') return ' <span role="img" aria-label="makes">&rarr;</span> ';
+  const m = part.match(/^(\d+)x (.+)$/); if (!m) return esc(part);
+  const id = m[2].toLowerCase().replace(/ \((raw|boiled|unboiled)\)$/, '');
+  return named ? `<span class="part">${m[1]}x ${icon(id)}${esc(m[2])}</span>` : `<span class="part" data-item="${esc(id)}" data-name="${esc(m[2])}" role="img" aria-label="${esc(`${m[1]} ${m[2]}`)}" tabindex="0">${m[1]}x ${icon(id)}</span>`;
+}).join('');
+const does = (e, as, named) => `${as ? `<p><b>Counts as ${esc(as)}</b></p>` : ''}${e?.length ? `<ul class="does">${e.map(t => `<li>${t.includes(' -> ') ? swapLine(t, named) : esc(t)}</li>`).join('')}</ul>` : ''}`;
 const tech = r => `<details data-k="t-${esc(r.id)}"><summary>${pic(r.id, r.kind)}${esc(cap(r.id))}</summary><p>${esc(cap(r.desc))}.</p>${does(r.effects, r.as)}<p>${esc(cap(r.process))} ${r.needs.map(esc).join(' + ')}.</p><p class="soft">Discovered by ${names(r.by)} on day ${r.day}.</p></details>`;
 const LINE = { partner: '#b0375a', sweetheart: '#e58aa5', family: '#2c7fa3', friend: '#2f7a55', rival: '#cf6a10', other: '#c5d3c9' };
 const lineOf = r => r.label === 'partner' ? 'partner' : r.label === 'sweetheart' ? 'sweetheart' : ['parent', 'child', 'sibling'].includes(r.label) ? 'family' : /friend/.test(r.label) ? 'friend' : r.label === 'rival' ? 'rival' : 'other';
@@ -770,17 +779,17 @@ canvas.addEventListener('pointerdown', e => { pointer = { x: e.clientX, y: e.cli
 setInterval(showTip, 250);
 // ── details of whichever item is pointed at, tapped or reached with the keyboard
 let mouse = null;
-function aboutItem(id) {
-  const g = S.goods?.[id]; if (!g) return '';
+function aboutItem(id, name = goodsName(id)) {
+  const g = S.goods?.[id]; if (!g) return `<h4>${icon(id)}${cap(esc(name))}</h4>`;   // nobody has one yet, so there's only its name
   const some = (l, n = 6) => esc(l.slice(0, n).join(', ')) + (l.length > n ? ` and ${l.length - n} more` : ''), lines = [...g.uses.map(u => esc(cap(u))), ...(g.makes.length ? [`Making ${some(g.makes)}`] : []), ...(g.helps.length ? [`Helps to make ${some(g.helps)}`] : [])];
   const built = S.structures.filter(s => s.type === id).length;
-  return `<h4>${icon(id)}${cap(esc(goodsName(id)))}</h4>${g.desc ? `<p>${esc(cap(g.desc))}.</p>` : ''}${does(g.effects, g.as)}<h5>Discovered uses</h5>${lines.length ? `<ul>${lines.map(l => `<li>${l}</li>`).join('')}</ul>` : '<p>Nobody has found a use for it yet.</p>'}` +
+  return `<h4>${icon(id)}${cap(esc(name))}</h4>${g.desc ? `<p>${esc(cap(g.desc))}.</p>` : ''}${does(g.effects, g.as, true)}<h5>Discovered uses</h5>${lines.length ? `<ul>${lines.map(l => `<li>${l}</li>`).join('')}</ul>` : '<p>Nobody has found a use for it yet.</p>'}` +
     `<dl>${built ? `<dt>Built</dt><dd>${built}</dd>` : `<dt>In store</dt><dd>${S.stock[id] || 0} across the village</dd>`}${g.facts.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join('')}</dl>`;
 }
 function showItem() {
   // Lists are redrawn as the island changes, so look afresh at what is under the pointer.
   const under = mouse && document.elementFromPoint(mouse.x, mouse.y)?.closest?.('[data-item]'), focused = document.activeElement?.matches?.('[data-item]:focus-visible') ? document.activeElement : null;
-  const el = under || focused, box = $('about'), html = el && S && world ? aboutItem(el.dataset.item) : '';
+  const el = under || focused, box = $('about'), html = el && S && world ? aboutItem(el.dataset.item, el.dataset.name) : '';
   box.hidden = !html; if (!html) return;
   setHTML(box, html);
   const r = el.getBoundingClientRect(), w = box.offsetWidth, h = box.offsetHeight, edge = el.closest('aside')?.getBoundingClientRect().left ?? r.left, beside = edge - w - 10 >= 8;   // over the map, clear of the list

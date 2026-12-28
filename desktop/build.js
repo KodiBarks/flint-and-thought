@@ -7,6 +7,9 @@ import path from 'node:path';
 
 const here = import.meta.dirname, root = path.dirname(here);
 const { version, build } = JSON.parse(readFileSync(path.join(here, 'package.json')));
+// The game compares its own version with GitHub's newest release, so a mismatch would offer players an update they already have.
+const game = JSON.parse(readFileSync(path.join(root, 'package.json'))).version;
+if (game !== version) { console.error(`package.json says ${game} but desktop/package.json says ${version}. Make them match first.`); process.exit(1); }
 const work = mkdtempSync(path.join(os.tmpdir(), 'flint-build-')), app = path.join(work, 'app');
 mkdirSync(path.join(app, 'game'), { recursive: true });
 cpSync(path.join(here, 'shell'), app, { recursive: true });
