@@ -1,7 +1,9 @@
 import { PROVIDERS } from '../src/providers.js';
 import { influence, gifts } from '../src/influence.js';
 import { leadFor, spend, recall } from '../src/leads.js';
-import { fires, lighting, stoke, burnDown, kept } from '../src/fire.js';
+import { take, progress } from '../src/tasks.js';
+import { fires, fuel, reach, lighting, stoke, burnDown, kept } from '../src/fire.js';
+import { feels } from '../src/climate.js';
 import { effects, cosy } from '../src/originals.js';
 import { marry, SURNAMES } from '../src/family.js';
 import test from 'node:test';
@@ -207,7 +209,7 @@ for (const seed of [21, 22]) test(`island pair ${seed}: contact, language, money
   assert.equal(new Set(names).size, names.length, 'nobody shares a name');
   let met = 0, coinDay = 0, needDay = 0;
   // Long enough for both to reach bronze and to share some words, which takes some villages longer than others.
-  for (let i = 0; i < DAY * 65 || (i < DAY * 95 && !(s.islands.every(i => i.knows('bronze ingot')) && Object.keys(s.islands[0].tie.words).length >= 8)); i++) {
+  for (let i = 0; i < DAY * 65 || (i < DAY * 125 && !(s.islands.every(i => i.knows('bronze ingot')) && Object.keys(s.islands[0].tie.words).length >= 8)); i++) {
     s.tick();
     const [a, b] = s.islands;
     if (!met && a.tie.contact) { met = a.day; assert.ok(a.boat() || b.boat(), 'contact needs a boat'); assert.ok(understanding(a, a.villagers[0]) < 0.2); }
@@ -600,7 +602,7 @@ test('a closed trade says what it is waiting for', () => {
 });
 
 test('it is warm in summer and cold in winter, and work, walls, fire and clothes all keep people warm', async () => {
-  const { temperature, feels, comfort } = await import('../src/climate.js');
+  const { temperature, comfort } = await import('../src/climate.js');
   const s = new Sim({ seed: 9 }), v = s.villagers[0], at = (day, hour) => { s.tickNo = (day - 1) * DAY + hour * 6; return temperature(s); };
   for (let y = 0; y < 5; y++) { const [sp, su, au, wi] = [2, 5, 8, 11].map(d => at(y * 12 + d, 14)); assert.ok(su > sp && su > au && wi < sp && wi < au, `${[sp, su, au, wi]}`); assert.ok(at(y * 12 + 5, 14) > at(y * 12 + 5, 3)); }
   let last = at(1, 0); for (let t = 1; t < DAY * 8; t++) { s.tickNo = t; const n = temperature(s); assert.ok(Math.abs(n - last) < 1 || t === 1, 'no sudden jumps'); last = n; }
@@ -759,7 +761,7 @@ test('an item can say what it is and only the uses that have been discovered', (
 
 test('plentiful and useless things are not stockpiled, and thinkers look for a use', () => {
   const s = new Sim({ seed: 14 }), job = i => { s.buildBoard(); return s.board.find(j => j.key === `gather:${i}`); };
-  s.known.push('sharp flake', 'campfire'); s.stock = { stone: 1, latex: 0, stick: 30, berries: 200, coconut: 200 }; s.stores = {}; for (const v of s.villagers) v.inv = { 'sharp flake': 1 };
+  s.known.push('sharp flake', 'campfire', 'bronze knife'); s.stock = { stone: 1, latex: 0, stick: 30, berries: 200, coconut: 200 }; s.stores = {}; for (const v of s.villagers) v.inv = { 'sharp flake': 1, 'bronze knife': 1 };
   assert.ok(job('stone').prio > job('latex').prio, 'latex has no use yet'); s.stock.latex = 5; assert.equal(job('latex'), undefined, 'a sample is enough');
   const low = job('stone').prio; s.stock.stone = 8; assert.ok(job('stone').prio < low, 'less urgent as the pile grows'); s.stock.stone = 12; assert.equal(job('stone'), undefined);
   // A plan made earlier is dropped once there's plenty.
@@ -1155,3 +1157,89 @@ test('each cloud service gets its own key and is spoken to in its own way', asyn
   } finally { globalThis.fetch = real; }
 });
 
+test('latex waits for a bronze knife: nobody thinks of it, gathers it or needs it before then', () => {
+  const s = new Sim({ seed: 4 }), jobs = () => { s.board = null; return s.buildBoard() || s.board; }, tapping = () => [...(jobs().values?.() || jobs())].some(j => j.item === 'latex');
+  assert.ok(s.local('latex')); s.known.push('sharp flake', 'campfire', 'cordage', 'stone axe', 'bone pick', 'clay pot'); s.stock['sharp flake'] = 9;
+  assert.ok(s.accessible('plant fibre')); assert.ok(!s.materials().includes('latex')); assert.equal(s.resources().latex[0].can, false); assert.ok(!tapping());
+  s.stock.latex = 5; assert.ok(!s.materials().includes('latex'), 'latex from an older save is left alone too'); s.stock.latex = 0;
+  const v = s.adults()[0]; v.inv['sharp flake'] = 1; assert.equal(s.takeTool(v, 'cut', 2), false, 'a flake is not enough');
+  s.known.push('bronze knife'); s.stock['bronze knife'] = 1; assert.ok(s.materials().includes('latex')); assert.ok(s.takeTool(v, 'cut', 2)); s.stock['bronze knife'] = 1; assert.ok(tapping());
+});
+
+test('flint knives and axes sit between stone and bronze, and people swap up to them', () => {
+  const s = new Sim({ seed: 4 }), idea = (name, process, ingredients) => ({ name, purpose: 'cut better', process, ingredients }), v = s.adults()[0];
+  assert.ok(!s.frontier().some(r => r.late), 'they need a cutting edge first'); s.known.push('sharp flake', 'cordage'); s.stock['sharp flake'] = 1;
+  const next = s.frontier().map(r => r.id); assert.ok(next.includes('flint knife') && next.includes('flint axe'));
+  // Told apart from each other and from the stone and bronze ones.
+  assert.equal(s.judge(idea('flint knife', 'bind', { stick: 1, flint: 1, cordage: 1 }), 'flint knife').recipe?.id, 'flint knife'); assert.equal(s.judge(idea('hafted flint blade', 'bind', { bone: 1, flint: 1, hide: 1 }), 'flint knife').recipe?.id, 'flint knife');
+  assert.equal(s.judge(idea('flint axe', 'bind', { stick: 1, flint: 1, cordage: 1 }), 'flint axe').recipe?.id, 'flint axe'); assert.equal(s.judge(idea('stone axe', 'bind', { stick: 1, stone: 1, cordage: 1 }), 'stone axe').recipe?.id, 'stone axe');
+  // Whoever holds the lesser tool takes the better one, puts the old one back, and never swaps down.
+  s.known.push('stone axe', 'flint knife', 'flint axe'); s.stock = { 'flint knife': 1, 'flint axe': 1 }; s.stores = {}; v.inv = { 'sharp flake': 1, 'stone axe': 1 };
+  assert.ok(s.takeTool(v, 'cut') && s.takeTool(v, 'chop')); assert.deepEqual(Object.keys(v.inv).sort(), ['flint axe', 'flint knife']); assert.equal(s.stock['sharp flake'], 1);
+  assert.ok(s.takeTool(v, 'cut')); assert.ok(v.inv['flint knife'], 'no swapping back'); assert.equal(s.takeTool(v, 'cut', 2), false); assert.ok(!s.accessible('latex'), 'only bronze taps trees');
+  s.known.push('bronze knife'); s.stock['bronze knife'] = 1; assert.ok(s.takeTool(v, 'cut', 2) && v.inv['bronze knife']);
+  // A village that knows them makes them while there is flint, and falls back to stone when there is none.
+  const made = flint => { const t = new Sim({ seed: 4 }); t.known.push('campfire', 'sharp flake', 'cordage', 'stone axe', 'flint axe', 'flint knife'); for (const x of t.villagers) x.inv = {}; t.stock = { stick: 20, stone: 20, cordage: 20, 'sharp flake': 1, flint: flint ? 20 : 0 }; t.stores = {}; if (!flint) { for (const n of t.world.nodes) if (n.type === 'flint') n.amount = 0; t._local = null; } t.buildBoard(); return t.board.map(j => j.recipe); };
+  assert.ok(made(true).includes('flint axe') && made(true).includes('flint knife')); assert.ok(made(false).includes('stone axe') && !made(false).includes('flint axe'));
+  // Nobody's island drops back an age because these were added.
+  const o = new Sim({ seed: 4 }), of = e => Object.values(RECIPES).filter(r => r.era === e && !r.late).map(r => r.id); o.known = [...of(0), ...of(1).slice(0, 18), ...of(2).slice(0, 3)]; assert.equal(o.era, 2);
+});
+
+test('people without a home sleep round the fire, inside its warmth and each on their own patch', () => {
+  const s = new Sim({ seed: 4 }); s.known.push('campfire'); s.structures = []; for (const v of s.villagers) v.house = null;
+  assert.equal(s.byFire(s.villagers[0]), null, 'no fire, nothing to lie beside');
+  s.place('campfire', s.home); const f = s.structures.find(b => b.type === 'campfire'); f.fuel = 144;
+  for (const v of s.villagers) s.turnIn(v);
+  const beds = s.villagers.map(v => v.steps.find(p => p.do === 'sleep').at);
+  assert.equal(new Set(beds.map(b => `${b.x},${b.y}`)).size, beds.length, 'nobody lies on top of anybody');
+  for (const b of beds) { const d = Math.hypot(b.x - f.x, b.y - f.y); assert.ok(d > 1 && d <= reach(f), `${d} tiles away`); assert.ok(s.walkable(b.x, b.y) && s.dry(b.x, b.y)); }
+  // Six tiles away is warm beside a campfire, and no longer so once it is out.
+  const v = s.villagers[0]; v.steps = [{ do: 'play' }]; v.gear = {}; v.x = f.x + 6; v.y = f.y; const near = feels(s, v); v.x = f.x + 7; assert.ok(near > feels(s, v)); v.x = f.x + 6; f.fuel = 0; assert.ok(near > feels(s, v)); assert.equal(s.byFire(v), null);
+  // Anyone with a home still goes to it.
+  f.fuel = 144; s.place('hut', { x: s.home.x + 4, y: s.home.y }); const h = s.structures.find(b => b.type === 'hut'); v.house = h.id; s.turnIn(v); assert.equal(s.bed(v).id, h.id); assert.equal(v.steps.find(p => p.do === 'sleep').at, undefined);
+});
+
+test('while people sleep in the open, homes come first, and whoever builds one fetches what it needs', () => {
+  const s = new Sim({ seed: 4 }); s.aiOn = true; s.tickNo = 60; s.known.push('sharp flake', 'campfire', 'lean-to', 'carved figurine'); s.structures = []; s.place('campfire', s.home); s.structures[0].fuel = 144; for (const v of s.villagers) { v.house = null; v.steps = []; v.plan = []; for (const k in v.needs) v.needs[k] = 90; }
+  s.stock = { berries: 80, 'sharp flake': 4, stick: 4 }; s.stores = {}; s.buildBoard();
+  assert.ok(s.board.some(j => j.roof && j.short), 'offered before the materials are in'); assert.ok(s.board.find(j => j.key === 'gather:stick').prio > 4);
+  // Playthings leave the makings of a home alone; tools don't have to wait.
+  assert.equal(s.saved(s.recipe('carved figurine'), 'stick') - s.saved(s.recipe('lean-to'), 'stick'), 8); assert.equal(s.saved(s.recipe('sharp flake'), 'stone'), 0);
+  // Several take one on at once, though nobody had planned to, and never more than are needed.
+  s.prepare(); const on = () => s.villagers.filter(v => v.job === 'craft:lean-to' || v.task?.key === 'craft:lean-to'); assert.equal(on().length, 3); assert.ok(on().every(v => v.age >= 14 && /^Gathering .* to build a lean-to$/.test(v.doing)), on().map(v => v.doing).join());
+  // Left to it, they finish, with nobody telling them anything more.
+  for (let i = 0; i < 144 && !s.structures.some(b => b.type === 'lean-to'); i++) { s.tick(); s.asks.length = 0; s.prepare(); } assert.ok(s.structures.some(b => b.type === 'lean-to'));
+});
+
+test('materials are kept for whoever has the job, except from the fire', () => {
+  const s = new Sim({ seed: 4 }); s.aiOn = true; s.tickNo = 60; s.known.push('sharp flake', 'campfire', 'digging stick', 'cordage', 'lean-to', 'stone axe'); s.structures = []; s.place('campfire', s.home); const f = s.structures[0]; f.fuel = 144; s.place('lean-to'); for (const v of s.villagers) { v.house = s.structures[1].id; v.steps = []; v.plan = []; v.inv = {}; for (const k in v.needs) v.needs[k] = 90; }
+  const [a, b] = s.adults(), lean = { kind: 'craft', recipe: 'lean-to', key: 'craft:lean-to', text: 'Build a lean-to' }, dig = { kind: 'craft', recipe: 'digging stick', key: 'craft:digging stick', text: 'Make digging stick' };
+  s.stock = { 'sharp flake': 4, stick: 10, 'plant fibre': 1 }; s.stores = {};
+  assert.ok(take(s, a, lean)); assert.deepEqual(a.task.need, { stick: 8, 'plant fibre': 3 }); assert.equal(a.doing, 'Gathering stick to build a lean-to', 'the last six sticks belong to the fire');
+  const held = progress(s, a).parts; assert.deepEqual(held.map(p => [p.item, p.have, p.need]), [['stick', 4, 8], ['plant fibre', 1, 3]]);
+  // Nobody else can use them up, but anybody short fetches their own.
+  assert.equal(s.startJob(b, dig), false); assert.ok(take(s, b, dig)); assert.match(b.doing, /^Gathering stick to make digging stick/); assert.equal(s.snapshot().villagers.find(v => v.id === a.id).task.text, 'Build a lean-to');
+  assert.match(JSON.stringify(s.snapshot().goods.stick.facts), new RegExp(`4 by ${a.name} to build a lean-to`));
+  f.fuel = 0; assert.ok(s.startJob(s.adults()[2], { kind: 'feed', key: 'feed', text: 'Light the fire again' }), 'the fire may have them'); f.fuel = 144;
+  // Meals and sleep don't end the job, and it is saved with the island.
+  s.finish(a); assert.ok(a.task); assert.equal(Sim.load(JSON.parse(JSON.stringify(s))).villagers.find(v => v.id === a.id).task.key, 'craft:lean-to');
+  s.add('stick', 20); s.add('plant fibre', 3); a.steps = []; assert.ok(s.carryOn(a)); assert.equal(a.job, 'craft:lean-to'); assert.equal(a.task, null, 'nothing is held once it is in their hands');
+  // Falling ill, or never getting round to it, lets go of everything.
+  for (const end of [v => { v.sick = { name: 'x', cause: 'x', day: 1 }; }, () => { s.tickNo += 144; }]) { s.tickNo = 60; b.sick = false; s.stock = {}; s.stores = {}; s.finish(b); b.task = null; assert.ok(take(s, b, lean)); end(b); s.finish(b); s.tickNo = Math.floor(s.tickNo / 144) * 144 + 60; assert.equal(s.carryOn(b), false); assert.equal(b.task, null); }
+});
+
+test('a missing tool or part is made on the way to the job', () => {
+  const s = new Sim({ seed: 4 }); s.aiOn = true; s.tickNo = 60; s.known.push('sharp flake', 'campfire', 'cordage', 'stone axe'); s.structures = []; s.place('campfire', s.home); s.structures[0].fuel = 144; for (const v of s.villagers) v.inv = {}; const v = s.adults()[0]; s.stock = {}; s.stores = {}; const did = new Set();
+  assert.ok(take(s, v, { kind: 'craft', recipe: 'stone axe', key: 'craft:stone axe', text: 'Make stone axe' }));
+  for (let i = 0; i < 600 && !s.stock['stone axe'] && !v.inv['stone axe']; i++) { s.tickNo = 60; for (const k in v.needs) v.needs[k] = 90; did.add(v.doing); if (v.steps[0]) { const x = v.steps[0]; if (s.runStep(v, x) && v.steps[0] === x) v.steps.shift(); } else { s.finish(v); s.carryOn(v); } if (v.task) v.task.since = v.task.last = 60; }
+  assert.ok(s.stock['stone axe'] || v.inv['stone axe'], [...did].join('; ')); assert.ok([...did].some(d => /^Gathering plant fibre to make stone axe/.test(d)) && [...did].some(d => /^Making cordage/.test(d)), [...did].join('; '));
+});
+
+test('a campfire can be built from logs, and burns them when sticks run short', () => {
+  const s = new Sim({ seed: 4 }), v = s.adults()[0]; s.structures = []; s.known.push('sharp flake', 'stone axe'); s.stock = { log: 5 }; s.stores = {};
+  assert.equal(s.judge({ name: 'fire drill', purpose: 'make fire', process: 'rub', ingredients: { log: 4 } }, 'campfire').recipe?.id, 'campfire'); s.known.push('campfire');
+  assert.ok(s.startJob(v, { kind: 'craft', recipe: 'campfire', key: 'craft:campfire', text: 'Build a campfire' })); assert.equal(s.stock.log, 1);
+  s.stock = { log: 3, stick: 4 }; assert.deepEqual(fuel(s, 144), { log: 2 }); s.stock = { log: 3, stick: 30 }; assert.ok(fuel(s, 144).stick); s.stock = { log: 9, stick: 30 }; assert.ok(fuel(s, 144).log);
+  // It is seen to before it goes out, not after.
+  s.finish(v); s.place('campfire', s.home); const f = s.structures.at(-1); f.fuel = 20; s.tickNo = 60; s.buildBoard(); assert.ok(s.board.find(j => j.kind === 'feed').urgent); f.fuel = 60; s.buildBoard(); assert.ok(!s.board.find(j => j.kind === 'feed').urgent);
+});

@@ -152,6 +152,8 @@ function rockChip() { return p('M8 19 10 14 14 13 16 19Z', '#dedbd0'); }
 ART['fire logs'] = bar('M4 20 20 17M4 17 20 20', DARK, 2);      // the map draws moving flames on top of these
 ART.bow = thin('M8 2.5 5.5 12 8 21.5', '#e8dfc4', 1.2) + p('M7 1.5Q20 5 20 12Q20 19 7 22.5L6.6 20.6Q16.6 17.5 16.6 12Q16.6 6.5 6.6 3.4Z', WOOD) + bar('M2 12H19', STRAW, 1.1) + p('M18.5 9 23.3 12 18.5 15Z', GREY);
 Object.assign(ART, { flint: p('M3 16 6 8 12 4 19 7 21 14 16 20 8 20Z', '#4b525c') + flat('M7 9 12 5.5 13 11 8.5 14Z', '#8b96a3') + thin('M13 11 18.5 9M13 11 14 18', '#aab4bf', 1), 'iron chunk': p('M3 15 5 8 10 5 15 6.5 20 9 21 16 16 20 7 19.5Z', '#8a5a48') + [[9, 10, 1.5], [15, 11, 1.8], [11, 15.5, 1.7], [17, 16, 1.1]].map(a => dot(...a, '#c9803f')).join('') + thin('M6 9.5 10 7', '#d8b7a6', 1.2),
+  'flint knife': bar('M4 20.5 10 14.5', WOOD, 2.4) + p('M9 12.5 13 5 20 2 19.5 9 12.5 15.5Z', '#4b525c') + flat('M12 11.5 14.3 6.6 18.3 4.3 15 9.5Z', '#8b96a3') + thin('M7.2 14.8 10 17.6M8.8 13.2 11.6 16', STRAW, 1.5),
+  'flint axe': axe('#4b525c') + flat('M13 5.6Q16.5 3.8 18.6 6L15 8.2Z', '#8b96a3') + thin('M10.2 9 13.4 12.2M11.8 7.4 15 10.6', STRAW, 1.5),
   'flint and iron': p('M2 19 4 13 9 11 12 15 10 20 5 21.5Z', '#4b525c') + flat('M5 14 8.5 12.5 9 16 6 17.5Z', '#8b96a3') + p('M13 9 16 4 21 5 22 10 18 13Z', '#8a5a48') + thin('M12 8.5 9.5 5.5M10.5 10 6.5 8.5M14.5 14.5 16 18M13 12.5 18 16', GOLD, 1.5) });
 Object.assign(ART, { hunter: ART.bow, woodcutter: ART['iron axe'], miner: ART['iron pick'], toolmaker: ART.hammer, healer: ART['herbal medicine'], trader: ART['sailing ship'], thinker: thought, sea: ART['sailing ship'], idea: thought, build: ART.hut, home: ART.hut, sick: thermometer, latexTree: gum });
 

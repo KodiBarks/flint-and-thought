@@ -200,7 +200,8 @@ function homeLine(v) {
 // What they have planned next, in order. The same thing several times running is one line.
 function queueList(v) {
   const l = []; for (const t of v.queue) if (l.at(-1)?.t === t) l.at(-1).n++; else l.push({ t, n: 1 });
-  return `<p><b>Coming up:</b>${l.length ? '' : v.asleep ? ' will plan the day while asleep' : ' nothing yet, will decide after this'}</p>${l.length ? `<ol class="queue">${l.map(({ t, n }) => `<li>${names(cap(t))}${n > 1 ? ` <span class="soft">${n} times</span>` : ''}</li>`).join('')}</ol>` : ''}`;
+  const t = v.task, busy = t ? `<p><b>Seeing through:</b> ${names(t.text)}</p><ul class="queue">${t.parts.map(p => `<li>${esc(goodsName(p.item))}: ${p.have} of ${p.need} set aside</li>`).join('')}</ul>` : '';
+  return `${busy}<p><b>Coming up:</b>${l.length ? '' : v.asleep ? ' will plan the day while asleep' : ' nothing yet, will decide after this'}</p>${l.length ? `<ol class="queue">${l.map(({ t, n }) => `<li>${names(cap(t))}${n > 1 ? ` <span class="soft">${n} times</span>` : ''}</li>`).join('')}</ol>` : ''}`;
 }
 // Relatives by generation, living and remembered. Everyone living can be clicked.
 function familyTree(v) {
@@ -585,7 +586,7 @@ function draw(now) {
     const lit = S.structures.some(s => s.type === 'electric lights');
     for (const s of S.structures) if (['campfire', 'kiln', 'bloomery', 'forge', 'electric lights', 'blast furnace', 'cookhouse'].includes(s.type) || lit) {
       if (s.lit === false) continue;
-      const px = (s.x + .5) * P, py = (s.y + .5) * P, r = (s.type === 'campfire' ? 90 : 60) + Math.sin(now / 160 + s.id) * 4, g = ctx.createRadialGradient(px, py, 2, px, py, r);
+      const px = (s.x + .5) * P, py = (s.y + .5) * P, r = (s.type === 'campfire' ? 6.5 * P : 60) + Math.sin(now / 160 + s.id) * 4, g = ctx.createRadialGradient(px, py, 2, px, py, r);
       g.addColorStop(0, `rgba(255,196,92,${dark * .9})`); g.addColorStop(1, 'rgba(255,170,60,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(px, py, r, 0, 7); ctx.fill();
     }
   }
@@ -712,12 +713,16 @@ function features(v, p, x, y, s, now) {
   ctx.lineWidth = .7; ctx.beginPath(); if (v.sick) ctx.arc(0, -4.6, 1.3, Math.PI + .5, -.5); else ctx.arc(0, -6.7, 1.4, .5, Math.PI - .5); ctx.stroke();
   ctx.restore();
 }
+// Sleepers out in the open lie on their side, some facing each way, breathing slowly. Indoors nobody is drawn at all.
 function person(v, p, now) {
   const s = v.age < 14 ? .55 + v.age / 40 : 1, riding = v.ride && p.moving;
   if (riding) { if (v.ride === 'car') art('motor car', p.x, p.y + 6, 32); else beast(ctx, 'horse', p.x, p.y + 3, Math.sin(now / 70 + v.id), p.tx < p.x); }
   const bob = riding ? 11 : p.moving ? Math.abs(Math.sin(now / 110 + v.id)) * 2.5 : 0, x = p.x, y = p.y - bob;
-  ctx.fillStyle = '#0003'; ctx.beginPath(); ctx.ellipse(p.x, p.y + 9 * s, 7 * s, 3 * s, 0, 0, 7); ctx.fill();
-  if (v.id === selected) { ctx.strokeStyle = '#ffd36b'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.ellipse(p.x, p.y + 9 * s, 12, 6, 0, 0, 7); ctx.stroke(); }
+  const lying = v.asleep && !p.moving && !v.wading, side = v.id % 2 ? 1 : -1;
+  ctx.fillStyle = '#0003'; ctx.beginPath(); ctx.ellipse(p.x, p.y + 9 * s, (lying ? 14 : 7) * s, (lying ? 4 : 3) * s, 0, 0, 7); ctx.fill();
+  if (v.id === selected) { ctx.strokeStyle = '#ffd36b'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.ellipse(p.x, p.y + 9 * s, lying ? 18 * s : 12, lying ? 8 : 6, 0, 0, 7); ctx.stroke(); }
+  ctx.save();
+  if (lying) { ctx.translate(p.x, p.y + 4 * s); ctx.rotate(side * Math.PI / 2); ctx.scale(1 + Math.sin(now / 900 + v.id) * .03, 1); ctx.translate(-p.x, -p.y + 2.5 * s); }
   const hair = v.age > 55 ? '#c9ccc9' : HAIR[v.look.hair];
   ctx.strokeStyle = '#10302f'; ctx.lineWidth = 1;
   ctx.fillStyle = COAT[v.trade] || '#8fb39f'; ctx.beginPath(); ctx.roundRect(x - 6 * s, y - 4 * s, 12 * s, 14 * s, 5 * s); ctx.fill(); ctx.stroke();
@@ -726,7 +731,8 @@ function person(v, p, now) {
   ctx.fillStyle = SKIN[v.look.skin]; ctx.beginPath(); ctx.arc(x, y - 9 * s, 5.8 * s, 0, 7); ctx.fill(); ctx.stroke();
   ctx.fillStyle = hair; ctx.beginPath(); ctx.arc(x, y - 10.5 * s, 5.9 * s, Math.PI, 0); ctx.fill();
   features(v, p, x, y, s, now);
-  wear(ctx, v.trade, 'hat', x, y, s);
+  if (!lying) wear(ctx, v.trade, 'hat', x, y, s);
+  ctx.restore();
   if (!v.asleep && !v.wading) wear(ctx, v.trade, 'tool', x, y, s);
   // Waist deep, with ripples spreading out.
   if (v.wading) {
@@ -736,7 +742,7 @@ function person(v, p, now) {
   // Whatever they're carrying goes in front of them.
   const held = !v.asleep && Object.keys({ ...v.bag })[0]; if (held) art(held, x - 6 * s, y + 4 * s, 13 * s);
   const mark = v.asleep ? 'sleep' : v.sick ? 'ill' : /^Experiment/.test(v.doing) ? 'test' : /^Ponder/.test(v.doing) ? 'think' : '';
-  if (mark) moodMark(mark, x + 11 * s, y - 18 * s, now);
+  if (mark) moodMark(mark, x + (lying ? side * 13 : 11) * s, y - (lying ? 7 : 18) * s, now);
 }
 let said = [];   // where names and speech were last drawn on the map, and whose they are
 function bubble(text, x, y, w, clear, id) {

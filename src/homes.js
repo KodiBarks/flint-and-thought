@@ -116,6 +116,8 @@ export function nightAtHome(sim) {
   }
 }
 
+// How many people have no home at all.
+export const roofless = sim => sim.villagers.filter(v => v.house == null).length;
 export const empties = sim => houses(sim).filter(s => !residents(sim, s).length);
 // Buildings the village could do without: empty homes beyond a couple of spares, smallest first,
 // and any more plots, pens or cars than there are people for.

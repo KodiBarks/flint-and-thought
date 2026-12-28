@@ -50,7 +50,7 @@ On the island you are viewing, each villager gets their own call, which plans th
 
 ## Two islands
 
-Ember Isle has no tin, sulphur or lodestone. Tide Isle has no copper, saltpetre or latex. Bronze needs copper and tin, so somebody must build a canoe and find the other people.
+Ember Isle has no tin, sulphur or lodestone. Tide Isle has no copper, saltpetre or latex. Bronze needs copper and tin, so somebody must build a canoe and find the other people. Until then, flint knives and axes are the best blades there are. Latex can only be tapped with a bronze knife.
 
 - **Language.** Each island speaks its own. Early deals get misunderstood and ideas are hard to explain. Every voyage agrees a word or two, until the islands settle on a common tongue.
 - **Money.** Trade begins as barter. When uneven swaps leave enough debts, people start looking for something better, and coins can be invented. If barter stays fair, money never appears.
@@ -58,9 +58,11 @@ Ember Isle has no tin, sulphur or lodestone. Tide Isle has no copper, saltpetre 
 
 ## Weather and warmth
 
-The temperature follows the seasons, from about 26°C on a summer afternoon to well below freezing on a winter night, and each day varies a little. The map changes too: blossom in spring, orange and gold trees in autumn, snow in winter. Everyone has a warmth level. Working, being indoors, standing by a fire, warm clothes and a proper bed all raise it. Cold people go to warm up by themselves, and those who can't lose health and fall ill more easily.
+The temperature follows the seasons, from about 26°C on a summer afternoon to well below freezing on a winter night, and each day varies a little. The map changes too: blossom in spring, orange and gold trees in autumn, snow in winter. Everyone has a warmth level. Working, being indoors, standing by a fire, warm clothes and a proper bed all raise it. Cold people go to warm up by themselves, and those who can't lose health and fall ill more easily. A campfire warms everyone within six tiles, and people without a home sleep on the ground around it. While anyone has no roof, building one comes before everything but the fire and serious hunger: up to three go up at once, and the next grown-up free takes one on without waiting for the AI.
 
-Fires need wood. A campfire burns day and night, one stick keeps it going for three hours and a log for twelve, and it holds a day's worth. Having no fire is always critical: the next person free sees to it at once, without waiting for the AI, and the last few sticks are never used for anything else. Until an island discovers fire, every mention of fire, cooking or burning on its pages reads "??????". If nobody brings more, it goes out: no warmth, no cooked food and no boiled water until it's lit again. Rubbing sticks takes two hours. Flint and lumps of iron lie on the ground, and struck together they do it in twenty minutes. Cookhouses, kilns, furnaces and home hearths are only lit when used, for one stick or log each time.
+Whoever takes on something to build, make or try out keeps its materials for that job, fetches whatever is missing, makes any tool or part it needs, and then finishes it, carrying on after meals and sleep. Nobody else can use what's set aside, except for the fire. If they fall ill or don't get to it for most of a day, it's free for others again.
+
+Fires need wood. A campfire burns day and night, built from sticks or logs. One stick keeps it going for three hours and a log for twelve, and it holds a day's worth. A fire about to go out, or no fire at all, is always critical: the next person free sees to it at once, without waiting for the AI, and the last few sticks are never used for anything else. Until an island discovers fire, every mention of fire, cooking or burning on its pages reads "??????". If nobody brings more, it goes out: no warmth, no cooked food and no boiled water until it's lit again. Rubbing sticks takes two hours. Flint and lumps of iron lie on the ground, and struck together they do it in twenty minutes. Cookhouses, kilns, furnaces and home hearths are only lit when used, for one stick or log each time.
 
 ## Animals and transport
 
@@ -136,6 +138,7 @@ The game reports to the address in `"heartbeat"` in `package.json`, which ends i
 | --- | --- |
 | `server.js` | Web server, live updates, saving |
 | `src/sim.js` | Needs, jobs, trades, families, experiments |
+| `src/tasks.js` | Seeing a job through: setting materials aside and fetching what's missing |
 | `src/climate.js` | Temperature and warmth |
 | `src/roads.js` | Counting trips and laying roads |
 | `src/river.js` | Wading and bridges |

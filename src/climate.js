@@ -1,6 +1,6 @@
 // The weather, and what it does to people.
 import { inside, homeOf } from './homes.js';
-import { fires } from './fire.js';
+import { fires, reach } from './fire.js';
 export { fires };
 
 export const SEASON_DAYS = 3;
@@ -23,7 +23,7 @@ const WORK = new Set(['gather', 'craft', 'road', 'dismantle', 'burn', 'feed', 'l
 // How warm it feels to somebody: the air, plus what they wear, what they're doing and where they are.
 export function feels(sim, v, air = temperature(sim), hot = fires(sim)) {
   const step = v.steps[0]?.do, indoors = inside(sim, v) != null, bed = step === 'sleep' && v.gear.bed ? 3 : 0;
-  return air + (v.gear.clothing ? 4 + 3 * (sim.recipe(v.gear.clothing)?.value || 1) : 0) + (WORK.has(step) ? 5 : 0) + (indoors ? 9 : 0) + bed + (hot.some(f => Math.hypot(f.x - v.x, f.y - v.y) <= 3) ? 11 : 0);
+  return air + (v.gear.clothing ? 4 + 3 * (sim.recipe(v.gear.clothing)?.value || 1) : 0) + (WORK.has(step) ? 5 : 0) + (indoors ? 9 : 0) + bed + (hot.some(f => Math.hypot(f.x - v.x, f.y - v.y) <= reach(f)) ? 11 : 0);
 }
 // Comfortable from 16 degrees up; at 8 below, there's no warmth left to find.
 export const comfort = t => Math.max(0, Math.min(100, (t + 8) / 24 * 100));

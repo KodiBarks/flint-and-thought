@@ -2,7 +2,7 @@
 import { temperature } from './climate.js';
 import { at as goodsAt } from './stores.js';
 import { called, fullName, familyTrades } from './family.js';
-import { homeOf, unwelcome, homeName, residents } from './homes.js';
+import { homeOf, roofless, unwelcome, homeName, residents } from './homes.js';
 import { TRADES, PROCESSES, ERAS } from './items.js';
 import { label } from './food.js';
 import { real } from './originals.js';
@@ -18,6 +18,8 @@ const word = n => n > 70 ? 'good' : n > 40 ? 'fair' : n > 20 ? 'low' : 'desperat
 const AHEAD = 6, OVERNIGHT = 9;   // actions each villager plans in their own call, by day and while asleep
 const holding = new WeakMap();   // island -> villagers holding up time who have not been asked yet
 
+// Said only while people sleep outside and somebody knows how to build.
+const roofs = s => { const n = roofless(s), h = n && s.knownRecipes().filter(r => r.home).sort((a, b) => a.home - b.home)[0]; return h ? ` ${n} ${n > 1 ? 'people sleep' : 'person sleeps'} in the open, so gathering ${h.needs.map(x => x.any[0]).join(' and ')} to build a ${h.id} comes next, whatever their trade.` : ''; };
 export class Mind {
   constructor(ai, sim) {
     this.ai = ai; this.sim = sim; this.waiting = [];
@@ -172,18 +174,18 @@ export class Mind {
     };
     const duty = whole && date && leader(s) ? agenda(s) : null;
     const hh = Math.floor(s.hour), out = whole ? await this.ai.json(
-      `You control a whole survival village. For every person listed, plan their next day as ${ahead} actions in order, using only the action codes given. They eat, drink and sleep by themselves, so never plan those. If the village is short of food, gathering it matters most.
+      `You control a whole survival village. For every person listed, plan their next day as ${ahead} actions in order, using only the action codes given. They eat, drink and sleep by themselves, so never plan those. If the village is short of food, gathering it matters most.${roofs(s)} Whoever takes on building or making something fetches what is missing, keeps it for that job and then finishes it, so choose the job itself rather than gathering for it.
 Everyone works mostly at their own trade, talks to somebody by name once or twice, and ends the day with TALK or PLAY. Spread people over the jobs. At most two people ponder a new invention.
 Reply with only a JSON object: {"plans": {"<name>": "<${ahead} codes separated by commas>", ...}${Object.keys(choices).length || people.some(v => v.asking) ? ', "trades": {"<name>": "<trade>"} for people asked to choose, each a different one' : ''}${duty ? ', "focus": "<code of the one thing their leader asks the village to put first>", "law": "<code of a new law their leader makes, only if it is really needed, otherwise none>"' : ''}}. Example of one plan: "J3, J3, TALK Name, J5, J3, J1, TALK Other, PLAY". Plan for exactly ${people.length === 1 ? 'this 1 person' : `these ${people.length} people`} and nobody else, even if others are mentioned: ${people.map(v => called(s, v)).join(', ')}.`,
       `${this.scene()}\n\nACTIONS\nREST, PLAY, HOME, ${people.some(v => v.age < 14) ? 'LEARN (children under 14 only), ' : ''}TALK <name>\n${jobs.map((j, i) => `J${i + 1} ${j.text} (${TRADES[j.trade].label})`).join('\n')}\n\n${duty ? `WHAT THE LEADER COULD ASK FOR\n${duty.map((c, i) => `P${i + 1} ${c.title}. ${c.text}`).join('\n')}\n${bill(s).join('\n')}\n\n` : ''}EVERYONE\n${people.map(line).join('\n')}`,
       { maxTokens: 220 + people.length * 75, temperature: 0.7, kind: 'island' }) : await this.ai.json(
       `You control one villager of a survival village. Decide as they would, from their needs, character, trade and friendships. Plan their next ${ahead} actions in order, using only the action codes given. Each job takes one to three hours, and a chat or play about one hour.
-They eat, drink and sleep by themselves when they need to, so never plan those. If the village is short of food, gathering it matters most.
+They eat, drink and sleep by themselves when they need to, so never plan those. If the village is short of food, gathering it matters most.${roofs(s)} Whoever takes on building or making something fetches what is missing, keeps it for that job and then finishes it, so choose the job itself rather than gathering for it.
 By day (05:30 to 18:00) work mostly at your own trade, with one TALK to somebody by name. In the evening (18:00 to 21:30) mostly TALK and PLAY. Talk to new people as well as friends; lonely people TALK first.
 Example by day: ${slow ? '"J3, TALK Name, J3, J5"' : '["J3", "TALK Name", "J3", "J5"]'}. Example in the evening: ${slow ? '"TALK Name, PLAY, TALK Other, PLAY"' : '["TALK Name", "PLAY", "TALK Other", "PLAY"]'}.
 Ponder a new invention only once in a plan. Prefer jobs that nobody else is on or planning; a job may be repeated. If asked to choose a trade, prefer one nobody does; if all are taken, follow what they feel drawn to.
 Reply with only a JSON object: {"do": ${slow ? `"<${ahead} codes separated by commas>"` : `["<code>", ... ${ahead} codes]`}, "thought": "<first-person, in character, max ${slow ? 7 : 12} words>"}. Add "goal": "<personal ambition, max 8 words>" only if asked to give one, and "trade": "<trade>" only if asked to choose one.`,
-      `${this.scene()}\nThe time is ${String(hh).padStart(2, '0')}:${String(Math.floor(s.hour % 1 * 60)).padStart(2, '0')}.${asleep ? ' They are asleep. Plan their whole day from when they wake at 05:30, ending with company in the evening.' : s.hour >= 17.5 ? ' It is evening, time for company.' : ' It is daytime.'}\n\nACTIONS\nREST, PLAY, HOME, ${people.some(v => v.age < 14) ? 'LEARN (children under 14 only), ' : ''}TALK <name>\n${jobs.map((j, i) => `J${i + 1} ${j.text} (${TRADES[j.trade].label}${j.busy ? `, ${j.busy} on it` : ''}${others(j.key) ? `, ${others(j.key)} planning it` : ''})`).join('\n')}\n\nYOU ARE\n${people.map(line).join('\n')}\n\n${people.map(ask).join('\n')}`,
+      `${this.scene()}\nThe time is ${String(hh).padStart(2, '0')}:${String(Math.floor(s.hour % 1 * 60)).padStart(2, '0')}.${asleep ? ' They are asleep. Plan their whole day from when they wake at 05:30, ending with company in the evening.' : s.hour >= 17.5 ? ' It is evening, time for company.' : ' It is daytime.'}\n\nACTIONS\nREST, PLAY, HOME, ${people.some(v => v.age < 14) ? 'LEARN (children under 14 only), ' : ''}TALK <name>\n${jobs.map((j, i) => `J${i + 1} ${j.text} (${TRADES[j.trade].label}${j.short ? ', some materials still to fetch' : ''}${j.busy ? `, ${j.busy} on it` : ''}${others(j.key) ? `, ${others(j.key)} planning it` : ''})`).join('\n')}\n\nYOU ARE\n${people.map(line).join('\n')}\n\n${people.map(ask).join('\n')}`,
       { maxTokens: 260, temperature: 0.7, kind: 'plan' });
     if (duty) setFocus(s, duty[parseInt(String(out.focus || '').replace(/\D/g, '')) - 1]?.key);
     if (duty) enact(s, out.law);

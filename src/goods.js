@@ -5,6 +5,7 @@ import { variant, choices, lasts, rotten } from './food.js';
 import { RAW_RISK } from './illness.js';
 import { weight } from './stores.js';
 import { plenty, idle } from './supply.js';
+import { reserved } from './tasks.js';
 import { BURNS } from './fire.js';
 import { effects } from './originals.js';
 
@@ -44,6 +45,7 @@ export function about(sim, id) {
   } else if (rotten(id)) facts.push(['Risk', 'often makes people ill, so only the starving eat it']);
   if (id === 'water') facts.push(sim.boils() ? ['Safe', 'yes, the village boils it before drinking'] : ['Risk', 'can give people water fever unless it is boiled']);
   if (r?.kind !== 'structure' && weight(id) > 1) facts.push(['Weight', 'heavy, counts double when carried']);
+  const held = reserved(sim, id); if (held.length) facts.push(['Reserved', held.map(h => `${h.have} by ${h.by} to ${h.text[0].toLowerCase()}${h.text.slice(1)}`).join('; ')]);
   if (idle(sim).includes(id)) facts.push(['Supply', 'more than enough; thinkers are looking for a use']);
   else if (!rotten(id) && r?.kind !== 'structure' && plenty(sim, id)) facts.push(['Supply', 'plenty, so nobody is in a hurry for more']);
   const found = sim.discoveries?.[id]; if (found) facts.push(['Discovered', `by ${found.by} on day ${found.day}`]);

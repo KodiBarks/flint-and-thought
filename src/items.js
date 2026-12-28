@@ -9,7 +9,7 @@ export const RAW = {
   'plant fibre': { desc: 'long tough strands from reeds, can be twisted or woven', node: 'reeds', cap: 'cut', trade: 'forager' },
   'herbs':       { desc: 'bitter leaves that soothe pain and flavour drinks', node: 'herb', cap: 'cut', trade: 'healer' },
   'wild grain':  { desc: 'edible seeds that sprout when they fall on soil, hard to chew raw', node: 'grain', cap: 'cut', trade: 'farmer', food: 8 },
-  'latex':       { desc: 'milky sticky sap that dries stretchy', node: 'latex', cap: 'cut', trade: 'woodcutter' },
+  'latex':       { desc: 'milky sticky sap that dries stretchy', node: 'latex', cap: 'cut', lvl: 2, trade: 'woodcutter' },   // a flake only scratches the bark
   'log':         { desc: 'strong thick timber, burns long, can be hollowed or stacked', node: 'tree', cap: 'chop', trade: 'woodcutter' },
   'clay':        { desc: 'soft sticky earth, holds any shape, goes hard in fire', node: 'clay', cap: 'dig', trade: 'miner' },
   'sand':        { desc: 'fine hard grains, said to melt in extreme heat, abrasive', node: 'sand', cap: 'dig', trade: 'miner' },
@@ -74,7 +74,7 @@ function R(era, id, process, needs, trade, why, x = {}) {
 
 // ── Stone Age
 R(0, 'sharp flake', 'strike', 'stone|flint:2', 'toolmaker', 'Nothing we have can cut. Our hands and teeth are not enough.', { kind: 'tool', caps: { cut: 1, hunt: 0.5 }, qty: 2, desc: 'a keen stone edge for cutting, and for hunting at close quarters', words: 'knife blade edge cutter scraper chopper' });
-R(0, 'campfire', 'rub', 'stick:4', 'builder', 'Nights are cold and dark, and raw flesh makes us ill.', { kind: 'structure', heat_out: 1, max: 1, desc: 'warmth and light, moderate heat', words: 'fire flame drill hearth' });
+R(0, 'campfire', 'rub', 'stick|log:4', 'builder', 'Nights are cold and dark, and raw flesh makes us ill.', { kind: 'structure', heat_out: 1, max: 1, desc: 'warmth and light, moderate heat', words: 'fire flame drill hearth' });
 R(0, 'flint and iron', 'strike', 'flint:1, iron chunk:1', 'toolmaker', 'When the fire goes out, it takes an age of rubbing sticks to light it again.', { kind: 'tool', caps: { light: 1 }, desc: 'throws sparks that light a fire quickly', words: 'fire starter striker spark flint steel lighter' });
 R(0, 'digging stick', 'carve', 'stick:1', 'toolmaker', 'The earth is too firm to dig with fingers.', { kind: 'tool', caps: { dig: 1 }, cap: 'cut', desc: 'a hardened point for digging', words: 'dig shovel spade hoe' });
 R(0, 'fishing spear', 'carve', 'stick:1', 'toolmaker', 'Fish swim in the shallows but slip through our hands.', { kind: 'tool', caps: { fish: 1 }, cap: 'cut', desc: 'a barbed stick for spearing fish', words: 'fish harpoon barb' });
@@ -93,6 +93,9 @@ R(0, 'carved figurine', 'carve', 'log|stick|bone:1', 'storyteller', 'We have not
 R(0, 'bone pick', 'bind', 'stick:1, bone:1, cordage:1', 'toolmaker', 'Strange coloured rocks lie inside the hills but we cannot break them out.', { kind: 'tool', caps: { mine: 1 }, desc: 'prises ore from rock', words: 'pick pickaxe mine mattock' });
 
 // ── Neolithic
+// `late`: added to the game after others had played on, so it doesn't count towards an age and no saved island slips back into an earlier one.
+R(1, 'flint knife', 'bind', 'stick|bone:1, flint:1, cordage|hide:1', 'toolmaker', 'A bare flake is awkward to grip, cuts our fingers and soon snaps.', { kind: 'tool', caps: { cut: 1.5 }, cap: 'cut', late: true, desc: 'a keen flint blade in a handle, quicker and longer lasting than a flake', words: 'knife blade dagger' });
+R(1, 'flint axe', 'bind', 'stick:1, flint:1, cordage:1', 'toolmaker', 'Our axes are blunt lumps of stone, and one tree takes half the day.', { kind: 'tool', caps: { chop: 1.5 }, cap: 'cut', late: true, desc: 'a ground flint head that bites deeper than plain stone', words: 'axe hatchet chop adze' });
 R(1, 'garden plot', 'plant', 'wild grain:3', 'farmer', 'We walk far for food that grows wherever it pleases.', { kind: 'structure', cap: 'dig', farm: true, per: 5, desc: 'grain grows by the village', words: 'farm garden field crop sow seed' });
 R(1, 'clay pot', 'heat', 'clay:2', 'crafter', 'We have nothing rigid to store or boil things in.', { kind: 'container', caps: { hold: 1, boil: 1 }, heat: 1, desc: 'a fired vessel', words: 'pot jar bowl vessel pottery' });
 // A way of doing things rather than an object: nothing to make or carry, just a pot and a fire.
@@ -135,7 +138,7 @@ R(2, 'tin ingot', 'heat', 'tin ore:2, charcoal:1', 'toolmaker', 'The heavy dark 
 R(2, 'bronze ingot', 'heat', 'copper ingot:2, tin ingot:1', 'toolmaker', 'Copper alone bends too easily to be a good tool.', { heat: 2, qty: 3, desc: 'hard durable alloy', words: 'bronze alloy' });
 R(2, 'bronze pick', 'hammer', 'bronze ingot:1, stick:1', 'toolmaker', 'Some rock is too hard for bone picks.', { kind: 'tool', caps: { mine: 2 }, desc: 'breaks the hardest rock', words: 'pick pickaxe mine' });
 R(2, 'bronze axe', 'hammer', 'bronze ingot:1, stick:1', 'toolmaker', 'Stone axes blunt after a few trees.', { kind: 'tool', caps: { chop: 2 }, desc: 'fells trees quickly', words: 'axe hatchet chop' });
-R(2, 'bronze knife', 'hammer', 'bronze ingot:1', 'toolmaker', 'Flakes snap in the hand.', { kind: 'tool', caps: { cut: 2 }, desc: 'a lasting blade', words: 'knife blade sword' });
+R(2, 'bronze knife', 'hammer', 'bronze ingot:1', 'toolmaker', 'Stone blades chip and snap, and only scratch tough bark.', { kind: 'tool', caps: { cut: 2 }, desc: 'a lasting blade, able to tap trees for sap', words: 'knife blade sword' });
 R(2, 'wheel', 'carve', 'log:2', 'builder', 'Heavy loads must be dragged over the ground.', { cap: 'chop', qty: 2, desc: 'a round disc that rolls', words: 'wheel roll disc' });
 R(2, 'cart', 'build', 'wheel:2, log:2', 'builder', 'Horses are strong and we carry everything ourselves.', { kind: 'structure', max: 1, carry: 1, desc: 'horses haul heavy loads', words: 'cart wagon barrow' });
 R(2, 'plough', 'build', 'log:2, bronze ingot:1', 'farmer', 'Turning soil by hand limits our fields.', { kind: 'structure', max: 1, bonus: 'farmer', desc: 'richer harvests', words: 'plough plow till' });

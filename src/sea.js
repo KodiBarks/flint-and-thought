@@ -2,6 +2,7 @@
 import { RAW } from './items.js';
 import { variant } from './food.js';
 import { Sim } from './sim.js';
+import { claimed } from './tasks.js';
 import { plainNames, ownNames } from './family.js';
 
 // Each island lacks things the other has, so neither can reach the Bronze Age alone.
@@ -93,7 +94,7 @@ function wish(sim, item) {
 function spare(sim, item) {
   const have = sim.stock[item] || 0, info = sim.info(item);
   if (info.food && sim.foodDays < 1.5) return 0;
-  return Math.max(0, have - (RAW[item] ? (sim.local(item) || RAW[item].place ? 6 : 18) : 4));
+  return Math.max(0, have - claimed(sim, item) - (RAW[item] ? (sim.local(item) || RAW[item].place ? 6 : 18) : 4));
 }
 // The most valuable load `from` can spare that `to` would want.
 export function chooseCargo(from, to, room, budget = Infinity) {
