@@ -1,6 +1,6 @@
 {
   "name": "flint-and-thought-desktop",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "private": true,
   "devDependencies": {
     "electron": "^45.8.2",
@@ -34,7 +34,7 @@
       "hardenedRuntime": false,
       "category": "public.app-category.simulation-games",
       "icon": "resources/icon.png",
-      "artifactName": "Flint-and-Thought-Mac.zip"
+      "artifactName": "flint-and-thought-v${version}-mac.zip"
     },
     "win": {
       "target": [
@@ -48,7 +48,7 @@
       "icon": "resources/icon.png"
     },
     "portable": {
-      "artifactName": "Flint-and-Thought-Windows.exe"
+      "artifactName": "flint-and-thought-v${version}-windows.exe"
     }
   }
 }

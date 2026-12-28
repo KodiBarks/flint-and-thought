@@ -8,6 +8,8 @@ import { Mind } from './src/mind.js';
 import { AISettings } from './src/ai.js';
 import { Heartbeat } from './src/heartbeat.js';
 import { Updates } from './src/updates.js';
+import { Ollama, ADDRESS } from './src/ollama.js';
+import { hardware, suggest } from './src/hardware.js';
 import { TRADES, RAW, RECIPES, ERAS } from './src/items.js';
 import { influence } from './src/influence.js';
 import { W, H, EFFORT } from './src/world.js';
@@ -31,6 +33,12 @@ const heart = new Heartbeat({ url: about.heartbeat, version: about.version, file
 heart.ai(settings);
 const updates = new Updates({ repo: about.updates, version: about.version });
 process.on('uncaughtExceptionMonitor', e => heart.crash(e));
+const ollama = new Ollama();
+let computer;   // looked at once, when somebody opens the AI settings
+// If the local model is meant to be on, make sure Ollama is awake. It's left alone if it's already running or not installed.
+const wake = () => { const v = settings.values; if (v.localOn && v.localUrl === ADDRESS) ollama.start().catch(() => {}); };
+// Once a model is ready it is switched on. Cloud stays as it was, unless it was only on by default and has no key.
+const useLocal = async model => { const v = settings.values; await changeAI({ localOn: true, localUrl: ADDRESS, localModel: model, ...(v.cloudOn && !settings.keyFor(v.cloudUrl) ? { cloudOn: false } : {}) }); broadcast(); };
 async function changeAI(b) {
   const next = settings.check(b);
   await mkdir(path.dirname(AI_FILE), { recursive: true });
@@ -149,7 +157,18 @@ const server = http.createServer(async (req, res) => {
       return reply(res, 200, { said });
     }
     if (req.method === 'GET' && url.pathname === '/api/ai') return reply(res, 200, settings.shown());
-    if (req.method === 'POST' && url.pathname === '/api/ai') { await changeAI(await body(req)); broadcast(); return reply(res, 200, settings.shown()); }
+    if (req.method === 'POST' && url.pathname === '/api/ai') { await changeAI(await body(req)); wake(); broadcast(); return reply(res, 200, settings.shown()); }
+    if (req.method === 'GET' && url.pathname === '/api/ollama') { computer ||= hardware(); return reply(res, 200, { ...await ollama.status(), ...suggest(await computer) }); }
+    if (req.method === 'POST' && url.pathname === '/api/ollama') {
+      const b = await body(req);
+      if (b.cancel === true) ollama.cancel();
+      else {
+        const model = String(b.model || '').trim().toLowerCase();
+        if (!/^[a-z0-9][a-z0-9._/-]{0,80}(:[a-z0-9._-]{1,60})?$/.test(model)) return reply(res, 400, { error: 'Choose a model first' });
+        ollama.setUp(model, useLocal);
+      }
+      return reply(res, 200, { job: ollama.shown() });
+    }
     if (req.method === 'POST' && url.pathname === '/api/models') return reply(res, 200, { models: await settings.models(await body(req)) });
     if (req.method === 'GET' && url.pathname === '/api/heartbeat') return reply(res, 200, heart.shown());
     if (req.method === 'POST' && url.pathname === '/api/heartbeat') {
@@ -168,5 +187,7 @@ server.listen(PORT, '127.0.0.1', () => console.log(`Island ready at http://local
 loop();
 heart.start();
 updates.start();
+wake();
+process.on('exit', () => ollama.stop());
 setInterval(save, 30000);
-for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, async () => { clearTimeout(timer); speed = 0; await save(); await heart.stop(); process.exit(0); });
+for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, async () => { clearTimeout(timer); speed = 0; ollama.cancel(); await save(); await heart.stop(); process.exit(0); });

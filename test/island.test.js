@@ -1,3 +1,4 @@
+import { PROVIDERS } from '../src/providers.js';
 import { influence, gifts } from '../src/influence.js';
 import { leadFor, spend, recall } from '../src/leads.js';
 import { fires, lighting, stoke, burnDown, kept } from '../src/fire.js';
@@ -263,7 +264,7 @@ test('other providers and local models work, and never see the NVIDIA key', asyn
     assert.equal(seen[0][0].model, 'small'); assert.equal(seen[0][1], undefined);
   });
   const far = new ChatAI({ NVIDIA_API_KEY: 'secret', AI_BASE_URL: 'https://ai.example/v1', AI_MODEL: 'm' });
-  assert.equal(far.ready, false); assert.match(far.error, /No key for ai\.example/); assert.equal(far.key, '');
+  assert.equal(far.ready, false); assert.equal(far.error, 'No Cloud API key yet'); assert.equal(far.key, '');
   assert.equal(new ChatAI({ NVIDIA_API_KEY: 'k' }).name, 'NVIDIA');
 });
 
@@ -1126,5 +1127,31 @@ test('a deposit mined to the last leaves the map, while plants that grow back st
   rock.amount = 0; bush.amount = 0; s.tick(); assert.ok(!shown(rock) && shown(bush)); assert.ok(s.local('stone'), 'others are left');
   for (const n of s.world.nodes) if (n.type === 'clay') n.amount = 0; s.tick(); assert.ok(!s.local('clay'));
   const w = Sim.load(JSON.parse(JSON.stringify(s))); assert.ok(!w.snapshot().nodes.some(x => x[1] === 'clay' || x[0] === rock.id), 'and stays gone after a restart');
+});
+
+test('each cloud service gets its own key and is spoken to in its own way', async () => {
+  const real = globalThis.fetch, seen = []; let respond;
+  globalThis.fetch = async (u, o = {}) => { const b = o.body ? JSON.parse(o.body) : null; seen.push({ u: String(u), h: o.headers || {}, b }); const [code, out] = respond(b, String(u)); return new Response(JSON.stringify(out), { status: code }); };
+  const make = (url, model, extra) => new ChatAI({ AI_BASE_URL: url, AI_API_KEY: 'k', AI_MODEL: model, NVIDIA_API_KEY: 'nv', ...extra }), ok = [200, { choices: [{ message: { content: '{"a":1}' } }] }];
+  try {
+    // Claude: its own address, header and shape, with room to think and no temperature.
+    respond = () => [200, { content: [{ type: 'thinking', thinking: '' }, { type: 'text', text: '{"a":1}' }], stop_reason: 'end_turn', usage: { input_tokens: 5, output_tokens: 7 } }];
+    const c = make('https://api.anthropic.com/v1', 'claude-haiku-5-5'); assert.deepEqual(await c.json('sys', 'hi', { maxTokens: 100 }), { a: 1 }); const r = seen.pop();
+    assert.equal(r.u, 'https://api.anthropic.com/v1/messages'); assert.equal(r.h['x-api-key'], 'k'); assert.ok(!r.h.authorization && r.h['anthropic-version']);
+    assert.equal(r.b.system, 'sys'); assert.deepEqual(r.b.messages, [{ role: 'user', content: 'hi' }]); assert.ok(r.b.max_tokens > 1000 && !('temperature' in r.b)); assert.equal(c.stats.tokens, 12); assert.equal(c.name, 'Claude');
+    // OpenAI: settings a model rejects are dropped, and remembered.
+    respond = b => b.reasoning_effort ? [400, { error: { message: 'Unsupported parameter: reasoning_effort' } }] : ok;
+    const g = make('https://api.openai.com/v1', 'gpt'); seen.length = 0; await g.json('s', 'u'); await g.json('s', 'u'); assert.deepEqual(seen.map(x => !!x.b.reasoning_effort), [true, false, false]); assert.ok(seen[2].b.max_completion_tokens); assert.equal(seen[0].h.authorization, 'Bearer k');
+    // A wrong key, even when it is called a bad request, stops at once and says so.
+    respond = () => [400, { error: 'Incorrect API key provided.' }]; const x = make('https://api.x.ai/v1', 'grok'); seen.length = 0; await assert.rejects(x.json('s', 'u'), /Cloud API \(xAI \(Grok\)\) rejected the key/); assert.equal(seen.length, 1); assert.equal(x.ready, false);
+    // A model that spends its whole reply thinking is given more length next time.
+    respond = b => b.max_tokens > 3000 ? ok : [200, { choices: [{ message: { content: '' }, finish_reason: 'length' }] }]; const d = make('https://api.deepseek.com/v1', 'd'); await assert.rejects(d.json('s', 'u', { maxTokens: 150 }), /usable/); assert.deepEqual(await d.json('s', 'u', { maxTokens: 150 }), { a: 1 });
+    // The settings: every provider is offered, keys stay with their own service, and lists leave out what can't chat.
+    const set = new AISettings({ NVIDIA_API_KEY: 'nv' }); assert.ok(['NVIDIA', 'OpenAI', 'Claude', 'Gemini', 'Groq'].every(n => set.shown().providers.some(p => p.name === n))); const cl = PROVIDERS.find(p => p.id === 'claude');
+    assert.throws(() => set.check({ cloudUrl: cl.url, cloudModel: cl.model }), /Paste a key/); set.apply(set.check({ cloudUrl: cl.url, cloudModel: cl.model, inventor: cl.inventor, cloudKey: 'ck' }));
+    assert.deepEqual([set.ai.key, set.ai.model, set.ai.inventor, set.keyFor(set.nvidia)], ['ck', 'claude-haiku-5-5', 'claude-opus-5-6', 'nv']); assert.equal(set.status().name, 'Cloud API'); assert.doesNotMatch(JSON.stringify(set.shown()), /"ck"|"nv"/);
+    respond = () => [200, { data: [{ id: 'b' }, { id: 'a' }, { id: 'tts-1' }, { id: 'gpt-image' }] }]; seen.length = 0; assert.deepEqual(await set.models({ kind: 'cloud', url: cl.url }), ['a', 'b']); assert.equal(seen[0].h['x-api-key'], 'ck');
+    assert.equal(new ChatAI({}).error, 'No Cloud API key yet');
+  } finally { globalThis.fetch = real; }
 });
 

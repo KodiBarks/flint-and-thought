@@ -1,6 +1,6 @@
 # Flint and Thought
 
-Two living islands of villagers who begin with sticks and stones and invent their way forward. Each has needs, skills, a trade, relationships, memories and a family. AI models (NVIDIA-hosted by default) supply their thoughts, conversations and inventions.
+Two living islands of villagers who begin with sticks and stones and invent their way forward. Each has needs, skills, a trade, relationships, memories and a family. AI models, from a cloud service you choose or on your own computer, supply their thoughts, conversations and inventions.
 
 ## Start
 
@@ -14,9 +14,9 @@ Open http://localhost:4600.
 
 ## Give the villagers AI minds
 
-1. Get a key at https://build.nvidia.com.
-2. Click the AI button at the top right of the page.
-3. Switch on Cloud, paste the key, pick a model and save. It takes effect straight away.
+1. Click the AI button at the top of the page.
+2. Switch on Cloud API and choose a provider: NVIDIA, OpenAI, Claude, Gemini, OpenRouter, Groq, Mistral, DeepSeek, xAI, Together AI, Cerebras, Fireworks AI, or another service by its address. The page links to where each one gives out keys.
+3. Paste the key, pick a model and save. It takes effect straight away.
 
 To use a model on your own computer instead, switch on Local and pick one. Switching both on shares the work, and switching both off pauses the islands.
 
@@ -26,11 +26,15 @@ The AI chooses every villager's actions, so the islands stay paused until a key 
 
 ### Another provider, or a model on your own computer
 
-Any OpenAI-compatible service works. In the AI settings, change the service address under Cloud, or the address under Local. Or in `.env`, set `AI_BASE_URL` and `AI_MODEL` in `.env`, plus `AI_API_KEY` if it needs one, then restart. For example, with Ollama use `AI_BASE_URL=http://localhost:11434/v1`. Local models need no key and have no call limit, so your computer's speed sets the pace. Your NVIDIA key is only ever sent to NVIDIA.
+Besides the providers listed, any OpenAI-compatible service works: choose "Another service" under Cloud API and give its address, or change the address under Local. Or in `.env`, set `AI_BASE_URL` and `AI_MODEL`, plus `AI_API_KEY` if it needs one, then restart. For example, with Ollama use `AI_BASE_URL=http://localhost:11434/v1`. Local models need no key and have no call limit, so your computer's speed sets the pace. Each key is only ever sent to the service it belongs to.
+
+The game makes many calls, so a small, quick model suits it best, and paid services charge for each one. A bigger model can be set just for inventing.
+
+Under Local, the game looks at your memory, processor and graphics card and suggests models that should run well. If Ollama isn't installed, it can download it from ollama.com, check it is signed by Ollama, install it, get the model and switch Local on (Mac with macOS 14 or newer, and Windows; on Linux, install Ollama yourself first). Nothing is downloaded until you press the button, which shows the size. If the game had to start Ollama, it stops it again when it closes.
 
 ### Both at once
 
-Switch on both Local and Cloud, or set `LOCAL_AI_MODEL` in `.env` (for example `qwen3.5:4b` in Ollama) to share the work. The local model plans villagers' days, while the cloud model invents, judges ideas, voices conversations and plans when it has room. If either stops, the other carries on.
+Switch on both Local and Cloud API, or set `LOCAL_AI_MODEL` in `.env` (for example `qwen3.5:4b` in Ollama) to share the work. The local model plans villagers' days, while the cloud model invents, judges ideas, voices conversations and plans when it has room. If either stops, the other carries on.
 
 ## How the AI plays
 
@@ -149,10 +153,13 @@ The game reports to the address in `"heartbeat"` in `package.json`, which ends i
 | `src/world.js` | Island generation and pathfinding |
 | `src/mind.js` | AI prompts and reply checking |
 | `src/ai.js` | AI client, settings, throttling and backoff |
+| `src/providers.js` | The Cloud API providers, and how to speak to each |
+| `src/ollama.js` | Installs and starts Ollama, and downloads models |
+| `src/hardware.js` | What the computer has, and which models suit it |
 | `src/updates.js` | Looks for a newer release on GitHub |
 | `src/heartbeat.js` | Anonymous stats, sent only if the player agrees |
 | `heartbeat/receiver.js` | Collects those stats and shows the totals |
 | `public/app.js` | The web UI, map and animals |
 | `public/art.js` | Every drawn icon |
 
-Run the tests with `npm test`. They use a stand-in for NVIDIA, so they need no key.
+Run the tests with `npm test`. They use stand-ins for the cloud services, so they need no key.

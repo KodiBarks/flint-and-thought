@@ -151,3 +151,8 @@ dialog .tick { display: flex; gap: 10px; align-items: flex-start; margin: 12px 0
 .field { display: block; font-size: 13px; font-weight: 600; margin: 8px 0; } .field select, .field input { font: inherit; font-weight: 400; font-size: 14px; display: block; width: 100%; margin-top: 4px; padding: 8px 10px; border: 1px solid #9db8aa; border-radius: 7px; background: #fff; color: inherit; }
 .give { display: grid; grid-template-columns: 1fr 100px; gap: 10px; } .do { margin-top: 6px; padding: 9px 16px; border-radius: 8px; background: var(--moss); color: #fff; font-weight: 700; } .do:hover { background: #25634a; }
 .said { min-height: 20px; font-weight: 600; color: var(--moss); }
+
+/* setting up a local model */
+.setup { margin-top: 12px; padding: 10px 12px; border-radius: 8px; background: var(--panel); font-size: 14px; } .setup small { display: block; font-weight: 400; color: var(--soft); } .setup .rows li { align-items: center; } .setup .rows small { margin-top: 2px; }
+.setup .left { height: 8px; margin: 8px 0; border-radius: 4px; background: var(--line); overflow: hidden; } .setup .left i { display: block; height: 100%; background: var(--moss); transition: width .4s; }
+.best { padding: 1px 8px; border-radius: 99px; background: var(--moss); color: #fff; font-size: 12px; font-weight: 700; } .small { flex: none; padding: 6px 12px; border-radius: 7px; background: var(--moss); color: #fff; font-size: 13px; font-weight: 700; white-space: nowrap; } .small:disabled { opacity: .6; } .setup [data-stop] { margin-top: 8px; background: var(--soft); }

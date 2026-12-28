@@ -358,7 +358,7 @@ const FILTERS = { story: ['Story', ['arrival', 'trade', 'discovery', 'era', 'lov
 function logPanel() {
   const f = FILTERS[filter][1], l = S.log.filter(x => !f || f.includes(x.type)).reverse();
   return `<h2>Chronicle</h2><div class="filters" style="margin-top:10px">${Object.entries(FILTERS).map(([k, [n]]) => `<button data-filter="${k}" data-k="f${k}" aria-pressed="${k === filter}">${n}</button>`).join('')}</div>
-  ${l.length ? `<ul class="log">${l.map(x => `<li><span>${x.type === 'animal' ? picture('goat') : pic(x.type === 'gift' ? 'basket' : x.type)}</span><span class="${['era', 'discovery', 'birth', 'death', 'contact'].includes(x.type) ? 'big' : ''}">${names(x.text, x.who)} <small>Day ${x.day}</small></span></li>`).join('')}</ul>` : `<p class="empty">${filter === 'talk' && !S.ai.ready ? 'Conversations are voiced by the AI. Add an NVIDIA key to hear them.' : 'Nothing here yet.'}</p>`}`;
+  ${l.length ? `<ul class="log">${l.map(x => `<li><span>${x.type === 'animal' ? picture('goat') : pic(x.type === 'gift' ? 'basket' : x.type)}</span><span class="${['era', 'discovery', 'birth', 'death', 'contact'].includes(x.type) ? 'big' : ''}">${names(x.text, x.who)} <small>Day ${x.day}</small></span></li>`).join('')}</ul>` : `<p class="empty">${filter === 'talk' && !S.ai.ready ? 'Conversations are voiced by the AI. Add a Cloud API key or a local model to hear them.' : 'Nothing here yet.'}</p>`}`;
 }
 
 // ── map
@@ -910,15 +910,63 @@ function fillPicker(kind, models) {
   pick.lastElementChild.value = OWN; pick.value = now; own.hidden = true;
 }
 const listing = {};
-async function listModels(kind) {
+async function listModels(kind, prefer) {
   const mine = listing[kind] = {}, hint = $(`${kind}Hint`), still = () => listing[kind] === mine && hint.isConnected;
   hint.textContent = 'Loading the list of models…';
   try {
     const { models } = await ask('/api/models', { kind, url: $(`${kind}Url`).value, ...(kind === 'cloud' ? { key: $('cloudKey').value } : {}) });
     if (!still()) return;
+    // Nothing chosen yet: take the newest of the kind that suits the game.
+    if (prefer && !$(`${kind}Own`).value) $(`${kind}Own`).value = models.filter(m => new RegExp(prefer).test(m)).sort((a, b) => a.localeCompare(b, 'en', { numeric: true })).at(-1) || '';
     if ($(`${kind}Own`).hidden) fillPicker(kind, models);
     hint.textContent = models.length ? `${models.length} model${models.length === 1 ? '' : 's'} available` : kind === 'local' ? 'No models installed yet. In a terminal, run: ollama pull qwen3.5:4b' : 'This service lists no models';
   } catch (e) { if (still()) hint.textContent = `No list: ${e.message}. You can still type a name.`; }
+}
+// Models that suit this computer, and getting Ollama and the chosen one if they're missing.
+const size = gb => `${gb < 10 ? gb.toFixed(1) : Math.round(gb)} GB`, owns = (o, id) => o.models.includes(id) || o.models.includes(`${id}:latest`);
+let following = 0;
+async function followOllama(c) {
+  const mine = ++following, box = $('suited'); if (!box) return;
+  box._html ?? setHTML(box, '<p class="hint">Looking at this computer…</p>');
+  let had = false;
+  while (mine === following && box.isConnected) {
+    let o; try { o = await ask('/api/ollama'); } catch { return setHTML(box, ''); }
+    if (mine !== following || !box.isConnected) return;
+    if ($('localUrl').value.trim().replace(/\/+$/, '') !== o.address) return setHTML(box, '');   // some other local service
+    const j = o.job;
+    if (had && !j?.busy) {
+      listModels('local');
+      if (j?.ready) {
+        // It has been switched on already, so the form should say the same.
+        $('aiError').textContent = '';
+        $('localOwn').value = j.model; const now = await ask('/api/ai').catch(() => null);
+        if (now && !$('cloudKey').value && !now.cloudOn && $('cloudOn').checked) $('cloudOn').click();
+      }
+    }
+    had = !!j?.busy; setHTML(box, suited(o));
+    for (const b of box.querySelectorAll('[data-model]')) b.onclick = async () => {
+      if (b.dataset.use) { $('localOwn').value = b.dataset.model; listModels('local'); return; }
+      b.disabled = true; try { await ask('/api/ollama', { model: b.dataset.model }); } catch (e) { $('aiError').textContent = e.message; }
+      followOllama(c);
+    };
+    const stop = box.querySelector('[data-stop]'); if (stop) stop.onclick = async () => { stop.disabled = true; await ask('/api/ollama', { cancel: true }).catch(() => {}); };
+    if (!had) return;
+    await new Promise(r => setTimeout(r, 800));
+  }
+}
+function suited(o) {
+  const j = o.job;
+  if (j?.busy) {
+    const part = j.total ? Math.min(100, j.done / j.total * 100) : 0;
+    return `<div class="setup" role="status"><b>${esc(j.step)}${/model/.test(j.step) ? ` ${esc(j.model)}` : ''}</b><div class="left"><i style="width:${part.toFixed(1)}%"></i></div><small>${j.total ? `${size(j.done / 1e9)} of ${size(j.total / 1e9)}.` : 'This can take a minute.'} You can close this and keep the game open; it carries on.</small><button type="button" class="small" data-stop data-k="stop">Stop</button></div>`;
+  }
+  const missing = !o.running && !o.installed, manual = missing && !o.canInstall, extra = missing ? o.installGB : 0;
+  const act = m => owns(o, m.id) && o.running ? `<button type="button" class="small" data-use="1" data-model="${m.id}" data-k="m-${m.id}">Use</button>` : manual ? '' : `<button type="button" class="small" data-model="${m.id}" data-k="m-${m.id}">${missing ? 'Set up' : 'Get'}, ${size(m.size + extra)}</button>`;
+  return `<div class="setup"><b>Suggested for this computer</b><small>${esc(o.computer)}.</small>
+    ${j?.error ? `<p class="bad" role="alert">${esc(j.error)}</p>` : j?.ready ? `<p class="good" role="status">${esc(j.model)} is ready and switched on.</p>` : ''}
+    ${o.suited.length ? `<ul class="rows">${o.suited.map(m => `<li><span><b>${m.id}</b>${m.best ? ' <span class="best">Best fit</span>' : ''}<br><small>${esc(m.about)}</small></span>${act(m)}</li>`).join('')}</ul>` : '<p>This computer is probably too small to run a good model. Cloud will work better.</p>'}
+    ${o.slow && o.suited.length ? '<small>Without a large graphics card, local days will be slow. Cloud is quicker.</small>' : ''}
+    ${manual ? '<p>Models run in Ollama, which isn\u2019t installed. <a href="https://ollama.com/download" target="_blank" rel="noopener">Get it from ollama.com</a>, then open this again.</p>' : missing ? '<small>Models run in Ollama, a free program that isn\u2019t installed yet. Setting up downloads it from ollama.com and installs it, then gets the model and switches Local on.</small>' : !o.running ? '<small>Ollama is installed but not running. The game will start it.</small>' : ''}</div>`;
 }
 $('ai').onclick = async () => {
   if (!S || $('dlg').open) return;
@@ -926,18 +974,27 @@ $('ai').onclick = async () => {
   if ($('dlg').open) return;
   const a = S.ai, side = (kind, name, about, fields) => `<fieldset><label class="switch"><span><b>${name}</b><small>${about}</small></span><input type="checkbox" role="switch" id="${kind}On" ${c[`${kind}On`] ? 'checked' : ''}></label><div id="${kind}Fields">${fields}</div></fieldset>`;
   dialog(`<h2>AI minds</h2><p class="soft" id="aiMode"></p>
-    ${side('local', 'Local', 'A model on this computer. No key, no call limit.', `${picker('local', c.localModel)}<details><summary>Address</summary><label>Local AI address<input id="localUrl" value="${esc(c.localUrl)}" spellcheck="false"></label></details>`)}
-    ${side('cloud', 'Cloud', 'A hosted model. Needs an API key.', `<label>API key<input id="cloudKey" type="password" autocomplete="new-password" spellcheck="false"></label><p class="hint" id="keyHint"></p>${picker('cloud', c.cloudModel)}<details><summary>Service and inventing model</summary><label>Service address (OpenAI-compatible)<input id="cloudUrl" value="${esc(c.cloudUrl)}" spellcheck="false"></label><label>Model for inventing<input id="inventor" value="${esc(c.inventor)}" placeholder="Same as above" autocomplete="off" spellcheck="false"></label></details>`)}
+    ${side('local', 'Local', 'A model on this computer. No key, no call limit.', `<div id="suited"></div>${picker('local', c.localModel)}<details><summary>Address</summary><label>Local AI address<input id="localUrl" value="${esc(c.localUrl)}" spellcheck="false"></label></details>`)}
+    ${side('cloud', 'Cloud API', 'A model hosted by a company. Needs a key.', `<label>Provider<select id="provider">${c.providers.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}<option value="other">Another service…</option></select></label><label id="ownService">Service address (OpenAI-compatible)<input id="cloudUrl" value="${esc(c.cloudUrl)}" spellcheck="false"></label><label>API key<input id="cloudKey" type="password" autocomplete="new-password" spellcheck="false"></label><p class="hint" id="keyHint"></p>${picker('cloud', c.cloudModel)}<p class="hint">The game makes many calls, so a small, quick model suits it best. Paid services charge for each call.</p><details><summary>Inventing model</summary><label>Model for inventing<input id="inventor" value="${esc(c.inventor)}" placeholder="Same as above" autocomplete="off" spellcheck="false"></label></details>`)}
     <p class="soft">${a.ok} answers, ${a.failed} failures, ${a.tokens.toLocaleString()} tokens so far.${a.ok ? ` Average reply ${(a.avgMs / 1000).toFixed(1)}s.` : ''}${a.share ? ` Local answered ${a.share.local}, Cloud ${a.share.cloud}.` : ''}</p>
     <p class="bad" id="aiError" role="alert">${a.off ? '' : esc(a.error)}</p>
     <div class="actions"><button type="button" id="aiCancel">Cancel</button><button class="go save" id="aiSave" value="saved">Save</button></div>`);
   const on = kind => $(`${kind}On`).checked, url = () => $('cloudUrl').value.trim().replace(/\/+$/, '');
+  let other = false; const service = () => other ? null : c.providers.find(p => p.url === url());
+  // Each provider has its own key and models. Going back to the one in use brings back what was chosen for it.
+  $('provider').onchange = e => {
+    const p = c.providers.find(p => p.id === e.target.value), back = p && p.url === c.cloudUrl; other = !p;
+    $('cloudUrl').value = p ? p.url : c.providers.some(p => p.url === c.cloudUrl) ? '' : c.cloudUrl; $('cloudKey').value = '';
+    $('cloudOwn').value = back ? c.cloudModel : p?.model || ''; $('inventor').value = back ? c.inventor : p?.inventor || '';
+    fillPicker('cloud', []); show(); if (p) listModels('cloud', p.prefer); else { listing.cloud = {}; $('cloudHint').textContent = ''; $('cloudUrl').focus(); }
+  };
   const show = () => {
     for (const k of ['local', 'cloud']) $(`${k}Fields`).hidden = !on(k);
-    $('aiMode').textContent = on('local') && on('cloud') ? 'Both on: Local plans villagers\u2019 days, while Cloud invents, voices conversations and helps plan.' : on('local') ? 'Local does all the thinking.' : on('cloud') ? 'Cloud does all the thinking.' : 'Both off: the islands stay paused.';
+    $('aiMode').textContent = on('local') && on('cloud') ? 'Both on: Local plans villagers\u2019 days, while the Cloud API invents, voices conversations and helps plan.' : on('local') ? 'Local does all the thinking.' : on('cloud') ? 'The Cloud API does all the thinking.' : 'Both off: the islands stay paused.';
     const has = c.keyed.includes(url());
     $('cloudKey').placeholder = has ? 'Key saved. Paste a new one to replace it' : 'Paste your key';
-    $('keyHint').textContent = has ? '' : url() === c.nvidia ? 'Get a key at build.nvidia.com.' : 'Each service needs its own key.';
+    const p = service(); $('ownService').hidden = !!p; $('provider').value = p?.id || 'other';
+    $('keyHint').innerHTML = has ? '' : p ? `Get a key at <a href="https://${p.keys}" target="_blank" rel="noopener">${p.keys}</a>.` : 'Each service needs its own key.';
   };
   for (const k of ['local', 'cloud']) {
     fillPicker(k, []);
@@ -946,7 +1003,9 @@ $('ai').onclick = async () => {
     $(`${k}Pick`).onchange = e => { const own = e.target.value === OWN; $(`${k}Own`).hidden = !own; $(`${k}Own`).value = own ? '' : e.target.value; if (own) $(`${k}Own`).focus(); };
     if (on(k)) listModels(k);
   }
-  $('cloudKey').onchange = () => listModels('cloud');
+  $('localOn').addEventListener('change', () => { if (on('local')) followOllama(c); }); $('localUrl').addEventListener('change', () => followOllama(c));
+  if (on('local')) followOllama(c);
+  $('cloudKey').onchange = () => listModels('cloud', service()?.prefer);
   $('aiCancel').onclick = () => $('dlg').close();
   $('aiSave').onclick = async e => {
     e.preventDefault();
