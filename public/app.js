@@ -602,6 +602,24 @@ function course() {
   const ways = Array.from({ length: 16 }, (_, i) => [Math.cos(i * Math.PI / 8), Math.sin(i * Math.PI / 8)]);
   course.at = S.port.x * 1000 + S.port.y; course.world = world; return course.way = ways.map(w => [land(w) - Math.abs(w[0]) * .5, w]).sort((a, b) => a[0] - b[0])[0][1];
 }
+// The other island, once its fire has been seen: a small dark shape where the boats head, with smoke by day and a glow by night.
+function farIsle() {
+  if (!S.afar || !S.port) return null; if (farIsle.at === world && farIsle.port === S.port.x) return farIsle.spot;
+  let x0 = world.W, x1 = 0, y0 = world.H, y1 = 0; world.tiles.forEach((t, i) => { if (t > 1) { const x = i % world.W, y = Math.floor(i / world.W); x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); } });
+  const [cx, cy] = course(); let k = 4; while (k < 60 && S.port.x + cx * k > x0 - .5 && S.port.x + cx * k < x1 + .5 && S.port.y + cy * k > y0 - .5 && S.port.y + cy * k < y1 + .5) k += .5;
+  farIsle.at = world; farIsle.port = S.port.x; return farIsle.spot = { x: (S.port.x + cx * k + .5) * P, y: (S.port.y + cy * k + .5) * P };
+}
+function drawFar(now) {
+  const f = farIsle(); if (!f) return; ctx.save(); ctx.translate(f.x, f.y);
+  ctx.fillStyle = '#8fc6c433'; ctx.beginPath(); ctx.ellipse(0, 3, 34, 7, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = '#31606a'; ctx.beginPath(); ctx.moveTo(-26, 3); ctx.bezierCurveTo(-20, -4, -15, -3, -11, -8); ctx.bezierCurveTo(-7, -13, -2, -12, 2, -6); ctx.bezierCurveTo(8, -9, 13, -5, 17, -2); ctx.quadraticCurveTo(23, -1, 27, 3); ctx.closePath(); ctx.fill();
+  if (S.afar.lit) for (let i = 0; i < 5; i++) { const k = (now / 5200 + i / 5) % 1; ctx.fillStyle = `rgba(222,228,226,${.55 * Math.sin(k * Math.PI)})`; ctx.beginPath(); ctx.arc(9 + k * 9 + Math.sin(now / 900 + i) * 1.2, -7 - k * 30, 1.8 + k * 4, 0, 7); ctx.fill(); }
+  ctx.restore();
+}
+function glowFar(now, dark) {
+  const f = farIsle(); if (!f || !S.afar.lit) return; const r = 26 + Math.sin(now / 260) * 1.6 + Math.sin(now / 97), g = ctx.createRadialGradient(f.x + 9, f.y - 5, 1, f.x + 9, f.y - 5, r), a = Math.min(1, dark * 2);
+  g.addColorStop(0, `rgba(255,190,90,${.95 * a})`); g.addColorStop(.25, `rgba(255,140,50,${.45 * a})`); g.addColorStop(1, 'rgba(255,120,40,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(f.x + 9, f.y - 5, r, 0, 7); ctx.fill();
+}
 // Whoever is in a boat is drawn between its two sides, in a row.
 const afloat = new Map(), SEATS = { canoe: [0, 34], 'sailing ship': [2, 40], motorboat: [-5, 30] };
 function boat(kind, x, y, left, now, crew = [], rowing = false) {
@@ -687,6 +705,7 @@ function draw(now) {
     if (asleep && !going) moodMark('sleep', p.x + (p.left ?? id % 2 === 0 ? -9 : 9), p.y - 4, now);
   }
   fence(true);
+  drawFar(now);
   // Boats head out from the landing place toward the edge of the map.
   if (S.port) {
     const bx = (S.port.x + .5) * P, by = (S.port.y + .5) * P, [cx, cy] = course(), home = cx < 0;
@@ -708,7 +727,7 @@ function draw(now) {
   // Nightfall, with firelight.
   const hr = S.hour, dark = hr < 5 ? .5 : hr < 7 ? (7 - hr) * .25 : hr > 20.5 ? .5 : hr > 18 ? (hr - 18) * .2 : 0;
   if (dark > 0 && !effortOn && !heatOn) {   // these layers keep their true colours at night
-    ctx.fillStyle = `rgba(10,22,60,${dark})`; ctx.fillRect(-view.x / view.z, -view.y / view.z, w / view.z, h / view.z);
+    ctx.fillStyle = `rgba(10,22,60,${dark})`; ctx.fillRect(-view.x / view.z, -view.y / view.z, w / view.z, h / view.z); glowFar(now, dark);
     const lit = S.structures.some(s => s.type === 'electric lights');
     for (const s of S.structures) if (['campfire', 'kiln', 'bloomery', 'forge', 'electric lights', 'blast furnace', 'cookhouse'].includes(s.type) || lit) {
       if (s.lit === false) continue;
@@ -1033,6 +1052,7 @@ function describe(x, y) {
   if (Object.keys(S.pile).length) near((world.home.x + .5) * P, (world.home.y + .5) * P, { pile: true });
   // Someone standing here is what you're pointing at, not the ground under them.
   for (const v of S.villagers) { const p = seen.get(v.id); if (p && !v.away && v.inside == null) near(p.x, p.y - 4, { person: true }); }
+  const far = farIsle(); if (far && Math.hypot(far.x - x, far.y - y) < 30) return `<h4>${S.afar.met ? 'The other island' : 'Something across the sea'}</h4><p>${S.afar.met ? 'Where our neighbours live' : 'Nobody has been there yet. It would take a boat'}</p>`;
   if (!best) return onGround(x, y);
   if (best.person) return '';
   if (best.pile) return `<h4>${pic('pile')}Village pile</h4><p>Things with no better place to be kept</p>${items(S.pile)}`;
@@ -1149,7 +1169,7 @@ const when = t => new Date(t).toLocaleString([], { day: 'numeric', month: 'short
 const say = (note, bad = false) => { kept.note = note; kept.bad = bad; showMenu(); };
 async function openMenu(page = 'home') {
   kept.page = page; kept.note = ''; showMenu();
-  if (!$('menu').open) { $('menu').showModal(); control({ menu: true, me }); }
+  if (!$('menu').open) { $('menu').showModal(); window.MenuScene?.play(true); control({ menu: true, me }); }
   try { kept.data = await ask('/api/saves'); showMenu(); } catch (e) { say(`Could not read your saves: ${e.message}`, true); }
 }
 const closeMenu = () => $('menu').close();
@@ -1161,7 +1181,7 @@ async function lookForUpdates() {
   catch (e) { looked.text = `Could not look: ${e.message}`; }
   looked.busy = false; showMenu();
 }
-$('menu').onclose = () => control({ menu: false, me });
+$('menu').onclose = () => { window.MenuScene?.play(false); control({ menu: false, me }); };
 $('menuOpen').onclick = () => openMenu();
 function showMenu() {
   const d = kept.data, b = (go, text, more = '') => `<button data-go="${go}" ${kept.page === go ? 'aria-current="page"' : ''} ${kept.busy ? 'disabled' : ''}>${text}${more}</button>`;

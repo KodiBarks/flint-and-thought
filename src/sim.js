@@ -1,12 +1,13 @@
 // The island engine: needs, work, relationships, families and the physics of invention.
 // It never talks to an AI directly. It leaves requests in `this.asks`, and mind.js answers them.
 import { change as changeOf, changeAtHome } from './wardrobe.js';
-import { conditions, affect, inspire, dined, tiredOf, base } from './conditions.js';
+import { conditions, affect, inspire, spark, eager, dined, tiredOf, base } from './conditions.js';
 import { opinion, between, feel, warmTo, firstViews } from './feelings.js';
 import { bestBoat, setOff, aboard, BOATS, dockOf, wantDock } from './boats.js';
 import { chooseCargo, land, canBuy, understanding } from './sea.js';
 import { SPECIES, spawnHerds, wild, herd, pens, nearest, roam, tameTarget, refreshPens, breed, assignRides, pace, haul } from './animals.js';
 import { scurry } from './mice.js';
+import { lookOut, calling as beckons, alight, seen } from './horizon.js';
 import { tend, needsOf, petting, HEARTS } from './critters.js';
 import { unfed, fodder, ration, fill, feedLeft, penShown, FEED_FULL } from './fodder.js';
 import { NOSE, petOf, petShown, bringStrays, moreStrays, befriendable, mayBefriend, approach, befriend, roamPets } from './pets.js';
@@ -28,7 +29,7 @@ import { uneasy, tense, armsOpen, armsWhy, armsWanted, armsJobs, startArms, kit 
 import { gifts } from './influence.js';
 import { learn, leadFor, spend, recall } from './leads.js';
 import { leader, guide, called, rounds, hearten } from './leader.js';
-import { fullName, marry, inherit, calling, nameFamilies } from './family.js';
+import { fullName, marry, inherit, calling, nameFamilies, family, conceive } from './family.js';
 import { maker, claimed, claimedForHomes, holders, progress, take, advance } from './tasks.js';
 import { inside, roofless, empties, unneeded, settle, homeOf, nightAtHome, room, ease, mood, SORE, homeName, roofed } from './homes.js';
 import { PILE, change, shelf, sources, spotOf, loads, heft, tidy, inventory, at as goodsAt, meals, larderRoom, dropOff, openTo, market, workplaceOf, swapChoice } from './stores.js';
@@ -338,7 +339,7 @@ export class Sim {
     for (const r of this.knownRecipes()) {
       if (r.kind === 'structure' && !r.home) {
         const n = this.structures.filter(s => s.type === r.id).length;
-        if (n < (r.per ? Math.ceil(pop / r.per) : 1)) make(r, 1, r.id === 'campfire' ? URGENT : r.heat_out === 1 ? 4 : r.dock ? 3.2 : 2.4, [r.id]);
+        if (n < (r.per ? Math.ceil(pop / r.per) : 1)) make(r, 1, r.id === 'campfire' ? URGENT : r.heat_out === 1 ? 4 : r.dock ? 3.2 : BOATS[r.id] && beckons(this) && !this.boat() ? 3.4 : 2.4, [r.id]);
       }
       if (r.kind === 'material') want(r.id, goal(this, r.id), useful(this, r.id) ? 1 : 0.5);
       if (r.kind === 'medicine') want(r.id, 3, 1.6);
@@ -383,7 +384,7 @@ export class Sim {
     // The sea: explore until somebody is found, then trade.
     if (this.peer && this.boat() && !this.tie?.war && !this.villagers.some(v => v.job === 'voyage') && this.hour > 5 && this.hour < 14) {
       const since = this.tickNo - this.lastVoyage;
-      if (!this.contact && since > DAY) post('voyage', { kind: 'voyage', trade: 'trader', text: 'Explore beyond the horizon' }, 2.8);
+      if (!this.contact && since > DAY) post('voyage', { kind: 'voyage', trade: 'trader', text: beckons(this) ? 'Sail to what was seen across the sea' : 'Explore beyond the horizon' }, beckons(this) ? 3.6 : 2.8);
       if (this.contact && since > DAY / 2 && this.worthSailing()) post('voyage', { kind: 'voyage', trade: 'trader', text: `Sail to trade with ${this.peer.name}` }, 3.6);
     }
     // Experiments, new ideas, care and entertainment.
@@ -589,7 +590,7 @@ export class Sim {
   }
   speed(v, trade) {
     const machines = this.structures.reduce((s, x) => s + (this.recipe(x.type).work || 0), 1);
-    return (0.8 + v.skills[trade] / 60) * machines * (v.age < 14 ? 0.5 : v.age > 60 ? 0.7 : 1) * (v.sick ? 0.6 : 1) * (v.needs.comfort < SORE ? 0.85 : 1);
+    return (0.8 + (v.skills[trade] + (trade === 'thinker' ? spark(v) : 0)) / 60) * machines * (v.age < 14 ? 0.5 : v.age > 60 ? 0.7 : 1) * (v.sick ? 0.6 : 1) * (v.needs.comfort < SORE ? 0.85 : 1);
   }
   practise(v, trade, n = 0.6) { v.skills[trade] = clamp(v.skills[trade] + n * (1 - v.skills[trade] / 110) * (mine(v, trade) ? 1.3 : 0.7)); }
 
@@ -829,13 +830,13 @@ export class Sim {
     const pile = spare.find(i => scored[0].r.needs.some(n => n.any.includes(i)));
     const top = scored[0].r, raw = cooks(top) && Object.keys(RAW_RISK).filter(i => top.needs.some(n => n.any.includes(i))).sort((a, b) => (this.stock[b] || 0) - (this.stock[a] || 0))[0];
     const worry = !raw ? '' : this.rawLesson ? ` ${this.rawLesson.name} fell ill from eating raw ${this.rawLesson.item}. We need a way to make ${raw} safe to eat.` : this.stock[raw] > 20 ? ` We have ${this.stock[raw]} raw ${raw} that nobody wants to eat as it is.` : '';
-    return { id: top.id, text: top.why + worry + (top.id === 'boiled water' && fever ? ' Several of us have caught water fever. We have clay pots and a fire: how do we make water safe?' : '') + (top.makes === 'preserved' && this.spoilt > 12 ? ` ${this.spoilt} portions went rotten last night.` : '') + (pile ? ` We also have ${this.stock[pile]} ${pile} that nobody has found a use for. Could it help?` : '') + affects(this, top) };
+    return { id: top.id, text: top.why + (BOATS[top.id] && beckons(this) ? ` ${seen(this)}` : '') + worry + (top.id === 'boiled water' && fever ? ' Several of us have caught water fever. We have clay pots and a fire: how do we make water safe?' : '') + (top.makes === 'preserved' && this.spoilt > 12 ? ` ${this.spoilt} portions went rotten last night.` : '') + (pile ? ` We also have ${this.stock[pile]} ${pile} that nobody has found a use for. Could it help?` : '') + affects(this, top) };
   }
   // Without an AI, people tinker at random and sometimes strike lucky.
   instinctIdea(v, puzzle) {
     const r = RECIPES[puzzle.id];
     if (!r) return null;
-    if (this.r() < (this.known.length < 6 ? 0.4 : 0.12) + v.skills.thinker / 400 + this.lore() * 0.012) {
+    if (this.r() < (this.known.length < 6 ? 0.4 : 0.12) + (v.skills.thinker + spark(v)) / 400 + this.lore() * 0.012) {
       const ingredients = {};
       for (const n of r.needs) { const a = n.any.filter(a => this.accessible(a)).sort((a, b) => (this.stock[b] || 0) - (this.stock[a] || 0))[0]; ingredients[a] = Math.max(ingredients[a] || 0, n.qty); }
       return { name: r.id, purpose: r.desc, process: r.process, ingredients };
@@ -1072,7 +1073,7 @@ export class Sim {
       this.practise(v, 'trader', 1.2);
       if (s.out) {
         // An unlucky explorer finds only water and turns back.
-        const found = this.contact || this.r() < 0.45 + v.skills.trader / 200;
+        const found = this.contact || this.r() < (this.sighted ? 0.9 : 0.45 + v.skills.trader / 200);   // easier with something to steer by
         const next = v.steps[1];
         if (found) { next.hold = s.hold; v.doing = `Visiting ${this.peer.name}`; }
         else { v.steps.splice(1, 1); v.doing = 'Turning back for home'; this.note('sea', `${v.name} heads out past the horizon and finds only water.`, [v.id]); }
@@ -1227,14 +1228,9 @@ export class Sim {
     // Once the islands share a tongue, everyone picks it up, children fastest.
     if (this.tie?.tongue) for (const v of this.villagers) if (v.age >= 2) v.tongue = clamp((v.tongue || 0) + (v.age < 14 ? 8 : 4) * (this.has('school') ? 1.5 : 1));
     for (const v of this.villagers) {
-      const p = v.partner && this.v(v.partner);
-      if (v.sex === 'f' && p?.sex === 'm' && !v.pregnant && v.age >= 18 && v.age <= 43 && v.health > 50 && this.villagers.length + this.villagers.filter(x => x.pregnant).length < this.maxVillagers &&
-        this.homes() > this.villagers.length + this.villagers.filter(x => x.pregnant).length && this.foodDays > 0.7 && this.r() < 0.4) {
-        v.pregnant = 1; v.father = p.id;
-        this.note('love', `${v.name} and ${p.name} are expecting a child.`, [v.id, p.id]);
-      } else if (v.pregnant && ++v.pregnant > 3) {
+      if (v.pregnant && ++v.pregnant > 3) {
         const dad = this.person(v.father) || v, c = this.addVillager({ sex: this.villagers.filter(x => x.sex === 'f').length * 2 > this.villagers.length ? (this.r() < 0.65 ? 'm' : 'f') : (this.r() < 0.65 ? 'f' : 'm'), age: 0, parents: [v, dad] });
-        v.pregnant = 0; this.stats.births++;
+        v.pregnant = 0; v.borne = Math.max((v.borne || 0) + 1, family(this, v, dad)); this.stats.births++;   // counts the newborn
         for (const q of [v, dad]) if (this.v(q.id)) { const b = this.bond(q, c); b.aff = 70; this.remember(q, `Our child ${c.name} was born`); }
         this.note('birth', `${fullName(c)} is born to ${v.name} and ${dad.name}.`, [c.id, v.id, dad.id]);
       }
@@ -1244,7 +1240,7 @@ export class Sim {
       if (v.age > 58 && this.r() < (v.age - 56) / 160) this.die(v, 'old age');
       if (v.gear.clothing && this.r() < 0.02) { delete v.gear.clothing; this.remember(v, 'My clothes wore out'); }
     }
-    settle(this);
+    conceive(this); settle(this);
   }
   // Safe water needs the know-how, a fire and somebody's clay pot.
   boils() { return this.knows('boiled water') && heated(this) && this.toolsFor('boil').some(t => this.stock[t.id] > 0 || this.villagers.some(v => v.gear.container === t.id || v.inv[t.id])); }
@@ -1284,7 +1280,7 @@ export class Sim {
     for (const v of this.villagers) {
       if (v.steps.length) continue;
       this.finish(v); this.equip(v);
-      if (this.seeToFire(v) || this.raiseRoof(v) || this.selfCare(v) || this.carryOn(v) || this.followUp(v)) continue;
+      if (this.seeToFire(v) || this.raiseRoof(v) || this.selfCare(v) || this.carryOn(v) || this.followUp(v) || this.muse(v)) continue;
       while (v.plan?.length && !v.steps.length) {
         const a = v.plan.shift();
         if (this.act(v, a)) v.stuck = '';
@@ -1321,6 +1317,15 @@ export class Sim {
     if (!this.aiOn || v.age < 14 || v.sick || v.away || this.hour >= 20 || this.hour < 5 || !leadFor(this, v, true)) return false;
     if (this.board?.some(j => j.urgent && j.kind === 'invent')) return false;
     return !!this.startJob(v, { key: 'invent', kind: 'invent', trade: 'thinker', text: 'Follow up a hint' });
+  }
+  // Somebody inspired goes looking for another problem to solve, without waiting for the village to need a thinker.
+  // They leave it if they have a job to see through, if food is short, or if two people are already deep in thought.
+  muse(v) {
+    if (!eager(this, v) || v.age < 14 || v.sick || v.away || v.task || this.hour >= 19 || this.hour < 5 || this.foodDays < 1 || Math.min(v.needs.food, v.needs.water, v.needs.energy) < 25) return false;
+    const deep = this.villagers.filter(o => o !== v && o.job === 'invent').length;
+    if (deep > 1 || deep + this.pending.length >= 3 + Math.floor(this.villagers.length / 8) || this.board?.some(j => j.urgent)) return false;
+    if (!this.startJob(v, { key: 'invent', kind: 'invent', trade: 'thinker', text: 'Ponder another problem' })) return false;
+    v.mused = this.tickNo; this.buildBoard(); return true;
   }
   // Drinking, eating and sleeping need no thought. The body sees to them between planned actions;
   // afterwards the plan carries on, or the villager is ready for the AI to think again.
@@ -1492,7 +1497,7 @@ export class Sim {
     if (evening && Math.hypot(v.x - this.home.x, v.y - this.home.y) > 6) { const s = this.spot(v); this.start(v, 'Heading home for the evening'); if (this.goTo(v, s.x, s.y) && v.steps.length) return; }
     if (n.social < 28 || (evening && n.social < 80 && this.r() < 0.7)) { if (this.socialise(v)) return; }
     if (n.fun < 28 || (evening && n.fun < 75 && this.r() < 0.6)) return this.play(v);
-    if (this.carryOn(v) || tempted(this, v)) return;
+    if (this.carryOn(v) || this.muse(v) || tempted(this, v)) return;
     for (const j of this.rankJobs(v).slice(0, 8)) if (take(this, v, j)) { this.buildBoard(); return; }
     this.start(v, 'Wandering'); const s = this.spot(v);
     this.goTo(v, clampInt(s.x + this.rand(-3, 3)), clampInt(s.y + this.rand(-3, 3))); v.steps.push({ do: 'play', t: 4 });
@@ -1500,7 +1505,7 @@ export class Sim {
   rankJobs(v) {
     const own = !penance(this, v) && upgradeFor(this, v);
     return [...this.board || [], ...(own ? [own] : [])].filter(j => this.mayWork(v, j))
-      .map(j => ({ ...j, score: j.prio * (mine(v, j.trade) ? 2.6 : 1) * (0.6 + v.skills[j.trade] / 100) * this.rand(0.85, 1.15) })).sort((a, b) => b.score - a.score);
+      .map(j => ({ ...j, score: j.prio * (mine(v, j.trade) ? 2.6 : 1) * (j.trade === 'thinker' ? 1 + spark(v) / 30 : 1) * (0.6 + v.skills[j.trade] / 100) * this.rand(0.85, 1.15) })).sort((a, b) => b.score - a.score);
   }
   play(v) {
     const s = this.structures.find(s => s.type === 'campfire') || this.spot(v);
@@ -1529,7 +1534,7 @@ export class Sim {
     if (!this.board || this.tickNo % 3 === 0) this.buildBoard();
     if (this.tickNo % 12 === 0) this.reviewTrades();
     if (this.tickNo % 36 === 0) assignRides(this);
-    scurry(this); tend(this); roam(this); roamPets(this);
+    scurry(this); tend(this); roam(this); roamPets(this); lookOut(this);
     if (this.raid && this.tickNo % DAY === 48) muster(this);   // eight in the morning
     if (this.tickNo % DAY === 114) gather(this);   // seven in the evening
     if (this.tickNo % DAY === 135) this.nightly();
@@ -1581,7 +1586,7 @@ export class Sim {
     const recipes = r => ({ id: r.id, era: r.era, desc: r.desc, trade: r.trade, kind: r.kind, custom: !!r.custom, as: r.as, effects: effects(this, r.id), process: r.process, needs: r.needs.map(n => `${n.qty} ${n.any.find(a => this.accessible(a)) || n.any[0]}`), ...(this.discoveries?.[r.id] || {}) });
     const dock = this.peer?.villagers.filter(v => ['barter', 'raid'].includes(v.steps[0]?.do)) || [];
     return {
-      name: this.name, animals: this.animals.filter(a => !a.rider).map(a => [a.id, a.kind, a.x, a.y, a.tame ? 1 : 0, a.owner || 0, a.name || '', a.asleep ? a.outside ?? 0 : null, a.doing || '', a.needs ? needsOf(a).map(k => Math.round(a.needs[k] ?? 70)) : null, a.heart > this.tickNo ? 1 : 0, !a.owner || !a.busy ? 0 : a.errand ? -1 : a.ask !== a.owner ? a.ask || 0 : 0]).concat((this.mice || []).map(m => [m.id, 'mouse', m.x, m.y, 0, 0, '', null, '', null, 0, 0])), herd: herd(this).reduce((o, a) => (o[a.kind] = (o[a.kind] || 0) + 1, o), {}), port: this.peer ? this.port() : null, boat: this.boat()?.type || null, imports: this.imports,
+      name: this.name, afar: this.sighted || this.contact ? { lit: alight(this), met: !!this.contact } : null, animals: this.animals.filter(a => !a.rider).map(a => [a.id, a.kind, a.x, a.y, a.tame ? 1 : 0, a.owner || 0, a.name || '', a.asleep ? a.outside ?? 0 : null, a.doing || '', a.needs ? needsOf(a).map(k => Math.round(a.needs[k] ?? 70)) : null, a.heart > this.tickNo ? 1 : 0, !a.owner || !a.busy ? 0 : a.errand ? -1 : a.ask !== a.owner ? a.ask || 0 : 0]).concat((this.mice || []).map(m => [m.id, 'mouse', m.x, m.y, 0, 0, '', null, '', null, 0, 0])), herd: herd(this).reduce((o, a) => (o[a.kind] = (o[a.kind] || 0) + 1, o), {}), port: this.peer ? this.port() : null, boat: this.boat()?.type || null, imports: this.imports,
       visitors: dock.map(v => ({ name: v.name, craft: aboard(v), look: v.look, sex: v.sex, age: v.age, trade: v.trade, origin: v.origin })), abroad: abroad(this), voice: heard(this), crimes: this.crimes.slice().reverse().slice(0, 14).map(c => ({ name: c.name, by: c.by, against: c.against, victim: c.victim, text: c.seen || c.status !== 'open' && c.status !== 'unsolved' ? c.text : null, lost: c.kind === 'theft' ? `${c.gear ? 'the' : c.n} ${c.item}` : '', day: c.day, status: c.status, penalty: c.penalty || null, judge: c.judge || null })),
       seed: this.seed, tick: this.tickNo, day: this.day, hour: this.hour, season: this.season, temp: Math.round(temperature(this)), air: Math.round(temperature(this) * 10) / 10, heat: HEAT, seasonDay: (this.day - 1) % SEASON_DAYS + 1, seasonDays: SEASON_DAYS, year: this.year, era: ERAS[this.era], eraNo: this.era,
       villagers: this.villagers.map(v => ({

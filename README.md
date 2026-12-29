@@ -78,7 +78,7 @@ Everyone also has a comfort level. Sleeping in the open, being cold or soaked an
 
 Every household claims its own home: a couple or single adult, with their children. People dislike sharing with strangers or rivals, so they move when somewhere better comes free and builders put up more homes. Buildings nobody needs, such as empty homes beyond two spares, are taken down and their materials carried back into store. People inside a building are out of sight, and a tag above it counts them. Point at a home to see its places, who lives there and who is in.
 
-The first villagers have only first names. A couple takes the surname the man was born with, or one made from his trade when they marry (a fisher's family become the Fishers), and children inherit it. No two unrelated families share a surname: a second fishing family might be the Anglers or the Shores. A first name is only reused when the full name differs. Children learn beside their parents and lean towards their trades, though a trade nobody does always comes first.
+The first villagers have only first names. A couple takes the surname the man was born with, or one made from his trade when they marry (a fisher's family become the Fishers), and children inherit it. No two unrelated families share a surname: a second fishing family might be the Anglers or the Shores. A first name is only reused when the full name differs. Every couple has a number of children in mind, mostly two to four, and rests about two years between them. When room is short, couples without any go first. A village that is nearly empty or shrinking has more. Children learn beside their parents and lean towards their trades, though a trade nobody does always comes first.
 
 The Discoveries page keeps track of the problems people run into. Point at one to see what they have tried so far and, once it is solved, who made the discovery and the recipe they used. Each failed idea says which problem it was meant to solve.
 
@@ -90,7 +90,7 @@ Every pair shares a bond, and each of the two has their own view of it, so one c
 
 Everything is kept somewhere. Food goes into the finder's own larder until it holds about two days' worth, and the rest goes to the market. Tools and materials stay with the trade that uses them, at its place of work or, before one is built, at that person's home. Villages can invent a work yard, workshop, cookhouse, healing hut and market. People walk to fetch what a job needs and are limited in what they can carry (a grown adult 8, heavy things count double, baskets, horses and carts add more). Builders lay roads along the routes people walk most, which doubles the pace, and unused roads grow over. Families cook at home, and swap spare food at the market. Neighbours share with anyone going hungry.
 
-Whatever is affecting a villager, such as being wet, cold, too warm, ill or tired of the same food, is listed on their page with what it does and where it came from. People planning their day know about it too. Discovering something leaves a villager inspired, which lifts their mood for a day, and coming close to a discovery does the same more weakly for half a day. Warm clothes are uncomfortable in the heat, so people take them home in summer and put them back on when it cools.
+Whatever is affecting a villager, such as being wet, cold, too warm, ill or tired of the same food, is listed on their page with what it does and where it came from. People planning their day know about it too. Discovering something leaves a villager inspired, which lifts their mood for a day, and coming close to a discovery does the same more weakly for half a day. While it lasts they also think faster and better, and go looking for another problem to solve without being asked. Warm clothes are uncomfortable in the heat, so people take them home in summer and put them back on when it cools.
 
 Rivers can be waded, and so can the shallow sea, but it is slow, tiring and cold, and a river's current sometimes knocks people over and carries off part of what they hold. People go round when that isn't much further. Hills and mountains are slow to climb without a road. New roads branch off existing ones, and roads that end near each other get joined up. A road goes round a field, widens into a yard around a building in its way, runs right up to a bridge, and fills in any square it closes. Where two routes run side by side, the spare road is taken up. Once somebody works out how to build a bridge, builders put one where people cross most.
 
@@ -105,6 +105,8 @@ Once there has been trouble, a village of ten or more grown-ups can spare guards
 A villager's profile marks what they are doing now and each planned task as **AI** or **Logic**. **AI** means it needs an AI call when they do it: talking to somebody, pondering an invention, trying an idea nobody can be sure of, or meeting people overseas. **Logic** means simple rules handle it, with no call. The list itself is planned beforehand, in one call for the whole list.
 
 Everyone has slots for what they equip: something in hand, a weapon, a shield, armour, clothes, a basket, a water carrier and something for fun. They fill these themselves with the best the stores hold and take up the tool each job needs, and the map shows what they really have. Tools wear out with use. If there is trouble, people who aren't fighters may arm themselves too. Press Change beside a slot in somebody's profile to choose for them. They keep to your choice until it wears out or you let them decide again.
+
+At first neither island knows about the other. Once one of them keeps a fire, somebody near the shore of the other sooner or later spots its smoke by day or its glow by night. That makes them want a boat, and gives sailors something to steer by.
 
 People can move between the islands for love or for work nobody over there can do. Everyone carries the flag of the island they were born on, and settlers take a surname that says so, such as Embersmith or Tideweaver, until they go home. Misunderstandings, unpaid debts and hunger make the islands angry with each other. A leader may then declare war, which stops trade and brings raids, until somebody offers peace or both sides are worn out. The Sea tab shows how things stand.
 
@@ -194,6 +196,8 @@ The game reports to the address in `"heartbeat"` in `package.json`, which ends i
 | `src/items.js` | Raw materials, trades and hidden recipes |
 | `src/animals.js` | Herds, taming, riding |
 | `src/fodder.js` | Feeding the animals in pens |
+| `src/horizon.js` | Spotting the other island's fire across the sea |
+| `public/menu.js` | The moving scene behind the main menu |
 | `src/sea.js` | Voyages, trade, language, money |
 | `src/world.js` | Island generation and pathfinding |
 | `src/mind.js` | AI prompts and reply checking |

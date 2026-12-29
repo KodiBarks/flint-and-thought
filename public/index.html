@@ -47,22 +47,13 @@
   </aside>
 </main>
 <dialog id="menu" class="menu" aria-labelledby="menuTitle">
-  <svg class="scene" viewBox="0 0 1200 700" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
-    <rect width="1200" height="700" fill="#17434f"/><circle cx="930" cy="190" r="74" fill="#f3b338"/>
-    <path d="M0 430Q300 408 600 430T1200 430V700H0Z" fill="#2b7387"/><path d="M0 500Q300 478 600 500T1200 500V700H0Z" fill="#24677a"/>
-    <g stroke="#10302f" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
-      <path d="M690 470Q800 392 960 398T1170 470Q1060 500 930 500T690 470Z" fill="#ecd9a0"/><path d="M750 452Q830 380 950 380T1110 450Q1020 470 930 470T750 452Z" fill="#6da85a"/>
-      <path d="M1040 430Q1052 350 1036 296H1052Q1070 350 1062 430Z" fill="#a8743f"/><path d="M1044 298Q990 244 950 306Q1000 284 1044 298ZM1044 298Q1100 240 1138 304Q1090 282 1044 298ZM1044 298Q1040 226 984 230Q1026 254 1044 298Z" fill="#5c9a4c"/>
-      <path d="M800 440 846 356 892 440Z" fill="#c9955a"/><path d="M834 440 846 404 860 440Z" fill="#4a3020"/>
-      <path d="M948 444 1000 432M952 432 998 446" stroke="#6b4526" stroke-width="10"/><path d="M974 372Q1002 402 990 430Q974 444 958 430Q946 408 962 396Q964 408 970 406Q980 392 974 372Z" fill="#ef7f35"/>
-      <path d="M560 548Q640 576 730 548L712 586Q646 602 578 586Z" fill="#a8743f"/><path d="M644 560V452M644 456Q704 494 700 540H644Z" fill="#f3ead2"/>
-    </g>
-  </svg>
+  <canvas id="scene" class="scene" aria-hidden="true"></canvas>
   <div class="menuBox"><nav id="menuNav" aria-label="Main menu"></nav><section id="menuBody" class="menuBody"></section></div>
 </dialog>
 <dialog id="dlg"><form method="dialog" id="dlgBody"></form></dialog>
 <script src="/art.js"></script>
 <script src="/sound.js"></script>
+<script src="/menu.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>

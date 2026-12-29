@@ -14,7 +14,7 @@ import { take, progress } from '../src/tasks.js';
 import { fires, fuel, reach, lighting, stoke, burnDown, kept } from '../src/fire.js';
 import { feels } from '../src/climate.js';
 import { effects, cosy } from '../src/originals.js';
-import { marry, SURNAMES } from '../src/family.js';
+import { marry, SURNAMES, wish, family, conceive, dwindling } from '../src/family.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
@@ -32,6 +32,7 @@ import { petOf, strays, approach, befriend, bringStrays, roamPets, mayBefriend }
 import { tend } from '../src/critters.js';
 import { inSea } from '../src/river.js';
 import { scurry } from '../src/mice.js';
+import { lookOut } from '../src/horizon.js';
 import { ChatAI, AISettings, extractJSON } from '../src/ai.js';
 
 const idea = (name, process, ingredients, purpose = '') => ({ name, process, ingredients, purpose });
@@ -1111,7 +1112,7 @@ test('a discovery inspires whoever made it, and coming close does so less', asyn
   const attempt = (process, ingredients, name = 'fibre rope') => s.runExperiment(v, { id: 1, by: v.id, byName: v.name, idea: { name, purpose: 'to tie things', process, ingredients }, puzzle: 'cordage', problem: 'x' });
   attempt('bind', { clay: 1 }, 'mud lump'); assert.equal(up(), undefined, 'a plain failure lifts nobody');
   attempt('bind', { 'plant fibre': 2 }); assert.equal(up().name, 'A little inspired'); assert.equal(up().from, 'coming close with fibre rope'); assert.deepEqual([up().effects.Fun, up().hours, up().strong], [1, 12, false]);
-  attempt('weave', { 'plant fibre': 2 }); assert.ok(s.knows('cordage')); assert.equal(up().name, 'Inspired'); assert.equal(up().from, 'discovering cordage'); assert.deepEqual([up().effects.Fun, up().hours], [3, 24]); assert.match(troubles(s, v), /Inspired \(Fun \+3 an hour/);
+  attempt('weave', { 'plant fibre': 2 }); assert.ok(s.knows('cordage')); assert.equal(up().name, 'Inspired'); assert.equal(up().from, 'discovering cordage'); assert.deepEqual([up().effects.Fun, up().hours], [3, 24]); assert.match(troubles(s, v), /Inspired \(Thinking \+30, Fun \+3 an hour/);
   inspire(v, 1, 'coming close'); assert.equal(up().name, 'Inspired', 'a near miss takes nothing away');
   v.meals = []; v.wet = null; v.needs.fun = 50; for (let i = 0; i < 6; i++) affect(s, v, []); assert.ok(Math.abs(v.needs.fun - 53) < 1e-9, 'three an hour, as it says');
   for (let i = 0; i < 138; i++) affect(s, v, []); assert.equal(up(), undefined); assert.ok(v.needs.fun <= 100);
@@ -1682,4 +1683,48 @@ test('a pet moves to the other island with its person, and a cat keeps food at h
   assert.ok(!a.animals.includes(cat)); assert.equal(petOf(b, v).name, 'Soot'); assert.equal(a.villagers.includes(v), false);
   const lost = owned => { const s = new Sim({ seed: 12 }), p = s.villagers[0], h = { id: 9001, type: 'hut', x: s.home.x + 2, y: s.home.y }; s.structures.push(h); p.house = h.id; s.add('berries', 2000, h.id); if (owned) Object.assign(strays(s, 'cat')[0], { owner: p.id, name: 'Mist', tame: true }); spoil(s); return s.spoilt; };
   const without = lost(false), withCat = lost(true); assert.ok(withCat < without * 0.65 && withCat > without * 0.55, `${withCat} of ${without}`);
+});
+
+test('couples stop at about as many children as they want, rest between them, and let childless couples go first', () => {
+  const s = new Sim({ seed: 12 }), [a, b, c, d] = s.villagers; s.foodDays = 3; s.homes = () => 99; s.r = () => 0.3;   // likely enough for a child they want, not for one they don't
+  for (const v of s.villagers) { v.partner = null; v.age = 50; v.parents = []; v.health = 100; } const pair = (f, m) => { Object.assign(f, { sex: 'f', age: 25, partner: m.id }); Object.assign(m, { sex: 'm', age: 27, partner: f.id }); }; pair(a, b);
+  const born = age => { s.addVillager({ sex: 'm', age, parents: [a, b] }); a.pregnant = 0; }, want = wish(a, b); assert.ok(want >= 1 && want <= 4); assert.ok(!dwindling(s));
+  conceive(s); assert.equal(a.pregnant, 1); born(1); conceive(s); assert.equal(a.pregnant, 0, 'still resting');
+  s.villagers.at(-1).age = 3; for (let i = 1; i < want; i++) { conceive(s); assert.equal(a.pregnant, 1, `child ${i + 1} of ${want}`); born(3); }
+  assert.equal(family(s, a, b), want); for (let i = 0; i < 50; i++) conceive(s); assert.equal(a.pregnant, 0, 'they have all they want');
+  // A shrinking village needs more of them.
+  s.sizes = [s.villagers.length + 3]; conceive(s); assert.equal(a.pregnant, 1); a.pregnant = 0; s.sizes = [];
+  // One place left, and one couple still has none.
+  s.villagers = s.villagers.filter(v => !v.parents.length); born(5); pair(c, d); const big = s.villagers.length + 1; s.homes = () => big; if (want > 1) { conceive(s); assert.equal(a.pregnant, 0); assert.equal(c.pregnant, 1); }
+});
+
+test('a fire on one island is spotted from the other, which makes people there want a boat', () => {
+  const sea = new Sea({ seed: 9 }), [a, b] = sea.islands, v = a.villagers.find(v => v.age > 18), at = a.port(); b.structures = []; for (const o of a.villagers) o.away = o !== v; Object.assign(v, { x: at.x, y: at.y, steps: [], house: null });
+  const watch = s => { for (let i = 0; i < 144 * 6 && !s.sighted; i++) { s.tickNo++; lookOut(s); } };
+  watch(a); assert.ok(!a.sighted, 'nothing to see yet'); assert.equal(a.snapshot().afar, null); notice(a); assert.ok(!a.problems.some(p => p.key === 'horizon'));
+  b.place('campfire'); stoke(b, b.structures.at(-1), { log: 2 }); assert.ok(fires(b).length); watch(a); assert.equal(a.sighted.by, v.name); assert.equal(a.snapshot().afar.lit, true);
+  // Nobody here has had a fire, so they don't know what it is.
+  const line = a.log.at(-1).text; assert.match(line, /strange (orange light|grey cloud)/); assert.doesNotMatch(line, /fire|smoke/); for (const o of a.villagers) o.away = false; notice(a);
+  const p = a.problems.find(p => p.key === 'horizon'); assert.match(p.text, /far across the sea/); a.known.push('campfire'); notice(a); assert.match(p.text, /of a fire/);
+  // It makes a boat matter more, and an axe first if they have none.
+  assert.ok(wanted(a, RECIPES.canoe, 1) > 2); assert.ok(wanted(a, RECIPES['stone axe'], 1) > 2); a.known.push('stone axe'); assert.equal(wanted(a, RECIPES['stone axe'], 1), 1);
+  assert.equal(Sea.load(JSON.parse(JSON.stringify(sea))).islands[0].sighted.by, v.name);
+  a.known.push('canoe', 'cordage', 'sharp flake'); a.add('stone axe', 1); a.add('log', 40); a.buildBoard(); assert.ok(a.board.some(j => j.key === 'craft:canoe')); a.place('canoe'); a.tickNo += 144 - a.tickNo % 144 + 48; a.lastVoyage = -999; a.buildBoard(); assert.equal(a.board.find(j => j.key === 'voyage').text, 'Sail to what was seen across the sea');
+  a.tie.contact = { day: 1 }; notice(a); assert.ok(a.problems.find(p => p.key === 'horizon').solved); assert.equal(a.snapshot().afar.met, true);
+});
+
+test('inspired people think better and take on another problem by themselves', async () => {
+  const { inspire } = await import('../src/conditions.js');
+  const s = new Sim({ seed: 21 }), v = s.villagers.find(v => v.age >= 18 && v.age < 50); s.known.push('campfire'); s.place('campfire'); stoke(s, s.structures.at(-1), { log: 2 }); s.tickNo = 60; s.add('berries', 200); s.foodDays = 5; s.board = []; Object.assign(v.needs, { food: 90, water: 90, energy: 90 });
+  const plain = s.speed(v, 'thinker'), other = s.speed(v, 'builder'); assert.equal(s.muse(v), false, 'nothing drives them yet');
+  inspire(v, 1, 'coming close'); const some = s.speed(v, 'thinker'); inspire(v, 2, 'discovering cordage'); assert.ok(some > plain && s.speed(v, 'thinker') > some); assert.equal(s.speed(v, 'builder'), other, 'only thinking gets better');
+  s.foodDays = 0.5; assert.equal(s.muse(v), false, 'food comes first'); s.foodDays = 5;
+  assert.equal(s.muse(v), true); assert.equal(v.job, 'invent'); assert.ok(v.puzzle.id);
+  s.finish(v); s.tickNo += 6; assert.equal(s.muse(v), false, 'they need a rest first'); s.tickNo += 12; assert.equal(s.muse(v), true, 'and then go on to the next');
+  s.finish(v); s.tickNo += 18; for (const o of s.villagers.filter(o => o !== v).slice(0, 2)) o.job = 'invent'; assert.equal(s.muse(v), false, 'two deep in thought is enough');
+  // The AI hears about it, and is shown more of what has failed already.
+  const asked = [], m = new Mind({ json: async (sys, user) => { asked.push(user); throw new Error('enough'); } }, s), puzzle = { id: 'cordage', text: 'We need a way to tie things.' };
+  s.notes = Array.from({ length: 12 }, (_, i) => ({ day: 1, puzzle: 'cordage', by: 'x', text: `try number ${i}` }));
+  await m.invent({ vid: v.id, puzzle }).catch(() => {}); v.inspired = null; await m.invent({ vid: v.id, puzzle }).catch(() => {});
+  const tries = t => t.match(/try number/g).length; assert.equal(asked.length, 2); assert.match(asked[0], /is inspired after discovering cordage/); assert.doesNotMatch(asked[1], /inspired/); assert.deepEqual(asked.map(tries), [10, 5]);
 });

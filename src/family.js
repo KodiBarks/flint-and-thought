@@ -82,3 +82,30 @@ export function plainNames(sims) {
     for (const i of sims) { for (const l of i.log) l.text = fix(l.text); for (const p of i.villagers) for (const m of p.memories) m.text = fix(m.text); for (const d of Object.values(i.discoveries || {})) if (d.by === old) d.by = v.name; for (const e of i.pending) if (e.byName === old) e.byName = v.name; }
   }
 }
+
+// How families grow. Every couple has a number of children in mind, mostly two to four, and wants a rest after each one.
+const WISHES = [1, 2, 2, 2, 3, 3, 3, 3, 4, 4], REST = 2, FEW = 0.4, LOOKBACK = 20;   // years between babies, a village this empty, and days to look back over
+const LIKELY = 0.4, SURPRISE = 0.008;   // each night, before and after they have as many as they want
+export const wish = (v, p) => WISHES[((Math.imul(v.id + 1, 374761393) ^ Math.imul(p.id + 1, 668265263)) >>> 7) % WISHES.length];
+const childrenOf = (sim, v, p) => [...sim.villagers, ...sim.graves].filter(c => c.parents?.some(id => id === v.id || id === p.id));
+// Those who have moved away or died still count.
+export const family = (sim, v, p) => Math.max(v.borne || 0, childrenOf(sim, v, p).length);
+const rested = (sim, v, years) => sim.villagers.every(c => c.age >= years || !c.parents.includes(v.id));
+// A village that is nearly empty, or smaller than it was, has more children.
+export const dwindling = sim => sim.villagers.length < sim.maxVillagers * FEW || sim.villagers.length < (sim.sizes?.[0] ?? 0);
+export function conceive(sim) {
+  const due = sim.villagers.filter(v => v.pregnant).length, thin = dwindling(sim); let free = Math.min(sim.maxVillagers, sim.homes()) - sim.villagers.length - due;
+  (sim.sizes ||= []).push(sim.villagers.length); if (sim.sizes.length > LOOKBACK) sim.sizes.shift();
+  if (free <= 0 || !(sim.foodDays > 0.7)) return;
+  const couples = sim.villagers.filter(v => v.sex === 'f' && !v.pregnant && v.age >= 18 && v.age <= 43 && v.health > 50).map(v => ({ v, p: v.partner && sim.v(v.partner) })).filter(c => c.p?.sex === 'm')
+    .map(c => ({ ...c, n: family(sim, c.v, c.p) })).sort((a, b) => a.n - b.n);
+  // The last free places are kept for couples with no children yet.
+  let waiting = couples.filter(c => !c.n).length;
+  for (const { v, p, n } of couples) {
+    if (free <= (n ? waiting : 0)) break;
+    const over = n - wish(v, p) - (thin ? 2 : 0);
+    if (!rested(sim, v, thin ? REST / 2 : REST) || sim.r() >= (over < 0 ? LIKELY : SURPRISE / 2 ** over)) continue;
+    v.pregnant = 1; v.father = p.id; free--; if (!n) waiting--;
+    sim.note('love', `${v.name} and ${p.name} are expecting a child.`, [v.id, p.id]);
+  }
+}

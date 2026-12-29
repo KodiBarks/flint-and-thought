@@ -1,4 +1,10 @@
 [
+  { "version": "1.0.18", "items": [
+    "The main menu has a new, moving scene: a camp by the sea that goes from sunset through the night and back to day.",
+    "Villagers can spot the other island's fire across the water, as smoke by day or a glow by night. It makes them want a boat, and it shows on the map.",
+    "Couples now rest between babies, and most stop at the number of children they want. Couples without children go first when there is little room.",
+    "Inspired villagers think faster and better, and go looking for another problem to solve."
+  ] },
   { "version": "1.0.17", "items": [
     "Wild animals no longer crowd the river. They have no needs now and simply roam, and any that had gathered there return to their hunting grounds.",
     "Animal pens have a trough that is always full of water, but villagers have to bring the food. Point at a pen to see how much is left. A hungry herd gives half as much milk, wool and eggs, and has no young.",

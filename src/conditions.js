@@ -25,7 +25,10 @@ const run = v => { const l = v.meals || [], last = l.at(-1); let n = 0; while (n
 export const tiredOf = v => run(v) >= SAME ? v.meals.at(-1) : null;
 
 // Working something out lifts whoever did it for a day. Coming close lifts them too, but less and not for as long.
-const INSPIRED = { 1: { Fun: 1, ticks: 12 * HOUR }, 2: { Fun: 3, ticks: 24 * HOUR } };
+// Thinking counts as that much more skill at it while it lasts, and `again` is how soon they are ready for another problem.
+const INSPIRED = { 1: { Fun: 1, Thinking: 15, ticks: 12 * HOUR, again: 6 * HOUR }, 2: { Fun: 3, Thinking: 30, ticks: 24 * HOUR, again: 3 * HOUR } };
+export const spark = v => INSPIRED[v.inspired?.level]?.Thinking || 0;
+export const eager = (sim, v) => !!v.inspired && sim.tickNo - (v.mused ?? -999) >= INSPIRED[v.inspired.level].again;
 export function inspire(v, level, from) {
   const was = v?.inspired; if (!v || was?.level > level || level === 2 && was?.level === 2 && was.left === INSPIRED[2].ticks) return;
   v.inspired = { level, left: INSPIRED[level].ticks, from };
@@ -42,7 +45,7 @@ export function conditions(sim, v, hot = fires(sim)) {
   const heat = !v.wet && sweating(sim, v, hot); if (heat) add('hot', 'Too warm', WARM, heat);
   if (n.comfort < SORE) add('sore', 'Sore', { Fun: -0.6, Work: '-15%' }, v.house == null ? 'sleeping on the open ground' : 'too little comfort');
   const dull = tiredOf(v); if (dull) add('dull', `Tired of ${dull}`, { Fun: dullness(v) }, `eating ${dull} ${run(v) >= MEALS ? `${MEALS} or more` : run(v)} meals running`, { food: dull });
-  const up = v.inspired; if (up) add('inspired', up.level > 1 ? 'Inspired' : 'A little inspired', { Fun: INSPIRED[up.level].Fun }, up.from, { hours: Math.ceil(up.left / HOUR), strong: up.level > 1 });
+  const up = v.inspired; if (up) add('inspired', up.level > 1 ? 'Inspired' : 'A little inspired', { Thinking: INSPIRED[up.level].Thinking, Fun: INSPIRED[up.level].Fun }, up.from, { hours: Math.ceil(up.left / HOUR), strong: up.level > 1 });
   return out;
 }
 const dullness = v => run(v) >= MEALS ? -2 : -1;
@@ -61,5 +64,5 @@ export function affect(sim, v, hot = fires(sim)) {
 export function troubles(sim, v) {
   const l = conditions(sim, v); if (!l.length) return '';
   const dull = l.find(c => c.key === 'dull');
-  return ` Affected by: ${l.map(c => `${c.name} (${Object.entries(c.effects).map(([k, x]) => `${k} ${x > 0 ? '+' : ''}${x}`).join(', ')} an hour, from ${c.from})`).join('; ')}.${dull ? ` They would be happier eating something other than ${dull.food}, so finding different food is worth their while.` : ''}`;
+  return ` Affected by: ${l.map(c => `${c.name} (${Object.entries(c.effects).map(([k, x]) => `${k} ${x > 0 ? '+' : ''}${x}`).join(', ')} an hour, from ${c.from})`).join('; ')}.${dull ? ` They would be happier eating something other than ${dull.food}, so finding different food is worth their while.` : ''}${v.inspired ? ' Their mind is racing, so working on another problem or trying out an idea appeals to them more than usual.' : ''}`;
 }

@@ -6,6 +6,8 @@ import { choices } from './food.js';
 import { mood } from './homes.js';
 import { CHILLY } from './climate.js';
 import { fireless } from './fire.js';
+import { BOATS } from './boats.js';
+import { calling, seen } from './horizon.js';
 
 const some = l => l.length === 1 ? l[0].name : l.length === 2 ? `${l[0].name} and ${l[1].name}` : `${l[0].name} and ${l.length - 1} others`;
 const RECENT = 2;   // a trouble still counts for somebody for this many days
@@ -32,14 +34,16 @@ const TROUBLES = [
     now: s => about(s.villagers.filter(v => v.steps.some(x => x.crude)), n => `${n} went hunting with only a flake in the hand, which is slow and brings home little.`) },
   { key: 'river', title: 'The river is in the way', cure: r => r.kind === 'bridge',
     now: s => s.bridgePlan && ['People keep having to wade across the same stretch of river.', s.villagers.filter(v => s.tickNo - (v.soaked ?? -1e6) < 288)] },
+  { key: 'horizon', title: 'Something lies across the sea', cure: r => !!BOATS[r.id],
+    now: s => calling(s) && [seen(s), s.villagers] },
   { key: 'bed', title: 'Sore from sleeping badly', cure: r => r.kind === 'bed',
     now: s => mood(s) < 45 && ['Most of the village wakes up sore and uncomfortable.', s.villagers.filter(v => v.needs.comfort < 45)] },
 ];
 const spare = item => ({ key: `idle:${item}`, title: `Find a use for ${item}`, cure: r => r.kind !== 'practice' && r.needs.some(n => choices(r, n).includes(item)) });
 const trouble = key => key.startsWith('idle:') ? spare(key.slice(5)) : TROUBLES.find(t => t.key === key);
 
-// Cooking and boiling both need a fire, so without one, working out fire is the first step. Boiling needs a pot as well.
-const helps = (sim, key, r) => trouble(key).cure(r) || key === 'fever' && !!r.caps?.boil && !sim.knownRecipes().some(k => k.caps?.boil) || (key === 'raw' || key === 'fever') && !!r.heat_out && !sim.knownRecipes().some(k => k.heat_out);
+// Cooking and boiling both need a fire, so without one, working out fire is the first step. Boiling needs a pot as well, and a boat needs something to fell a tree with.
+const helps = (sim, key, r) => trouble(key).cure(r) || key === 'horizon' && !!r.caps?.chop && !sim.knownRecipes().some(k => k.caps?.chop) || key === 'fever' && !!r.caps?.boil && !sim.knownRecipes().some(k => k.caps?.boil) || (key === 'raw' || key === 'fever') && !!r.heat_out && !sim.knownRecipes().some(k => k.heat_out);
 
 // What a failed idea was meant to put right, in a sentence.
 export const aimOf = n => n.problem || RECIPES[n.puzzle]?.why || '';
@@ -91,7 +95,7 @@ const OWN_IDEAS = ['clothes', 'bed', 'medicine', 'hunt'];
 const reachable = (sim, key) => key.startsWith('idle:') || (sim.aiOn && OWN_IDEAS.includes(key)) ||
   sim.knownRecipes().some(r => trouble(key).cure(r)) || Object.values(RECIPES).some(r => r.era === 0 && !sim.knows(r.id) && trouble(key).cure(r)) || sim.frontier().some(r => helps(sim, key, r));
 // How pressing a trouble is, from 0 to about 5: how many it touches, and how much harm it can do.
-const DANGER = { fire: 1.5, fever: 1.5, medicine: 1.5, wounds: 1, raw: 1.2, shelter: 1, clothes: 1, river: 0.5, bed: -0.7 };
+const DANGER = { fire: 1.5, fever: 1.5, medicine: 1.5, wounds: 1, raw: 1.2, shelter: 1, clothes: 1, river: 0.5, horizon: -0.6, bed: -0.7 };
 const urgency = (sim, p) => { const n = hurt(sim, p); return n && !p.key.startsWith('idle:') ? Math.max(0, 3 * n / Math.max(1, sim.villagers.length) + (DANGER[p.key] || 0)) : 0; };
 export const LEVELS = ['Critical', 'High', 'Normal', 'Low'];
 const level = score => LEVELS[score >= 3.2 ? 0 : score >= 2.1 ? 1 : score >= 1 ? 2 : 3];
