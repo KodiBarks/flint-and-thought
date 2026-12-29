@@ -17,7 +17,7 @@ function layers(v, part) {
   return [weapon && (ARMED.includes(v.trade) || !hand) ? weapon : hand || !g && v.trade, g?.shield && worn(g.shield, 'shield')].filter(Boolean);
 }
 // How big each resource is drawn on the map.
-const SIZES = { tree: 32, palm: 32, latex: 32, bush: 25, reeds: 25, herb: 23, grain: 25, spring: 25, oil: 30 };
+const SIZES = { tree: 32, palm: 32, latex: 32, bush: 25, reeds: 25, herb: 23, grain: 25, spring: 25, oil: 30, bamboo: 32, hive: 28, cotton: 26, spice: 25 };
 
 // ── talking to the server
 async function control(body) {
@@ -69,7 +69,8 @@ function onState() {
   if (lastLog) { const big = S.log.filter(l => l.id > lastLog && ['discovery', 'era', 'birth', 'death', 'contact', 'animal'].includes(l.type)).at(-1); if (big) toast(big.type, big.text, big.who); }
   if (lastLog) Sound.news(S.log.filter(l => l.id > lastLog));
   lastLog = top;
-  setHTML($('isles'), S.sea.islands.map((x, i) => `<button data-isle="${i}" data-k="i${i}" aria-pressed="${i === island}">${esc(x.name)}<small>${x.people}${S.background?.[i] ? ', in background' : ' people'}</small></button>`).join(''));
+  setHTML($('isles'), S.sea.islands.map((x, i) => `<button data-isle="${i}" data-k="i${i}" aria-pressed="${i === island}">${esc(x.name)}<small>${x.people}${S.background?.[i] ? ', in background' : ' people'}</small></button>`).join('') + (S.sea.spare.length ? '<button data-raise data-k="raise" title="Add another island to this game">Add island</button>' : ''));
+  $('isles').classList.toggle('many', S.sea.islands.length > 3);
   $('update').hidden = !S.update; showScale();
   if (S.update) {
     const u = $('update'), text = u.dataset.busy ? 'Restarting' : S.update.restart ? `Restart to update to ${S.update.version}` : `Get version ${S.update.version}`;
@@ -91,13 +92,13 @@ function onState() {
       if (list.length > most) all.push(`${list.length - most} more`);
       return all.length > 1 ? `${all.slice(0, -1).join(', ')} and ${all.at(-1)}` : all.join('');
     };
-    const waiters = stopped ? '' : people(w.names, 3), z = w?.sleepers, other = w?.other ? '<br>Planning the other island' : '';
+    const waiters = stopped ? '' : people(w.names, 3), z = w?.sleepers, other = w?.other ? '<br>Planning other islands' : '';
     const [icon, reason] = stopped ? ['pause', 'You pressed Pause. Pick a speed to carry on']
       : off ? ['alert', esc(S.ai.error || (S.ai.hasKey ? 'the AI needs attention' : 'add an AI key to bring the villagers to life'))]
       : S.ai.cooling ? ['hourglass', `${esc(S.ai.error) || 'the AI is busy'}. Trying again in ${S.ai.cooling}s`]
       : w.limit ? ['clock', 'Call limit reached, waiting for the next free slot']
       : !waiters && w.night ? ['zzz', (z?.total ? `Sleepers planning tomorrow: ${z.done}/${z.total}${z.thinking.length ? `<br>Thinking now: ${people(z.thinking, 5)}` : ''}` : 'The night lingers while sleepers plan tomorrow') + other]
-      : !waiters && w.other ? ['island', 'Planning the other island']
+      : !waiters && w.other ? ['island', 'Planning other islands']
       : ['thought', `${waiters || 'The villagers'} ${w.names.length === 1 ? 'is' : 'are'} deciding what to do next${other}`];
     // Dots only where something is under way. They keep to one clock, so a new countdown second doesn't restart them.
     const dots = icon === 'pause' || icon === 'alert' ? '' : '<span class="dots" aria-hidden="true"><i>.</i><i>.</i><i>.</i></span>';
@@ -146,7 +147,7 @@ function render(force) {
   lastRender = Date.now();
   for (const b of $('tabs').children) b.setAttribute('aria-selected', b.dataset.tab === tab);
   setHTML($('people'), S.villagers.map(v => `<button class="chip" data-who="${v.id}" data-k="c${v.id}" aria-pressed="${v.id === selected}">${face(v, 30)}<span><b>${esc(v.name)}${v.moved != null ? ` ${flag(v.origin)}` : ''}</b><small>${v.trade ? world.trades[v.trade].label : v.age < 14 ? `Child, ${v.age}` : 'No trade yet'}</small></span></button>`).join(''));
-  setHTML($('panel'), { person: personPanel, village: villagePanel, tech: techPanel, bonds: bondsPanel, sea: seaPanel, stats: statsPanel, log: logPanel, hand: handPanel }[tab]());
+  setHTML($('panel'), { person: personPanel, village: villagePanel, tech: techPanel, bonds: bondsPanel, land: landPanel, sea: seaPanel, stats: statsPanel, log: logPanel, hand: handPanel }[tab]());
   if (tab === 'hand') { showStats(); fillWords(); }
 }
 // ── influence: the player's own hand in things
@@ -222,10 +223,10 @@ function folk() {
 }
 const linkTo = (id, name, isle = island, image = '') => `<button class="link" data-who="${id}"${isle === island ? '' : ` data-from="${isle}"`}>${image}${esc(name)}</button>`;
 function names(text, ids = [], isle = island) {
-  const at = folk()[isle], other = S.sea.contact ? 1 - isle : -1; text = String(text ?? '').replace(/\bgather(ing)? water\b(?! \()/i, '$& (unboiled)');
+  const at = folk()[isle], others = S.sea.ties.filter(t => t.contact && t.between.includes(isle)).map(t => t.between.find(i => i !== isle)); text = String(text ?? '').replace(/\bgather(ing)? water\b(?! \()/i, '$& (unboiled)');
   const pick = (f, k) => { const l = f?.by.get(k) || []; return l.length < 2 ? l[0] : l.find(id => ids.includes(id)) ?? l[0]; };
   const swap = (t, i, rest) => { const f = folk()[i]; if (!f?.find) return rest(t); let out = '', from = 0; for (const m of t.matchAll(f.find)) { out += rest(t.slice(from, m.index)) + linkTo(pick(f, m[0]), m[0], i); from = m.index + m[0].length; } return out + rest(t.slice(from)); };
-  return at ? swap(text, isle, t => other < 0 ? esc(t) : swap(t, other, esc)) : esc(text);
+  return at ? swap(text, isle, t => others.reduceRight((rest, i) => t => swap(t, i, rest), esc)(t)) : esc(text);
 }
 const items = o => { const e = Object.entries(o).filter(([, n]) => n > 0); return e.length ? `<div class="tags">${e.sort((a, b) => b[1] - a[1]).map(([i, n]) => `<span class="tag" data-item="${esc(i)}" tabindex="0">${icon(i)}${esc(goodsName(i))} <b>${n}</b></span>`).join('')}</div>` : ''; };
 const bar = (label, n, skill) => `<span>${label}</span><div class="bar"><i class="${skill ? 'skill' : n < 25 ? 'bad' : n < 50 ? 'mid' : ''}" style="width:${n}%"></i></div><span>${n}</span>`;
@@ -256,7 +257,7 @@ function familyTree(v) {
   const partners = get([v.partner, ...all.filter(o => o.dead && o.partner === v.id).map(o => o.id), ...kids.flatMap(k => k.parents.map(p => p.id))].filter(i => i && i !== v.id));
   const grandkids = age([...new Set(kids.flatMap(childrenOf))]);
   if (!parents.length && !partners.length && !kids.length) return '<p class="empty">No family on the island yet.</p>';
-  const card = (o, tie) => `<${o.dead || o === v ? 'div' : `button data-who="${o.id}" data-k="t${o.id}"`} class="kin${o === v ? ' me' : ''}${o.dead && !(o.away && !o.died) ? ' gone' : ''}">${face(o, 38)}<b>${esc(o.name)}</b>${o.surname ? `<span>${esc(o.surname)}</span>` : ''}<small>${tie}${o.away && !o.died ? `, on ${esc(o.isle)}` : o.dead ? `, died day ${o.day}` : ''}</small></${o.dead || o === v ? 'div' : 'button'}>`;
+  const card = (o, tie) => `<${o.dead || o === v ? 'div' : `button data-who="${o.id}" data-k="t${o.id}"`} class="kin${o === v ? ' me' : ''}${o.dead && !(o.away && !o.died) ? ' gone' : ''}">${face(o, 38)}<b>${esc(o.name)}</b>${o.surname ? `<span>${esc(o.surname)}</span>` : ''}${o.origin ? flag(o.origin) : ''}<small>${tie}${o.away && !o.died ? `, on ${esc(o.isle)}` : o.dead ? `, died day ${o.day}` : ''}</small></${o.dead || o === v ? 'div' : 'button'}>`;
   const row = (l, tie) => l.length ? `<div class="gen">${l.map(o => card(o, tie(o))).join('')}</div>` : '';
   const middle = `<div class="gen">${siblings.map(o => card(o, sexed(o, 'brother', 'sister'))).join('')}${card(v, 'selected')}${partners.map(o => card(o, o.id === v.partner ? 'partner' : o.dead && !(o.away && !o.died) ? 'late partner' : 'former partner')).join('')}</div>`;
   return `<div class="tree">${row(grand, o => sexed(o, 'grandfather', 'grandmother'))}${row(parents, o => sexed(o, 'father', 'mother'))}${middle}${row(kids, o => sexed(o, 'son', 'daughter'))}${row(grandkids, o => sexed(o, 'grandson', 'granddaughter'))}</div>`;
@@ -294,7 +295,7 @@ function personPanel() {
   return `<div class="hero">${face(v, 66)}<div><h2>${esc(full(v))} <span class="sex" role="img" aria-label="${v.sex === 'm' ? 'male' : 'female'}" title="${v.sex === 'm' ? 'Male' : 'Female'}">${pic(v.sex === 'm' ? 'male' : 'female')}</span></h2><div>${v.trade ? `${v.trade === 'herder' ? picture('goat') : tradePic(v.trade)}${world.trades[v.trade].label}${v.craft ? ` and ${world.trades[v.craft].label.toLowerCase()}` : ''}` : v.age < 14 ? 'Child' : 'No trade yet'}, age ${v.age}</div><div class="soft">${v.traits.map(cap).join(', ')}${v.pregnant ? ', expecting a child' : ''}</div><div>${flag(v.origin)} From ${esc(v.origin)}${v.moved != null ? `, moved here on day ${v.moved}` : ''}</div></div></div>
   ${v.voice ? `<p class="heard">${pic('voice')} Heard a voice say: “${names(v.voice.text)}”</p>` : ''}${v.penance ? `<p class="bad">${pic('justice')} Working off a punishment, with no play by day.</p>` : ''}${v.shunned ? `<p class="bad">${pic('justice')} Being shunned. Only family will speak to them.</p>` : ''}
   ${v.thought ? `<p class="thought">${names(v.thought)}</p>` : ''}
-  ${conditionList(v)}<p><b>Now:</b> ${names(v.doing)}${chose(v.by)}</p>${queueList(v)}<p><b>Home:</b> ${homeLine(v)}</p>${v.goal ? `<p><b>Ambition:</b> ${names(v.goal)}</p>` : ''}${v.ride ? `<p><b>Travels by:</b> ${v.ride}</p>` : ''}${v.tongue != null ? `<p><b>Speaks with ${esc(S.sea.islands[1 - island].name)}:</b> ${v.tongue < 15 ? 'only gestures' : v.tongue < 45 ? 'a few words' : v.tongue < 80 ? 'gets by' : 'fluently'}</p>` : ''}
+  ${conditionList(v)}<p><b>Now:</b> ${names(v.doing)}${chose(v.by)}</p>${queueList(v)}<p><b>Home:</b> ${homeLine(v)}</p>${v.goal ? `<p><b>Ambition:</b> ${names(v.goal)}</p>` : ''}${v.ride ? `<p><b>Travels by:</b> ${v.ride}</p>` : ''}${v.tongues.map(([isle, n]) => `<p><b>Speaks with ${esc(isle)}:</b> ${n < 15 ? 'only gestures' : n < 45 ? 'a few words' : n < 80 ? 'gets by' : 'fluently'}</p>`).join('')}
   ${v.pet ? `<h3>Pet</h3><div class="pet">${picture(v.pet.kind)}<div><b>${esc(v.pet.name)}</b> the ${v.pet.kind}, who goes everywhere with them${petDoes(v.pet)}</div></div>` : ''}
   <h3>Needs</h3><div class="bars">${bar('Health', v.health)}${bar('Food', v.needs.food)}${bar('Water', v.needs.water)}${bar('Warmth', v.needs.warmth)}${bar('Comfort', v.needs.comfort)}${bar('Sleep', v.needs.energy)}${bar('Company', v.needs.social)}${bar('Fun', v.needs.fun)}</div>
   <h3>Equipment</h3>${equipment(v)}${v.packed ? `<p class="soft">${icon(v.packed)} ${esc(cap(v.packed))} put away ${v.house != null ? 'at home' : 'with their things'} until it turns cold.</p>` : ''}
@@ -436,26 +437,45 @@ function bondsPanel() {
   <h3>Island-born</h3>${kids.length ? `<ul class="rows">${kids.map(v => `<li><span>${who(v.id, full(v))}, ${v.age}</span><span class="soft">Child of ${v.parents.map(p => names(p.name, [p.id])).join(' and ')}</span></li>`).join('')}</ul>` : '<p class="empty">No children yet.</p>'}`;
 }
 const isleOf = name => Math.max(0, S.sea.islands.findIndex(i => i.name === name));
-const load = o => Object.entries(o).map(([i, n]) => `${n} ${esc(i)}`).join(', ');
+const cargo = o => Object.entries(o).map(([i, n]) => `${n} ${esc(i)}`).join(', ');
 // War or peace, how angry each side is, and who has crossed over to live.
 function relationsBox(q, a, b) {
   const w = q.war, mood = n => n >= 60 ? 'furious' : n >= 25 ? 'angry' : n >= 10 ? 'uneasy' : 'calm';
   return `<h3>War and peace</h3>${w ? `<p class="bad">${pic('war')} <b>At war since day ${w.since}.</b> ${esc(w.by)} declared it.${w.why ? ` “${names(w.why, [], isleOf(w.by))}”` : ''}</p><p>${w.raids} raid${w.raids === 1 ? '' : 's'} so far. ${[a, b].map((x, i) => `${esc(x.name)} has won ${w.won[i]} and lost ${w.lost[i]} ${w.lost[i] === 1 ? 'life' : 'lives'}`).join('. ')}. No trade while it lasts.</p>${q.offer ? `<p class="good">${pic('peace')} ${esc(q.offer.by)} has offered peace.</p>` : ''}` : `<p>${pic('peace')} At peace.${q.wars.length ? ` The last war ended on day ${q.wars.at(-1).until}, after ${q.wars.at(-1).raids} raid${q.wars.at(-1).raids === 1 ? '' : 's'}.` : ''}</p>`}
-  <p>${[a, b].map((x, i) => `${flag(x.name)} The people of ${esc(x.name)} are ${mood(x.anger)} with ${esc((i ? a : b).name)}.${x.settlers ? ` ${x.settlers} of them came from across the sea.` : ''}`).join('<br>')}</p>`;
+  <p>${[a, b].map((x, i) => `${flag(x.name)} The people of ${esc(x.name)} are ${mood(q.moods[i])} with ${esc((i ? a : b).name)}.${q.settlers[i] ? ` ${q.settlers[i]} of them came from there.` : ''}`).join('<br>')}</p>`;
 }
+// What only one island has, so everybody else has to trade for it.
+const onlyHere = () => `<h3>Found on one island only</h3><ul class="rows">${S.sea.islands.map(x => `<li><span>${flag(x.name)} ${esc(x.name)}</span><span>${x.only.length ? x.only.map(i => `${icon(i)}${esc(i)}`).join(', ') : '<span class="soft">nothing special</span>'}</span></li>`).join('')}</ul>`;
 function seaPanel() {
-  const q = S.sea, [a, b] = q.islands, words = Object.entries(q.words), share = Math.round(words.length / q.concepts * 100);
-  const scarce = q.lacks.map((l, i) => l.length ? `<p><b>${esc(q.islands[i].name)}</b> has no ${l.map(esc).join(', ')}.</p>` : '').join('');
-  if (!q.contact) return `<h2>Across the sea</h2><p>${esc(a.name)} and ${esc(b.name)} don't know about each other yet. Someone has to build a canoe and find the way.</p>
-  <p class="soft">${q.boats.some(Boolean) ? 'A boat is ready, and explorers set out in the mornings.' : 'Neither island has a boat yet.'}</p><h3>What each island lacks</h3>${scarce}<p class="soft">Bronze needs both copper and tin, so neither island gets there alone.</p>`;
-  return `<h2>Across the sea</h2><p>${names(q.contact.by, [], isleOf(q.contact.from))} of ${esc(q.contact.from)} made first contact on day ${q.contact.day}.</p>
+  const q = S.sea, mine = q.ties.filter(t => t.between.includes(island)), met = mine.filter(t => t.contact), unmet = mine.filter(t => !t.contact).map(t => q.islands[t.between.find(i => i !== island)].name);
+  const strangers = unmet.length ? `<p>Nobody on ${esc(q.islands[island].name)} knows about ${unmet.map(esc).join(', ').replace(/, ([^,]*)$/, ' or $1')} yet. Someone has to build a canoe and find the way.</p><p class="soft">${q.islands.some(x => x.boat) ? 'A boat is ready, and explorers set out in the mornings.' : 'No island has a boat yet.'}</p>` : '';
+  return `<h2>Across the sea</h2>${met.map(t => tiePanel(t, met.length > 1)).join('')}${strangers}${onlyHere()}`;
+}
+function tiePanel(tie, several) {
+  const q = { ...tie, concepts: S.sea.concepts }, [a, b] = tie.between.map(i => S.sea.islands[i]), far = tie.between[0] === island ? b : a, words = Object.entries(q.words), share = Math.round(words.length / q.concepts * 100);
+  return `<h3 class="shore">${flag(far.name)} ${esc(far.name)}</h3><p>${names(q.contact.by, [], isleOf(q.contact.from))} of ${esc(q.contact.from)} made first contact on day ${q.contact.day}.</p>
   <div class="bars" style="margin-top:12px">${bar('Goodwill', Math.round(q.goodwill))}${bar('Language', q.tongue ? 100 : share, true)}</div>
   ${relationsBox(q, a, b)}
   <h3>Language</h3><p>${q.tongue ? `Both islands now share a common tongue, <b>${esc(q.tongue.name)}</b>, settled on day ${q.tongue.day}.` : `${esc(a.name)} speaks ${esc(a.language)} and ${esc(b.name)} speaks ${esc(b.language)}. They agree on ${words.length} of ${q.concepts} words.`}</p>
   ${words.length ? `<div class="words">${words.map(([c, w]) => `<span><b>${esc(w.word)}</b> <span class="soft">${esc(c)}, ${esc(w.of)}</span></span>`).join('')}</div>` : ''}
   <h3>Money</h3><p>${q.currency ? `Both islands accept the <b>${esc(q.currency.name)}</b>, in use since day ${q.currency.day}. ${esc(a.name)} holds ${a.coins} and ${esc(b.name)} holds ${b.coins}.` : q.moneyNeeded ? 'Barter is leaving debts behind, and people are looking for something better.' : `Barter only. ${q.friction ? `${q.friction} uneven swaps so far have left somebody owing.` : 'No debts yet.'}`}</p>
-  <h3>Recent voyages</h3>${q.deals.length ? q.deals.slice().reverse().map(d => `<div class="deal"><b>${names(d.by, [], isleOf(d.from))}</b> to ${esc(d.to)} <span class="soft">day ${d.day}${d.muddled ? ', <span class="bad">misunderstood</span>' : ''}</span><br>Gave ${load(d.gave) || 'nothing'}${d.coins < 0 ? ` and ${-d.coins} coins` : ''}<br>Got ${load(d.got) || 'nothing'}${d.coins > 0 ? ` and ${d.coins} coins` : ''}</div>`).join('') : '<p class="empty">No voyages yet.</p>'}
-  <h3>What each island lacks</h3>${scarce}`;
+  <h3>Recent voyages</h3>${q.deals.length ? q.deals.slice(several ? -5 : -20).reverse().map(d => `<div class="deal"><b>${names(d.by, [], isleOf(d.from))}</b> to ${esc(d.to)} <span class="soft">day ${d.day}${d.muddled ? ', <span class="bad">misunderstood</span>' : ''}</span><br>Gave ${cargo(d.gave) || 'nothing'}${d.coins < 0 ? ` and ${-d.coins} coins` : ''}<br>Got ${cargo(d.got) || 'nothing'}${d.coins > 0 ? ` and ${d.coins} coins` : ''}</div>`).join('') : '<p class="empty">No voyages yet.</p>'}`;
+}
+// Everything the island holds: how much is left of each kind, whether it comes back, and what it gives.
+const ENDLESS = new Set(['spring']);
+function landPanel() {
+  const by = {}; for (const [, type, , , , farm, n, max, regrow] of S.nodes) { if (farm) continue; const t = by[type] ||= { type, n: 0, max: 0, spots: 0, spent: 0, regrow: 0 }; t.n += n; t.max += max; t.spots++; t.regrow += regrow; if (n < 1) t.spent++; }
+  const alive = f => S.animals.filter(f).length, stock = i => S.stock[i] || 0;
+  const row = (type, img, name, left, most, note) => `<li class="res"><div class="resTop">${img}<b>${name}</b><span>${left}</span></div>${most ? `<div class="left"><i class="${most[0] < most[1] * .25 ? 'low' : ''}" style="width:${Math.min(100, most[0] / Math.max(1, most[1]) * 100)}%"></i></div>` : ''}${note ? `<small>${note}</small>` : ''}<div class="tags">${(S.resources[type] || []).map(g => `<span class="tag" data-item="${esc(g.item)}" tabindex="0">${icon(g.item)}${esc(goodsName(g.item))} <b>${stock(g.item)}</b></span>`).join('')}</div></li>`;
+  const deposit = t => row(t.type, pic(`map ${t.type} 3`), esc(PLACES[t.type] || cap(t.type)), ENDLESS.has(t.type) ? 'never runs out' : `<b>${t.n}</b> of ${t.max}`, ENDLESS.has(t.type) ? null : [t.n, t.max], `${t.spots} ${t.spots === 1 ? 'place' : 'places'}${t.spent ? `, ${t.spent} used up` : ''}${t.regrow && !ENDLESS.has(t.type) ? `, grows back about ${+t.regrow.toFixed(1)} a day` : ''}`);
+  const all = Object.values(by).sort((a, b) => a.n / a.max - b.n / b.max), grows = all.filter(t => t.regrow || ENDLESS.has(t.type)), dug = all.filter(t => !grows.includes(t));
+  const pen = ks => alive(a => a[4] && ks.includes(a[1])), wildN = alive(a => !a[4] && !['dog', 'cat', 'mouse', 'horse'].includes(a[1]));
+  const beastsRow = row('game', picture('deer'), 'Wild animals', `<b>${wildN}</b>`, null, 'Hunted for these, and they breed while enough are left') + [['dairy', 'goat', 'Milk', ['goat']], ['nest', 'fowl', 'Eggs', ['fowl']], ['fleece', 'sheep', 'Wool', ['sheep']]].filter(([t]) => S.resources[t]).map(([t, k, name, ks]) => row(t, picture(k), name, `<b>${pen(ks)}</b> ${k === 'goat' && pen(ks) !== 1 ? 'goats' : k} kept`, null, '')).join('');
+  const none = Object.keys(S.resources).filter(t => !by[t] && !['game', 'dairy', 'nest', 'fleece'].includes(t)), from = t => S.sea.islands.filter((x, i) => i !== island && S.resources[t].some(g => x.only.includes(g.item))).map(x => flag(x.name)).join('');
+  return `<h2>Resources</h2><p class="soft">What is left in the ground and growing on ${esc(S.name)}. The small numbers are what the village has in store.</p>
+  <h3>Gone for good once used</h3><ul class="land">${dug.map(deposit).join('') || '<li class="empty">Nothing left to dig up.</li>'}</ul>
+  <h3>Grows back</h3><ul class="land">${grows.map(deposit).join('')}</ul><h3>Animals</h3><ul class="land">${beastsRow}</ul>
+  ${none.length ? `<h3>Not on this island</h3><div class="tags">${none.map(t => `<span class="tag">${pic(`map ${t} 3`)}${esc(PLACES[t] || cap(t))}${from(t) ? ` ${from(t)}` : ''}</span>`).join('')}</div>` : ''}`;
 }
 // Averages over everybody on this island, with the best and worst off for each need.
 const mean = l => l.length ? l.reduce((a, b) => a + b, 0) / l.length : 0;
@@ -555,7 +575,7 @@ function goHome(id) {
   tip.style.left = `${Math.max(6, Math.min(w - tip.offsetWidth - 6, w / 2 + 22 * view.z))}px`; tip.style.top = `${Math.max(6, Math.min(h - tip.offsetHeight - 6, h / 2 - tip.offsetHeight / 2))}px`;
 }
 // Plants lean in the breeze from their roots. Gusts cross the island, so neighbours move together.
-const BREEZE = { palm: .07, reeds: .13, grain: .12, herb: .07, latex: .03, tree: .03 };
+const BREEZE = { palm: .07, reeds: .13, grain: .12, herb: .07, latex: .03, tree: .03, bamboo: .05, cotton: .08, spice: .05 };
 function sway(id, x, y, size, much, now) {
   ctx.save(); ctx.translate(x, y + size / 2); ctx.transform(1, 0, much * (Math.sin(now / 900 - x / 90) + Math.sin(now / 370 - y / 40) * .35), 1, 0, 0);
   art(id, 0, -size / 2, size); ctx.restore();
@@ -602,28 +622,37 @@ function course() {
   const ways = Array.from({ length: 16 }, (_, i) => [Math.cos(i * Math.PI / 8), Math.sin(i * Math.PI / 8)]);
   course.at = S.port.x * 1000 + S.port.y; course.world = world; return course.way = ways.map(w => [land(w) - Math.abs(w[0]) * .5, w]).sort((a, b) => a[0] - b[0])[0][1];
 }
-// The other island, once its fire has been seen: a small dark shape where the boats head, with smoke by day and a glow by night.
-function farIsle() {
-  if (!S.afar || !S.port) return null; if (farIsle.at === world && farIsle.port === S.port.x) return farIsle.spot;
-  let x0 = world.W, x1 = 0, y0 = world.H, y1 = 0; world.tiles.forEach((t, i) => { if (t > 1) { const x = i % world.W, y = Math.floor(i / world.W); x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); } });
-  const [cx, cy] = course(); let k = 4; while (k < 60 && S.port.x + cx * k > x0 - .5 && S.port.x + cx * k < x1 + .5 && S.port.y + cy * k > y0 - .5 && S.port.y + cy * k < y1 + .5) k += .5;
-  farIsle.at = world; farIsle.port = S.port.x; return farIsle.spot = { x: (S.port.x + cx * k + .5) * P, y: (S.port.y + cy * k + .5) * P };
+// Other islands, once their fires have been seen or somebody has been there: small dark shapes around where the boats head, with smoke by day and a glow by night.
+const FAN = [0, .55, -.55, 1.1, -1.1];
+function farIsles() {
+  if (!S.afar || !S.port) return []; if (farIsles.at !== world || farIsles.port !== S.port.x) { farIsles.at = world; farIsles.port = S.port.x; farIsles.spots = {}; }
+  // Each keeps its own place on the horizon, however many are known.
+  return S.afar.map(a => ({ ...a, ...(farIsles.spots[a.no] ||= farSpot(FAN[(a.no - (a.no > S.sea.islands.findIndex(x => x.name === S.name) ? 1 : 0)) % FAN.length])) }));
 }
-function drawFar(now) {
-  const f = farIsle(); if (!f) return; ctx.save(); ctx.translate(f.x, f.y);
+function farSpot(turn) {
+  let x0 = world.W, x1 = 0, y0 = world.H, y1 = 0; world.tiles.forEach((t, i) => { if (t > 1) { const x = i % world.W, y = Math.floor(i / world.W); x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); } });
+  const way = course(), at = Math.atan2(way[1], way[0]) + turn, cx = Math.cos(at), cy = Math.sin(at); let k = 4; while (k < 60 && S.port.x + cx * k > x0 - .5 && S.port.x + cx * k < x1 + .5 && S.port.y + cy * k > y0 - .5 && S.port.y + cy * k < y1 + .5) k += .5;
+  return { x: (S.port.x + cx * k + .5) * P, y: (S.port.y + cy * k + .5) * P };
+}
+const drawFar = now => farIsles().forEach(f => drawIsle(f, now));
+function drawIsle(f, now) {
+  ctx.save(); ctx.translate(f.x, f.y);
   ctx.fillStyle = '#8fc6c433'; ctx.beginPath(); ctx.ellipse(0, 3, 34, 7, 0, 0, 7); ctx.fill();
   ctx.fillStyle = '#31606a'; ctx.beginPath(); ctx.moveTo(-26, 3); ctx.bezierCurveTo(-20, -4, -15, -3, -11, -8); ctx.bezierCurveTo(-7, -13, -2, -12, 2, -6); ctx.bezierCurveTo(8, -9, 13, -5, 17, -2); ctx.quadraticCurveTo(23, -1, 27, 3); ctx.closePath(); ctx.fill();
-  if (S.afar.lit) for (let i = 0; i < 5; i++) { const k = (now / 5200 + i / 5) % 1; ctx.fillStyle = `rgba(222,228,226,${.55 * Math.sin(k * Math.PI)})`; ctx.beginPath(); ctx.arc(9 + k * 9 + Math.sin(now / 900 + i) * 1.2, -7 - k * 30, 1.8 + k * 4, 0, 7); ctx.fill(); }
+  if (f.met) sway(f.name, -4, -17, 15, .07, now);
+  if (f.lit) for (let i = 0; i < 5; i++) { const k = (now / 5200 + i / 5) % 1; ctx.fillStyle = `rgba(222,228,226,${.55 * Math.sin(k * Math.PI)})`; ctx.beginPath(); ctx.arc(9 + k * 9 + Math.sin(now / 900 + i) * 1.2, -7 - k * 30, 1.8 + k * 4, 0, 7); ctx.fill(); }
   ctx.restore();
 }
-function glowFar(now, dark) {
-  const f = farIsle(); if (!f || !S.afar.lit) return; const r = 26 + Math.sin(now / 260) * 1.6 + Math.sin(now / 97), g = ctx.createRadialGradient(f.x + 9, f.y - 5, 1, f.x + 9, f.y - 5, r), a = Math.min(1, dark * 2);
+const glowFar = (now, dark) => farIsles().filter(f => f.lit).forEach(f => glowIsle(f, now, dark));
+function glowIsle(f, now, dark) {
+  const r = 26 + Math.sin(now / 260) * 1.6 + Math.sin(now / 97), g = ctx.createRadialGradient(f.x + 9, f.y - 5, 1, f.x + 9, f.y - 5, r), a = Math.min(1, dark * 2);
   g.addColorStop(0, `rgba(255,190,90,${.95 * a})`); g.addColorStop(.25, `rgba(255,140,50,${.45 * a})`); g.addColorStop(1, 'rgba(255,120,40,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(f.x + 9, f.y - 5, r, 0, 7); ctx.fill();
 }
 // Whoever is in a boat is drawn between its two sides, in a row.
-const afloat = new Map(), SEATS = { canoe: [0, 34], 'sailing ship': [2, 40], motorboat: [-5, 30] };
-function boat(kind, x, y, left, now, crew = [], rowing = false) {
+const afloat = new Map(), SEATS = { canoe: [0, 34], 'sailing ship': [2, 40], motorboat: [-5, 30] }, MAST = { canoe: [-19, -11], 'sailing ship': [-24, -16], motorboat: [-22, -13] };
+function boat(kind, x, y, left, now, crew = [], rowing = false, isle = S.name) {
   const part = near => { ctx.save(); ctx.translate(x, y); if (left) ctx.scale(-1, 1); beasties[kind](ctx, near, { now, rowing }); ctx.restore(); };
+  const [stern, top] = MAST[kind]; sway(isle, x + (left ? -stern : stern), y + top, 17, .1, now);   // whose boat it is
   const [mid, wide] = SEATS[kind], gap = Math.min(13, wide / Math.max(1, crew.length - 1));
   part(false);
   crew.forEach((v, i) => { const px = x + (left ? -1 : 1) * (mid + (crew.length - 1) * gap / 2 - i * gap); person({ ...v, ride: null, wading: false }, { x: px, y: y - 7, tx: px + (left ? -1 : 1), ty: y - 7 }, now); });
@@ -682,8 +711,9 @@ function draw(now) {
     if (fitted && s.type !== 'lean-to') stack();
     art(s.type === 'campfire' ? 'fire logs' : s.id === chiefs ? leaderHome(s.type) : s.type, px, py, 34);
     if (fitted && s.type === 'lean-to') stack();
+    if (s.wear >= 70) moodMark('mend', px + 16, py - 15, now);   // falling apart
   }
-  if (Object.keys(S.pile).length) art('pile', (world.home.x + .5) * P, (world.home.y + .5) * P, 26);
+  if (Object.keys(S.pile).length) { const px = (world.home.x + .5) * P, py = (world.home.y + .5) * P; flagpole(px + 15, py + 11, 38, now); art('pile', px, py, 26); }
   const porch = {};   // dogs asleep outside each house
   for (const [id, kind, x, y, tame, owner, , bed, , , fond, ask] of S.animals) {
     // A pet goes indoors with its person, but a dog sleeps outside the door.
@@ -720,8 +750,8 @@ function draw(now) {
       boat(crew[0].craft, p.x, p.y + Math.sin(now / 400) * 1.5, p.left, now, crew, true);
     }
     if (S.boat && !dock && !S.villagers.some(v => v.away)) boat(S.boat, bx, by, home, now);
-    const guests = {}; for (const [i, g] of S.visitors.entries()) (guests[g.craft] ||= []).push({ ...g, id: -1 - i, doing: '' });
-    Object.entries(guests).forEach(([kind, crew], i) => boat(kind, bx + 40, by + 20 + i * 26, !home, now + 900, crew));
+    const guests = {}; for (const [i, g] of S.visitors.entries()) (guests[`${g.craft}|${g.from}`] ||= []).push({ ...g, id: -1 - i, doing: '' });
+    Object.entries(guests).forEach(([kind, crew], i) => boat(kind.split('|')[0], bx + 40, by + 20 + i * 26, !home, now + 900, crew, false, crew[0].from));
   }
   drift(now, w, h);
   // Nightfall, with firelight.
@@ -781,7 +811,7 @@ function draw(now) {
   for (const [v, p] of placed) if (v.say) bubble(v.say.text, view.x + p.x * view.z, view.y + (p.y - 25) * view.z, w, clear, v.id);
 }
 // Where a chimney stands on each kind of home, from its middle, and when each home was last cooked in.
-const STACK = { 'lean-to': [-5, -13], hut: [6.5, -9], 'stone house': [7, -10] }, cooked = new Map();
+const STACK = { 'lean-to': [-5, -13], hut: [6.5, -9], 'stone house': [7, -10], 'bamboo house': [6.5, -9] }, cooked = new Map();
 // Where the flames sit in each drawing: across, down, size, and whether it's open to the air.
 const FLAMES = { campfire: [0, 8, 1.15, true], kiln: [0, 11, .5], bloomery: [0, 11, .5], forge: [0, -5, .55], 'blast furnace': [2.6, 11, .45] };
 // Planks from bank to bank, with a rail along each side.
@@ -867,7 +897,14 @@ function pier(d, now) {
   ctx.fillStyle = '#b98249'; ctx.strokeStyle = '#10302f'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.roundRect(-back, -8, back + on, 16, 2); ctx.fill(); ctx.stroke();
   ctx.strokeStyle = '#7a5230'; ctx.lineWidth = 1; ctx.beginPath(); for (let k = 5 - back; k < on - 2; k += 5) { ctx.moveTo(k, -7); ctx.lineTo(k, 7); } ctx.stroke();
   ctx.restore();
+  const [fx, fy] = [x - out[0] * back * .8, y - out[1] * back * .8]; flagpole(flat ? fx : fx - 13, flat ? fy - 8 : fy, 34, now);
   home.forEach((_, i) => { if (flat && i % 2) tie(i); });
+}
+// The island's flag on a pole that stands on x, y.
+function flagpole(x, y, tall, now) {
+  ctx.fillStyle = '#0003'; ctx.beginPath(); ctx.ellipse(x + 2, y, 5, 2, 0, 0, 7); ctx.fill();
+  ctx.lineCap = 'round'; for (const [c, w] of [['#10302f', 4], ['#7a5230', 2]]) { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y - tall); ctx.stroke(); }
+  sway(S.name, x + 7, y - tall + 10, 24, .06, now);
 }
 function bridge([x0, y0], [x1, y1]) {
   const a = (x0 + .5) * P, b = (y0 + .5) * P, dx = (x1 - x0) * P, dy = (y1 - y0) * P, d = Math.hypot(dx, dy), end = P * .28;
@@ -989,7 +1026,7 @@ let wanted = null;   // somebody to open once the other island has loaded
 function visit(i, id = null) { if (i === island) return; unpin(); wanted = id; island = i; S = null; world = null; terrain = null; selected = null; beasts.clear(); connect(); }
 function choose(id, open = true) { selected = +id; if (open && tab !== 'bonds') tab = 'person'; $('panel').scrollTop = 0; render(true); }
 // ── what's under the pointer
-const PLACES = { tree: 'Trees', rock: 'Stones', bush: 'Berry bush', palm: 'Coconut palm', reeds: 'Reeds', herb: 'Herbs', grain: 'Wild grain', latex: 'Rubber tree', clay: 'Clay', sand: 'Sand', salt: 'Salt', shoal: 'Fish', limestone: 'Limestone', copper: 'Copper ore', tin: 'Tin ore', sulphur: 'Sulphur', saltpetre: 'Saltpetre', iron: 'Iron ore', coal: 'Coal', lodestone: 'Lodestone', flint: 'Flint', chunk: 'Iron chunks', oil: 'Oil seep', spring: 'Water (unboiled)', dairy: 'Milk', nest: 'Eggs', fleece: 'Wool' };
+const PLACES = { tree: 'Trees', rock: 'Stones', bush: 'Berry bush', palm: 'Coconut palm', reeds: 'Reeds', herb: 'Herbs', grain: 'Wild grain', latex: 'Rubber tree', clay: 'Clay', sand: 'Sand', salt: 'Salt', shoal: 'Fish', limestone: 'Limestone', copper: 'Copper ore', tin: 'Tin ore', sulphur: 'Sulphur', saltpetre: 'Saltpetre', iron: 'Iron ore', coal: 'Coal', lodestone: 'Lodestone', flint: 'Flint', chunk: 'Iron chunks', oil: 'Oil seep', spring: 'Water (unboiled)', dairy: 'Milk', nest: 'Eggs', fleece: 'Wool', gold: 'Gold', jade: 'Jade', bamboo: 'Bamboo', cotton: 'Cotton', hive: 'Wild bees', spice: 'Spice bush', oyster: 'Oysters' };
 let pointer = null, pinned = null;   // a clicked building's label stays put, so the names in it can be clicked
 function unpin() { pinned = null; $('tip').classList.remove('pinned'); $('tip').hidden = true; }
 function useLines(goods) {
@@ -1010,12 +1047,14 @@ const leadersHouse = () => S.led ? S.villagers.find(v => v.id === S.led.id)?.hou
 const boatsKept = () => { const l = S.structures.filter(moored); return `<p><b>Boats kept here:</b> ${l.length ? l.map(b => `${pic(b.type)}${cap(b.type)}${S.villagers.some(v => v.away && v.craft === b.type) ? ' (out at sea)' : ''}`).join(', ') : 'none yet'}</p>`; };
 // What the animals in a pen have to eat and drink.
 const penKept = s => `<p><b>${s.herd}</b> ${s.herd === 1 ? 'animal lives' : 'animals live'} here</p><p>Food: <b>${s.feed}</b> of ${s.feedMost} portions</p><div class="left"><i class="${s.feed < s.feedMost * .25 ? 'low' : ''}" style="width:${s.feed / s.feedMost * 100}%"></i></div>${s.feed ? '' : '<p class="new">Empty. Somebody has to bring plant fibre, grain or fruit</p>'}<p>Water: the trough is always full</p>`;
+// How a building is holding up, and what would put it right.
+const upkeep = s => s.type === 'campfire' || s.type === 'garden plot' ? '' : `<p>Condition: <b>${Math.max(0, Math.round(100 - (s.wear || 0)))}%</b>${s.wear >= 70 ? ', <span class="new">falling apart</span>' : ''}</p><div class="left"><i class="${s.wear >= 70 ? 'low' : ''}" style="width:${100 - (s.wear || 0)}%"></i></div>${s.mend ? `<p>Repairs need ${Object.entries(s.mend).map(([i, n]) => `${n}x ${icon(i)}${esc(goodsName(i))}`).join(', ')}</p>` : ''}`;
 function aboutPlace(s) {
   const people = S.villagers.filter(v => v.inside === s.id), now = people.length ? `<p><b>Inside now:</b> ${people.map(v => linkTo(v.id, v.name)).join(', ')}</p>` : '';
   const chiefs = s.id === leadersHouse(), title = `<h4>${pic(chiefs ? leaderHome(s.type) : s.type, 'structure')}${s.called ? esc(s.called) : cap(esc(s.type))}</h4>${s.called ? `<p>${cap(esc(s.type))}</p>` : ''}${chiefs ? '<p>The leader\'s home</p>' : ''}`;
   const kept = s.store ? `<p><b>${s.home ? 'Kept at home' : 'Kept here'}</b></p>${items(s.store)}` : s.works ? '<p>Nothing stored here yet</p>' : '';
   const burning = s.lit === undefined || s.home ? '' : s.wood === undefined ? `<p>${s.lit ? 'The fire is lit' : 'The fire is out until somebody needs it'}</p>` : s.lit ? `<p>Burning, with about <b>${s.wood < 1 ? 'less than an hour' : `${s.wood} hour${s.wood === 1 ? '' : 's'}`}</b> of wood left</p>` : '<p class="new">Gone out. It needs wood, and lighting again</p>';
-  if (!s.home) { const k = S.known.find(k => k.id === s.type); return `${title}${k?.desc ? `<p>${cap(esc(k.desc))}</p>` : ''}${s.type === 'dock' ? boatsKept() : ''}${s.feedMost ? penKept(s) : ''}${burning}${s.works ? `<p><b>Used by:</b> ${s.works.map(t => world.trades[t].label.toLowerCase()).join(', ')}</p>` : ''}${now}${kept}`; }
+  if (!s.home) { const k = S.known.find(k => k.id === s.type); return `${title}${k?.desc ? `<p>${cap(esc(k.desc))}</p>` : ''}${upkeep(s)}${s.type === 'dock' ? boatsKept() : ''}${s.feedMost ? penKept(s) : ''}${burning}${s.works ? `<p><b>Used by:</b> ${s.works.map(t => world.trades[t].label.toLowerCase()).join(', ')}</p>` : ''}${now}${kept}`; }
   const live = S.villagers.filter(v => v.house === s.id), left = [...live], families = [];
   while (left.length) {
     const g = [left.shift()];
@@ -1023,7 +1062,7 @@ function aboutPlace(s) {
     families.push(g.sort((a, b) => b.age - a.age));
   }
   return `${title}<p><b>${live.length}</b> of ${s.home} places taken</p><div class="left"><i style="width:${Math.min(100, live.length / s.home * 100)}%"></i></div>` +
-    (families.length ? families.map(g => `<p>${g[0].surname ? `<b>${esc(g[0].surname)}:</b> ` : ''}${g.map(v => `${linkTo(v.id, v.name)}${v.age < 18 ? ` (${v.age})` : ''}`).join(', ')}</p>`).join('') : '<p>Nobody lives here yet</p>') + (s.vent ? `<p>Has a ${esc(s.vent)}, so the family can cook indoors</p>` : '<p>No chimney, so meals are cooked at the fire</p>') +
+    (families.length ? families.map(g => `<p>${g[0].surname ? `<b>${esc(g[0].surname)}:</b> ` : ''}${g.map(v => `${linkTo(v.id, v.name)}${v.age < 18 ? ` (${v.age})` : ''}`).join(', ')}</p>`).join('') : '<p>Nobody lives here yet</p>') + upkeep(s) + (s.vent ? `<p>Has a ${esc(s.vent)}, so the family can cook indoors</p>` : '<p>No chimney, so meals are cooked at the fire</p>') +
     (s.bed ? `<p>Fitted with ${esc(s.bed)}s, so everyone here sleeps better</p>` : '<p>No beds yet, so everyone sleeps on the floor</p>') + (s.upgraded ? `<p>Upgraded from a ${esc(s.upgraded.from)} by ${esc(s.upgraded.who)} on day ${s.upgraded.day}</p>` : '') +
     (s.next && live.length ? `<p>${s.next.on ? `<b>${linkTo(s.next.on, S.villagers.find(v => v.id === s.next.on)?.name || 'Somebody')}</b> is upgrading it to a ${esc(s.next.to)}` : `The family could upgrade it to a <b>${esc(s.next.to)}</b>`}, with room for ${s.next.home}: ${s.next.needs.map(([i, n]) => `${n}x ${icon(i)}${esc(goodsName(i))}`).join(', ')}</p>` : '') + now + kept;
 }
@@ -1052,7 +1091,7 @@ function describe(x, y) {
   if (Object.keys(S.pile).length) near((world.home.x + .5) * P, (world.home.y + .5) * P, { pile: true });
   // Someone standing here is what you're pointing at, not the ground under them.
   for (const v of S.villagers) { const p = seen.get(v.id); if (p && !v.away && v.inside == null) near(p.x, p.y - 4, { person: true }); }
-  const far = farIsle(); if (far && Math.hypot(far.x - x, far.y - y) < 30) return `<h4>${S.afar.met ? 'The other island' : 'Something across the sea'}</h4><p>${S.afar.met ? 'Where our neighbours live' : 'Nobody has been there yet. It would take a boat'}</p>`;
+  const far = farIsles().find(f => Math.hypot(f.x - x, f.y - y) < 30); if (far) return `<h4>${far.met ? `${pic(far.name)}${esc(far.name)}` : 'Something across the sea'}</h4><p>${far.met ? 'Where our neighbours live' : 'Nobody has been there yet. It would take a boat'}</p>`;
   if (!best) return onGround(x, y);
   if (best.person) return '';
   if (best.pile) return `<h4>${pic('pile')}Village pile</h4><p>Things with no better place to be kept</p>${items(S.pile)}`;
@@ -1146,7 +1185,13 @@ $('layer').onclick = () => { if (!world) return; effortOn = !effortOn; heatOn = 
 $('warmth').onclick = () => { if (!world) return; heatOn = !heatOn; effortOn = false; showScale(); };
 $('ways').onclick = () => { if (!world) return; waysOn = !waysOn; showScale(); };
 $('speeds').onclick = e => { const s = e.target.dataset.speed; if (s !== undefined) control({ speed: +s }); };
-$('isles').onclick = e => { const b = e.target.closest('[data-isle]'); if (b) visit(+b.dataset.isle); };
+// Raising another island in the game that is being played.
+function raiseIsland() {
+  const l = S.sea.spare;
+  dialog(`<h2>Add an island</h2><p>Its people start from nothing, like yours did, and have to be found by boat. Each island has things found nowhere else.</p><div class="choices">${l.map((x, i) => `<label><input type="radio" name="isle" value="${esc(x.name)}"${i ? '' : ' checked'}>${pic(x.name)}<span><b>${esc(x.name)}</b><small>${x.only.map(o => `${icon(o)}${esc(o)}`).join(', ')}</small>${x.about ? `<small>${esc(x.about)}</small>` : ''}</span></label>`).join('')}</div><p class="soft">Islands you are not looking at run in the background. Each one needs an AI call of its own now and then, so days pass a little slower. An island cannot be taken away again.</p><div class="actions"><button type="button" data-close>Cancel</button><button class="go save" value="ok">Add it</button></div>`,
+    async () => { const name = $('dlgBody').querySelector('[name=isle]:checked')?.value; try { await ask('/api/control', { addIsland: name }); toast('contact', `${name} rises from the sea`); } catch (e) { toast('fail', e.message); } });
+}
+$('isles').onclick = e => { if (e.target.closest('[data-raise]')) return raiseIsland(); const b = e.target.closest('[data-isle]'); if (b) visit(+b.dataset.isle); };
 $('tabs').onclick = e => { if (e.target.dataset.tab) { tab = e.target.dataset.tab; $('panel').scrollTop = 0; render(true); } };
 // The panel redraws as the island changes, so hold still while a click is in progress.
 document.addEventListener('pointerdown', e => { downOnPanel = !!e.target.closest('#panel,#people,#tip,#toast,#wait'); });
@@ -1184,6 +1229,7 @@ async function lookForUpdates() {
 $('menu').onclose = () => { window.MenuScene?.play(false); control({ menu: false, me }); };
 $('menuOpen').onclick = () => openMenu();
 function showMenu() {
+  if (showMenu.page !== kept.page) { showMenu.page = kept.page; $('menuBody').scrollTop = 0; }
   const d = kept.data, b = (go, text, more = '') => `<button data-go="${go}" ${kept.page === go ? 'aria-current="page"' : ''} ${kept.busy ? 'disabled' : ''}>${text}${more}</button>`;
   setHTML($('menuNav'), `<h1 id="menuTitle">Flint and Thought</h1>${b('play', 'Continue', d ? `<small>${esc(d.now.islands[0].name)}, day ${d.now.day}</small>` : '')}${b('new', 'New game')}${b('save', 'Save game')}${b('load', 'Load game')}${b('files', 'Export and import')}${b('ai', 'AI settings')}${b('news', 'What’s new', news ? `<small>Version ${esc(news.version)}</small>` : '')}${S?.update ? S.update.restart ? b('restart', 'Update now', `<small>Version ${esc(S.update.version)} is ready. The game restarts and keeps your save.</small>`) : b('restart', `Get version ${esc(S.update.version)}`, '<small>Opens its download page</small>') : b('check', looked.busy ? 'Looking for updates' : 'Check for updates', looked.text ? `<small role="status">${esc(looked.text)}</small>` : '')}${S && S.autoUpdate != null ? `<label class="auto"><input type="checkbox" data-auto ${S.autoUpdate ? 'checked' : ''}><span>Update by itself<small>Small updates only. They start when you restart the game.</small></span></label>` : ''}<label class="loud"><span>Sound</span><input type="range" min="0" max="100" step="5" value="${Sound.on ? Sound.volume : 0}" data-loud aria-label="Sound volume"></label>`);
   const note = `<p class="menuNote ${kept.bad ? 'bad' : 'good'}" role="status">${esc(kept.note)}</p>`, dis = kept.busy ? 'disabled' : '';
@@ -1196,7 +1242,7 @@ function showMenu() {
   const list = () => d ? `<ul class="slots">${[...d.slots.filter(s => s.slot === 'before'), ...d.slots.filter(s => s.slot !== 'before')].map(row).join('')}</ul>` : '<p>Reading your saves.</p>';
   setHTML($('menuBody'), {
     home: () => `${note}<h2>Where things stand</h2><p>${d ? gameLine(d.now) : 'Reading your saves.'}</p><p class="soft">Time waits while this menu is open. The game you are playing saves itself every 30 seconds, so you only need a slot to keep a moment to come back to.</p>`,
-    new: () => `${note}<h2>New game</h2><p>Two fresh islands. The game you are playing now is kept under Load game, as "Before your last switch", until you switch again.</p><label class="field">Island seed, if you want a particular one<input id="seed" inputmode="numeric" maxlength="9" placeholder="Random" autocomplete="off"></label><button type="button" class="do" data-act="new" ${dis}>Start a new game</button>`,
+    new: () => `${note}<h2>New game</h2><p>Fresh islands with new people. The game you are playing now is kept under Load game, as "Before your last switch", until you switch again.</p><label class="field">Island seed, if you want a particular one<input id="seed" inputmode="numeric" maxlength="9" placeholder="Random" autocomplete="off"></label><label class="field">How many islands<select id="count">${[2, 3, 4, 5, 6].map(n => `<option>${n}</option>`).join('')}</select></label><p class="soft">Each has something found nowhere else. More islands means more trade and slower days. You can add more later.</p><button type="button" class="do" data-act="new" ${dis}>Start a new game</button>`,
     news: () => `${note}<h2>What’s new</h2>${news?.list.length ? news.list.map(n => `<h3>Version ${esc(n.version)}${n.version === news.version ? '<small> the one you are playing</small>' : ''}</h3><ul class="news">${n.items.map(i => `<li>${esc(i)}</li>`).join('')}</ul>`).join('') : '<p>There are no notes for this version.</p>'}`,
     save: () => `${note}<h2>Save game</h2>${list()}`,
     load: () => `${note}<h2>Load game</h2>${list()}`,
@@ -1212,7 +1258,7 @@ async function keep(work, done) {
 function download(slot) { const a = document.createElement('a'); a.href = `/api/export${slot ? `?slot=${slot}` : ''}`; a.download = ''; document.body.append(a); a.click(); a.remove(); }
 const slotAsk = (o, extra = {}) => ask('/api/saves', { do: o, ...extra });
 const ACTS = {
-  new: async () => { const s = $('seed').value.trim(); if (s && !/^\d{1,9}$/.test(s)) return say('A seed is a number of up to 9 digits.', true); if (await keep(async () => { await ask('/api/control', { newIsland: true, ...(s ? { seed: +s } : {}) }); return ask('/api/saves'); }, '')) closeMenu(); },
+  new: async () => { const s = $('seed').value.trim(); if (s && !/^\d{1,9}$/.test(s)) return say('A seed is a number of up to 9 digits.', true); if (await keep(async () => { await ask('/api/control', { newIsland: true, islands: +$('count').value, ...(s ? { seed: +s } : {}) }); return ask('/api/saves'); }, '')) closeMenu(); },
   save: (slot, old) => {
     const now = kept.data.now, name = `${now.islands[0].name}, day ${now.day}`;
     dialog(`<h2>${old ? `Replace slot ${slot}?` : `Save to slot ${slot}`}</h2>${old ? `<p>"${esc(old.name)}" will be gone for good.</p>` : ''}<label>Name<input id="slotName" maxlength="40" value="${esc(name)}" autocomplete="off"></label><div class="actions"><button type="button" data-close>Cancel</button><button class="go ${old ? '' : 'save'}" value="ok">${old ? 'Replace' : 'Save'}</button></div>`,

@@ -38,7 +38,7 @@ Switch on both Local and Cloud API, or set `LOCAL_AI_MODEL` in `.env` (for examp
 
 ## How the AI plays
 
-On the island you are viewing, each villager gets their own call, which plans their next several actions. The other island runs in the background: one call a day plans for everybody there, people repeat that plan if they finish it early, and their chats aren't voiced. Switch islands and the roles swap. Drinking, eating and sleeping need no thought, so local logic handles them between planned actions, and people get tomorrow's plan while they sleep. The night lasts until everybody has one, so mornings start without a wait. Conversations are voiced up to four at a time. Time on both islands stops whenever somebody has no decision to act on, when the AI provider throttles requests, or when it can't be reached. The engine supplies only the physics: needs, travel, yields, chance and what recipes really work.
+On the island you are viewing, each villager gets their own call, which plans their next several actions. Every other island runs in the background: one call a day plans for everybody there, people repeat that plan if they finish it early, and their chats aren't voiced. Switch islands and the roles swap. Drinking, eating and sleeping need no thought, so local logic handles them between planned actions, and people get tomorrow's plan while they sleep. The night lasts until everybody has one, so mornings start without a wait. Conversations are voiced up to four at a time. Time on both islands stops whenever somebody has no decision to act on, when the AI provider throttles requests, or when it can't be reached. The engine supplies only the physics: needs, travel, yields, chance and what recipes really work.
 
 ## How inventing works
 
@@ -48,13 +48,34 @@ On the island you are viewing, each villager gets their own call, which plans th
 4. The engine compares it with 100 hidden real-world recipes in `src/items.js`. Villagers never see these. A near miss gives a clue for next time.
 5. A genuinely original idea goes to a second AI call that judges whether it would work. Successes become "Island originals". One that amounts to a real thing (a "water purifier" is boiled water, a "grinding stone" is a way to make flour) counts as that thing, and any other must meet a need: food, fun, sleep, warmth, health, carrying, holding water, comfort at home or work. Another way to do a job the village can already do has to be at least a quarter better. If an idea is no good for what it was meant for, the judge says what else it could be: a coconut fish trap catches nothing, but it makes a cup, and the village learns that instead. All this is weighed up when the idea comes, so nobody gathers materials for something that does nothing new: they drop it and turn to another problem. Their power is capped so they can't skip ahead. Every item and discovery lists what goes in, what comes out and which stats it changes.
 
-## Two islands
+## The islands
 
-Ember Isle has no tin, sulphur or lodestone. Tide Isle has no copper, saltpetre or latex. Bronze needs copper and tin, so somebody must build a canoe and find the other people. Until then, flint knives and axes are the best blades there are. With the first boat, people also see that it needs a dock, and somebody is asked to build one on the shore. Boats are kept there, and a pet whose person is at sea waits beside it. A sailing ship is quicker than a canoe and carries more, and a motorboat is quicker still but burns petrol on every trip. Latex can only be tapped with a bronze knife.
+A game starts with two islands and can have up to six. Pick how many in New game, or press Add island at the top at any time. Each has things found nowhere else, so everybody has a reason to trade:
+
+| Island | Only found there | |
+| --- | --- | --- |
+| Ember Isle | copper, saltpetre, latex | |
+| Tide Isle | tin, sulphur, lodestone, oil | |
+| Broad Isle | bamboo, jade | Much more land, with everything a long way apart |
+| Raven Isle | gold | Half as many people again, very little of most things, and no limestone, iron or coal |
+| Bloom Isle | cotton, honey | |
+| Pearl Isle | pearls, spice | |
+
+Every pair of islands has its own history: first contact, words, goodwill, debts and wars. Boats go to whoever has most of what is needed. People may move away for love, for work nobody there can do, because they are hungry, or because their village is full. Every island has a flag, which flies at the dock, on its boats and beside the village pile, and shows where somebody was born.
+
+Bronze needs copper and tin, so somebody must build a canoe and find the other people. Until then, flint knives and axes are the best blades there are. With the first boat, people also see that it needs a dock, and somebody is asked to build one on the shore. Boats are kept there, and a pet whose person is at sea waits beside it. A sailing ship is quicker than a canoe and carries more, and a motorboat is quicker still but burns petrol on every trip. Latex can only be tapped with a bronze knife.
 
 - **Language.** Each island speaks its own. Early deals get misunderstood and ideas are hard to explain. Every voyage agrees a word or two, until the islands settle on a common tongue.
 - **Money.** Trade begins as barter. When uneven swaps leave enough debts, people start looking for something better, and coins can be invented. If barter stays fair, money never appears.
 - **Ideas** spread across the sea as understanding grows.
+
+## Distance, wear and repair
+
+Walking takes energy, more so uphill and most of all with a heavy load, which also slows people down. After a long haul they are footsore. A cart takes half the weight off, a horse carries rider and load for a quarter of the effort, and a car for a tenth.
+
+Buildings weather a little every night, faster in winter, and tools wear with use. Both are mended with what they were made of. Point at a building to see its condition and what repairs would take. One that nobody mends falls down in the end, and half of its materials can be saved. Campfires and garden plots are exempt.
+
+The Resources page lists everything the island holds, how much is left, whether it grows back, and how much the village has in store.
 
 ## Weather and warmth
 
@@ -98,7 +119,7 @@ Deposits that never grow back, such as stone, flint and ore, disappear from the 
 
 The Influence tab lets you step in yourself: set anyone's needs, health and skills, give items to the stores, unlock a recipe, add a villager, or say something in your own words to one person or to everybody. They hear it as a voice from the sky, drop what they had planned and do their best to act on it. When an experiment nearly works, whoever tried it follows up the hint next, and their next idea has to do what it says.
 
-People don't always get along. Somebody with an empty larder or a grasping nature may steal, and rivals may come to blows, though nobody dies in a village fight. If they are seen, the leader decides what becomes of them: forgiveness, making amends, two days of work, a day of being shunned, or for repeat offenders being sent to the other island. With no leader nothing is done, and grudges grow.
+People don't always get along. Somebody with an empty larder or a grasping nature may steal, and rivals may come to blows, though nobody dies in a village fight. If they are seen, the leader decides what becomes of them: forgiveness, making amends, two days of work, a day of being shunned, or for repeat offenders being sent to another island. With no leader nothing is done, and grudges grow.
 
 Once there has been trouble, a village of ten or more grown-ups can spare guards and soldiers. A guard on watch puts thieves off, often catches them in the act and pulls fights apart. Soldiers train, and are the first to go on a raid. Both wear the best the village can make: leather, bronze, plate and at last modern armour, wooden, bronze and iron shields, and spears, bows, swords, muskets and rifles. Bows need arrows and guns need bullets. Good arms win battles, and shields and armour mean fewer wounds and deaths. Healers bind cuts, bruises and battle wounds with bandages, so they do less harm and heal sooner, and keep medicine for the ill.
 
@@ -196,7 +217,9 @@ The game reports to the address in `"heartbeat"` in `package.json`, which ends i
 | `src/items.js` | Raw materials, trades and hidden recipes |
 | `src/animals.js` | Herds, taming, riding |
 | `src/fodder.js` | Feeding the animals in pens |
-| `src/horizon.js` | Spotting the other island's fire across the sea |
+| `src/horizon.js` | Spotting other islands' fires across the sea |
+| `src/facing.js` | Which island a rule of trade, war or moving is about |
+| `src/upkeep.js` | Wear and repair of buildings and tools |
 | `public/menu.js` | The moving scene behind the main menu |
 | `src/sea.js` | Voyages, trade, language, money |
 | `src/world.js` | Island generation and pathfinding |

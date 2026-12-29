@@ -10,6 +10,8 @@ import { sweating } from './wardrobe.js';
 const HOUR = 6;   // ticks
 const WET = { Warmth: -5, Comfort: -5 }, WARM = { Water: -2, Comfort: -4 }, SOAKED = 12, SPLASHED = 5;
 export const base = i => variant(i)?.base || i;
+export const FOOTSORE = 8;   // energy spent on walking before it's felt
+const ACHES = { Comfort: -2, Fun: -0.6 };
 const MEALS = 6, SAME = 4;   // meals remembered, and how many of one thing in a row before they tire of it
 
 // Wading leaves people wet until they dry out.
@@ -40,6 +42,7 @@ export function conditions(sim, v, hot = fires(sim)) {
   if (n.food <= 0) add('hungry', 'Starving', { Health: -2.1 }, 'having nothing to eat');
   if (n.water <= 0) add('thirsty', 'Parched', { Health: -3.6 }, 'having nothing to drink');
   if (n.energy <= 0) add('weary', 'Worn out', { Health: -0.6 }, 'going without sleep');
+  if (v.trek >= FOOTSORE) add('footsore', 'Footsore', ACHES, 'walking so far and carrying so much');
   if (v.wet) add('wet', 'Wet', WET, v.wet.from);
   if (n.warmth < CHILLY) add('cold', n.warmth < COLD ? 'Freezing' : 'Cold', { ...(n.warmth < COLD ? { Health: r(-0.16 * (1 - n.warmth / COLD) * HOUR) } : {}), Comfort: -1.5 }, v.wet ? 'being wet' : v.gear.clothing ? 'the weather' : 'the weather, with no warm clothes');
   const heat = !v.wet && sweating(sim, v, hot); if (heat) add('hot', 'Too warm', WARM, heat);
@@ -51,7 +54,9 @@ export function conditions(sim, v, hot = fires(sim)) {
 const dullness = v => run(v) >= MEALS ? -2 : -1;
 // The part of this that nothing else applies: being wet or too warm, having the same food again and again, and being inspired.
 export function affect(sim, v, hot = fires(sim)) {
-  const n = v.needs, dull = tiredOf(v);
+  const n = v.needs, dull = tiredOf(v), resting = v.steps[0]?.do === 'sleep';
+  if (v.trek >= FOOTSORE && !resting) { n.comfort = Math.max(0, n.comfort + ACHES.Comfort / HOUR); n.fun = Math.max(0, n.fun + ACHES.Fun / HOUR); }
+  if (v.trek) v.trek = Math.max(0, v.trek - (resting ? 0.35 : 0.04));
   if (dull) n.fun = Math.max(0, n.fun + dullness(v) / HOUR);
   if (v.inspired) { n.fun = Math.min(100, n.fun + INSPIRED[v.inspired.level].Fun / HOUR); if (--v.inspired.left <= 0) v.inspired = null; }
   if (!v.wet && sweating(sim, v, hot)) { n.water = Math.max(0, n.water + WARM.Water / HOUR); n.comfort = Math.max(0, n.comfort + WARM.Comfort / HOUR); }

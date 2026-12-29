@@ -3,7 +3,8 @@ import { opinion, feel } from './feelings.js';
 import { spotOf, at as goodsAt, meals } from './stores.js';
 import { homeOf, homeName } from './homes.js';
 import { law } from './laws.js';
-import { canMove, reason, setOut } from './moving.js';
+import { havens, prospect, setOutFor } from './moving.js';
+import { tieWith, side, peersOf } from './facing.js';
 import { heard } from './voice.js';
 
 // A guard on duty close by, if there is one.
@@ -46,11 +47,11 @@ export function foe(sim, v) {
 }
 // What somebody could do today that isn't work or company. The AI is offered these; without one, people now and then give in.
 export function deeds(sim, v) {
-  const out = [], told = !!heard(sim, v), take = loot(sim, v, told), rival = foe(sim, v), go = reason(sim, v) || told && canMove(sim, v) && { why: 'told', text: 'because the voice told them to' };
+  const out = [], told = !!heard(sim, v), take = loot(sim, v, told), rival = foe(sim, v), go = prospect(sim, v), far = told ? havens(sim, v).filter(p => p.name !== go?.to) : [];
   if (take) out.push({ code: 'STEAL', text: take.text, act: { kind: 'steal', text: take.text } });
   if (rival) out.push({ code: `FIGHT ${rival.name}`, text: `come to blows with ${rival.name}, who they have fallen out with`, act: { kind: 'fight', who: rival.id, text: `fight ${rival.name}` } });
   else if (told && able(v)) out.push({ code: 'FIGHT <name>', text: 'only if the voice asks for it', act: null });
-  if (go) out.push({ code: 'MOVE', text: `leave for good to live on ${sim.peer.name}, ${go.text}`, act: { kind: 'move', text: `move to ${sim.peer.name}` } });
+  for (const t of [go, ...far.map(p => ({ to: p.name, text: 'because the voice told them to' }))].filter(Boolean)) out.push({ code: peersOf(sim).length > 1 ? `MOVE ${t.to}` : 'MOVE', text: `leave for good to live on ${t.to}, ${t.text}`, act: { kind: 'move', to: t.to, text: `move to ${t.to}` } });
   return out;
 }
 export function tempted(sim, v) {
@@ -59,7 +60,10 @@ export function tempted(sim, v) {
 }
 export function doDeed(sim, v, a) {
   const told = !!heard(sim, v);
-  if (a.kind === 'move') { const why = reason(sim, v) || told && canMove(sim, v) && { why: 'told' }; return !!why && setOut(sim, v, why); }
+  if (a.kind === 'move') {
+    const best = prospect(sim, v), to = told && havens(sim, v).find(p => !a.to || p.name === a.to), why = best && (!a.to || best.to === a.to || !to) ? best : to && { why: 'told', to: to.name };
+    return !!why && setOutFor(sim, v, why);
+  }
   if (a.kind === 'steal') {
     const l = loot(sim, v, told); if (!l) return false;
     const p = l.from ? spotOf(sim, l.from) : sim.v(l.owner);
@@ -111,10 +115,12 @@ export const PENALTIES = {
   amends: 'Have them make amends to whoever they wronged',
   labour: 'Two days of work for the village, with no play by day',
   shun: 'Nobody speaks to them for a day',
-  exile: 'Send them away to live on the other island',
+  exile: 'Send them away to live on another island',
 };
 const priors = (sim, c) => sim.crimes.filter(x => x !== c && x.by === c.by && x.penalty && x.penalty !== 'pardon' && sim.day - x.day < 20).length;
-function mayExile(sim, v) { return !!v && !sim.villagers.some(c => c.age < 18 && c.parents.includes(v.id)) && canMove(sim, { ...v, moved: -99, sick: false }, [v]); }
+// An outcast goes to whichever people the village gets on with best.
+const refuge = (sim, v) => havens(sim, { ...v, moved: -99, sick: false }, [v]).sort((a, b) => tieWith(sim, b).goodwill - tieWith(sim, a).goodwill)[0];
+function mayExile(sim, v) { return !!v && !sim.villagers.some(c => c.age < 18 && c.parents.includes(v.id)) && !!refuge(sim, v); }
 export const penalties = (sim, c) => { const v = sim.v(c.by); return Object.keys(PENALTIES).filter(k => k !== 'exile' || priors(sim, c) >= 2 && mayExile(sim, v)); };
 export const usual = (sim, c) => { const n = priors(sim, c) + (law(sim, c.kind === 'theft' ? 'theft' : 'blows') ? 1 : 0), may = penalties(sim, c); return ['amends', 'labour', 'shun', 'exile'].slice(0, n + 1).reverse().find(k => may.includes(k)); };
 
@@ -130,10 +136,10 @@ export function sentence(sim, c, penalty, say = '') {
   if (o) blame(sim, o, v, { pardon: 0, amends: 14, labour: 8, shun: 5, exile: 0 }[penalty]);
   if (chief && chief !== v) { blame(sim, chief, v, penalty === 'pardon' ? 6 : -3); if (o && o !== chief) blame(sim, chief, o, penalty === 'pardon' ? -6 : 3); }
   if (penalty === 'labour') v.penance = sim.tickNo + 288; if (penalty === 'shun') v.shunned = sim.tickNo + 144;
-  const does = { pardon: `forgives ${v.name}`, amends: `has ${v.name} make amends to ${c.victim}`, labour: `sets ${v.name} two days of work for the village`, shun: `asks everyone not to speak to ${v.name} for a day`, exile: `sends ${v.name} away to ${sim.peer?.name}` }[penalty];
+  const haven = penalty === 'exile' ? refuge(sim, v) : null, does = { pardon: `forgives ${v.name}`, amends: `has ${v.name} make amends to ${c.victim}`, labour: `sets ${v.name} two days of work for the village`, shun: `asks everyone not to speak to ${v.name} for a day`, exile: `sends ${v.name} away to ${haven?.name}` }[penalty];
   sim.note('justice', `${v.name} ${c.text}. ${c.judge[0].toUpperCase()}${c.judge.slice(1)} ${does}.${say ? ` “${say}”` : ''}`, [v.id, c.against, ...(chief ? [chief.id] : [])]);
   sim.remember(v, penalty === 'pardon' ? `I was forgiven after I ${c.text}` : `I was punished because I ${c.text}`);
-  if (penalty === 'exile') { sim.cancel(v); setOut(sim, v, { why: 'exile' }); sim.tie.anger[sim.peer.tongueNo] += 4; }
+  if (penalty === 'exile') { sim.cancel(v); setOutFor(sim, v, { why: 'exile', to: haven.name }); tieWith(sim, haven).anger[side(haven, sim)] += 4; }
   return true;
 }
 // Each night the leader hears what has happened. Without one, wrongs go unanswered and grudges grow.

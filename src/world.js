@@ -27,7 +27,7 @@ const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -
 const walkable = t => t !== T.DEEP;
 
 // Dug out of the ground, so once it's gone it's gone.
-export const MINED = new Set(['rock', 'clay', 'sand', 'salt', 'limestone', 'copper', 'tin', 'sulphur', 'saltpetre', 'iron', 'coal', 'lodestone', 'oil', 'flint', 'chunk']);
+export const MINED = new Set(['rock', 'clay', 'sand', 'salt', 'limestone', 'copper', 'tin', 'sulphur', 'saltpetre', 'iron', 'coal', 'lodestone', 'oil', 'flint', 'chunk', 'gold', 'jade']);
 // Each deposit: [terrain list, how many, amount, regrowth per day for things that grow]
 export const FARM_REGROW = 9;
 export const NODES = {
@@ -39,8 +39,13 @@ export const NODES = {
   sulphur: [[T.MOUNTAIN], 3, 60, 0], saltpetre: [[T.MOUNTAIN, T.HILL], 3, 60, 0], iron: [[T.MOUNTAIN], 5, 120, 0],
   coal: [[T.MOUNTAIN, T.HILL], 4, 120, 0], lodestone: [[T.MOUNTAIN], 2, 50, 0],
   oil: [[T.SAND, T.GRASS], 3, 400, 0],
+  gold: [[T.GRASS, T.SAND, T.FOREST, T.HILL], 6, 60, 0, 'river'], jade: [[T.HILL, T.MOUNTAIN], 4, 60, 0],
+  bamboo: [[T.GRASS, T.FOREST], 10, 16, 3], cotton: [[T.GRASS], 9, 12, 2.5], hive: [[T.FOREST], 7, 8, 1.5],
+  spice: [[T.FOREST, T.GRASS], 6, 8, 1.2], oyster: [[T.SHALLOW], 8, 8, 1],
   flint: [[T.HILL, T.SAND], 6, 30, 0], chunk: [[T.HILL, T.GRASS], 4, 6, 0],
 };
+// Found on one island only, and only where they're asked for.
+export const RARE = new Set(['gold', 'jade', 'bamboo', 'cotton', 'hive', 'spice', 'oyster']);
 // Flint and lumps of iron lie about on the surface. They're put down last, so islands made before there were any can have them too.
 const LOOSE = ['flint', 'chunk'];
 export function strew(world, taken = []) {
@@ -56,23 +61,25 @@ export function strew(world, taken = []) {
   return world;
 }
 
-// `lacks` names deposits this island doesn't have.
-export function makeWorld(seed, lacks = []) {
+// `lacks` names deposits this island doesn't have, and `has` the rare ones it does. A `big` one has far more land, with everything spread
+// across it. On a `scarce` one there's only that share of most things, though the sea is as full of fish as anywhere.
+const PLENTY = { shoal: 1.6, palm: 1, reeds: 1, bush: 0.8, game: 0.8, grain: 0.8, herb: 0.7 }, BASICS = ['tree', 'rock', 'bush', 'reeds', 'grain', 'shoal', 'game'];
+export function makeWorld(seed, lacks = [], shape = {}) {
   for (let attempt = 0; attempt < 60; attempt++) {
-    const w = tryWorld(seed + attempt * 7919, lacks);
+    const w = tryWorld(seed + attempt * 7919, lacks, shape);
     if (w) return w;
   }
   throw new Error('Could not raise an island from that seed');
 }
 
-function tryWorld(seed, lacks) {
+function tryWorld(seed, lacks, { has = [], big = false, scarce = 0 } = {}) {
   const r = rng(seed), n1 = noise(r, 4), n2 = noise(r, 9), n3 = noise(r, 18), f1 = noise(r, 8);
   const tiles = new Array(W * H).fill(0), elev = new Array(W * H);
   let peak = 0;
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const u = x / W, v = y / H, dx = (u - 0.5) * 2, dy = (v - 0.5) * 2, d = Math.sqrt(dx * dx + dy * dy);
     const n = n1(u, v) * 0.55 + n2(u, v) * 0.3 + n3(u, v) * 0.15;
-    const e = n * 0.75 + 0.62 - d * 0.98 - (Math.max(Math.abs(dx), Math.abs(dy)) > 0.9 ? 0.5 : 0);
+    const e = n * 0.75 + (big ? 0.82 : 0.62) - d * 0.98 - (Math.max(Math.abs(dx), Math.abs(dy)) > 0.9 ? 0.5 : 0);
     const i = idx(x, y);
     elev[i] = e; if (e > elev[peak]) peak = i;
   }
@@ -119,7 +126,8 @@ function tryWorld(seed, lacks) {
   const nodes = [], used = new Set();
   const nearRiver = (a, b) => river.some(([p, q]) => Math.abs(p - a) + Math.abs(q - b) <= 3);
   for (const [type, [terr, count, amount, regrow, where]] of Object.entries(NODES)) {
-    if (lacks.includes(type) || LOOSE.includes(type)) continue;
+    if (lacks.includes(type) || LOOSE.includes(type) || RARE.has(type) && !has.includes(type)) continue;
+    const many = Math.max(2, Math.round(count * (scarce && !has.includes(type) ? PLENTY[type] ?? scarce : big ? 1.4 : 1)));
     let spots = [];
     for (let i = 0; i < W * H; i++) {
       const a = i % W, b = Math.floor(i / W);
@@ -129,15 +137,15 @@ function tryWorld(seed, lacks) {
     // Some of everything lies within reach; the rest is scattered.
     spots.sort((a, b) => dist[a] - dist[b]);
     const pick = [];
-    for (let k = 0; k < count && spots.length; k++) {
-      const p = k < 2 ? Math.floor(r() * Math.min(12, spots.length)) : Math.floor(r() * spots.length);
+    for (let k = 0; k < many && spots.length; k++) {
+      const p = big && (k || !BASICS.includes(type)) ? Math.floor((0.15 + r() * 0.85) * spots.length) : k < 2 ? Math.floor(r() * Math.min(12, spots.length)) : Math.floor(r() * spots.length);
       pick.push(spots.splice(p, 1)[0]);
     }
     for (const i of pick) { used.add(i); nodes.push({ id: nodes.length, type, x: i % W, y: Math.floor(i / W), amount, max: amount, regrow }); }
   }
   const [sx, sy] = river.reduce((a, b) => Math.hypot(a[0] - home.x, a[1] - home.y) < Math.hypot(b[0] - home.x, b[1] - home.y) ? a : b);
   nodes.push({ id: nodes.length, type: 'spring', x: sx, y: sy, amount: 999, max: 999, regrow: 999 });
-  return strew({ seed, tiles, nodes, home });
+  return strew({ seed, tiles, nodes, home, own: true });
 }
 
 export function flood(tiles, x, y) {

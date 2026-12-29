@@ -1,5 +1,6 @@
 // How much of a thing the village needs. Something nobody has a use for is only worth a small sample,
 // and a pile of it is a question for the thinkers: what could this be good for?
+import { metPeers } from './facing.js';
 import { RAW } from './items.js';
 import { choices, inHand, rotten } from './food.js';
 
@@ -8,7 +9,7 @@ export function useful(sim, item) {
   if (RAW[item] ? RAW[item].food || item === 'water' : sim.recipe(item)?.kind !== 'material') return true;
   return sim.knownRecipes().some(r => r.needs.some(n => choices(r, n).includes(item)));
 }
-const wantedAbroad = (sim, item) => !!(RAW[item] && sim.contact && sim.peer && !sim.peer.local(item));
+const wantedAbroad = (sim, item) => !!(RAW[item] && metPeers(sim).some(p => !p.local(item)));
 // How many to keep in store when nothing in particular calls for more.
 export function goal(sim, item) {
   const pop = sim.villagers.length, abroad = wantedAbroad(sim, item) ? 18 : 0;

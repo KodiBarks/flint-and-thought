@@ -10,7 +10,7 @@ const FILLING = {
   preserved: { meat: 42, fish: 42, eggs: 34, milk: 32, coconut: 30, berries: 26 },
 };
 // Days most of it lasts in mild weather.
-const KEEPS = { fish: 2, meat: 2.5, milk: 2, berries: 4, eggs: 6, coconut: 14, 'wild grain': 80, bread: 7, cheese: 40 };
+const KEEPS = { fish: 2, meat: 2.5, milk: 2, berries: 4, eggs: 6, coconut: 14, 'wild grain': 80, bread: 7, cheese: 40, honey: 400, 'honey cake': 12 };
 const COOKED = 5, PRESERVED = 60;
 
 // Rotten food still has its uses: a few portions are kept as bait, and the rest is burned.

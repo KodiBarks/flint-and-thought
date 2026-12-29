@@ -54,21 +54,24 @@ async function changeAI(b) {
 let sea, minds, game = 0, turn = 0, speed = 1, timer, saving = Promise.resolve();
 const clients = new Set();
 
-function adopt(s) { sea = s; game++; blockedSince = 0; minds = sea.islands.map(i => new Mind(ai, i)); for (const m of minds) m.onError = e => heart.error('thinking', e); heart.island(sea); watch(); }
+function adopt(s) { sea = s; game++; blockedSince = 0; minds = sea.islands.map(mind); heart.island(sea); watch(); }
+function mind(i) { const m = new Mind(ai, i); m.onError = e => heart.error('thinking', e); return m; }
+// Raises another island in the running game.
+function raise(name) { const s = sea.add(name, options); if (!s) return false; minds.push(mind(s)); heart.joined(s); watch(); return true; }
 // Puts another game in place of the running one, which is kept in case that was a mistake.
 async function change(next) { await saves.write(KEPT, sea, titled(summary(sea))); adopt(next); await save(); broadcast(); }
 // Time stands still while somebody has the main menu open. It moves again by itself if their page goes away.
 const held = () => [...clients].some(c => c.menu);
-// Time moves only when everyone on both islands has an AI decision to act on.
-// The islands take turns asking first, so both get a fair share of the call limit.
+// Time moves only when everyone on every island has an AI decision to act on.
+// The islands take turns asking first, so all get a fair share of the call limit.
 let blockedSince = 0;
 function think() {
-  turn ^= 1;
-  const go = [minds[turn], minds[1 - turn]].map(m => m.ready()).every(Boolean);
+  turn = (turn + 1) % minds.length;
+  const go = [...minds.slice(turn), ...minds.slice(0, turn)].map(m => m.ready()).every(Boolean);
   if (go) blockedSince = 0; else blockedSince ||= Date.now();
   return go;
 }
-// The island on screen gets a call for each villager. The other runs in the background on one call for everybody.
+// The island on screen gets a call for each villager. The others run in the background, each on one call for everybody.
 let watched = 0;
 function watch() {
   const seen = new Set([...clients].map(c => c.island));
@@ -106,7 +109,7 @@ function save() {
 }
 
 const state = i => JSON.stringify({ island: i, game, ...sea.islands[i].snapshot(), sea: sea.summary(), speed, tickMs: TICK_MS / Math.max(1, speed), waiting: waiting(), background: minds.map(m => m.background), ai: settings.status(), update: updates.shown, autoUpdate: updates.auto });
-const which = url => url.searchParams.get('island') === '1' ? 1 : 0;
+const which = url => { const i = +url.searchParams.get('island'); return sea.islands[i] ? i : 0; };
 function broadcast() {
   if (!clients.size) return;
   const msg = {};
@@ -157,7 +160,8 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'POST' && url.pathname === '/api/control') {
       const b = await body(req);
       if ([0, 1, 2, 5, 10].includes(b.speed)) { speed = b.speed; loop(); }
-      if (b.newIsland === true) await change(new Sea({ ...options, ...(Number.isInteger(b.seed) && b.seed >= 0 ? { seed: b.seed } : {}) }));
+      if (typeof b.addIsland === 'string') { if (!raise(b.addIsland)) return reply(res, 400, { error: 'That island is already here' }); await save(); }
+      if (b.newIsland === true) await change(new Sea({ ...options, ...(Number.isInteger(b.islands) ? { islands: b.islands } : {}), ...(Number.isInteger(b.seed) && b.seed >= 0 ? { seed: b.seed } : {}) }));
       if (typeof b.menu === 'boolean') { for (const c of clients) if (c.who && c.who === b.me) c.menu = b.menu; blockedSince = 0; }
       broadcast();
       return reply(res, 200, { ok: true });

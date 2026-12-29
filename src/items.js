@@ -32,6 +32,13 @@ export const RAW = {
   'crude oil':   { desc: 'black liquid seeping from the ground, burns fiercely, parts into lighter liquids when heated', node: 'oil', cap: 'hold', trade: 'miner' },
   'flint':       { desc: 'smooth dark stone that breaks to a very sharp edge, and throws sparks when struck on iron', node: 'flint', trade: 'miner' },
   'iron chunk':  { desc: 'heavy rusty lump found lying on the ground, throws sparks when struck with flint', node: 'chunk', trade: 'miner' },
+  'gold nugget': { desc: 'heavy yellow metal washed out of the gravel, soft enough to beat cold, and it never dulls', node: 'gold', cap: 'dig', trade: 'miner' },
+  'jade':        { desc: 'green stone tougher than flint, takes a lasting edge when ground', node: 'jade', cap: 'mine', trade: 'miner' },
+  'bamboo':      { desc: 'light hollow cane that grows fast, bends without breaking and splits into strips', node: 'bamboo', cap: 'cut', trade: 'woodcutter' },
+  'cotton':      { desc: 'fluffy white tufts, soft and warm, easily spun', node: 'cotton', trade: 'forager' },
+  'honey':       { desc: 'thick golden sweetness from wild hives, never goes off, keeps wounds clean', node: 'hive', trade: 'forager', food: 24 },
+  'spice':       { desc: 'fiery little seeds that make plain food taste wonderful', node: 'spice', trade: 'forager' },
+  'pearl':       { desc: 'small shining bead found inside an oyster', node: 'oyster', cap: 'cut', trade: 'fisher' },
   'lodestone':   { desc: 'strange black stone that tugs at iron and turns to face north', node: 'lodestone', cap: 'mine', lvl: 2, trade: 'miner' },
 };
 
@@ -65,6 +72,7 @@ export const TRADES = {
 };
 
 export const RECIPES = {};
+// `rare` names a deposit found on one island only: where no island has it, nobody can ever make this.
 const parse = s => s.split(',').map(p => {
   const [names, q] = p.trim().split(':');
   return { any: names.split('|').map(x => x.trim()), qty: +(q || 1) };
@@ -107,13 +115,13 @@ R(1, 'charcoal', 'heat', 'log:2', 'woodcutter', 'Wood burns too cool and too qui
 R(1, 'drum', 'bind', 'log:1, hide:1, cordage:1', 'storyteller', 'We want to dance together but have no beat.', { kind: 'fun', value: 22, desc: 'a rhythm for dancing', words: 'drum music beat' });
 R(1, 'bow', 'bind', 'stick|log:1, cordage:1', 'toolmaker', 'Hunters must get dangerously close to their prey.', { kind: 'tool', caps: { hunt: 2 }, cap: 'cut', arms: 2.5, ammo: 'arrows', desc: 'strikes from afar, best with proper arrows', words: 'bow archery' });
 R(1, 'fishing net', 'weave', 'cordage:4', 'crafter', 'Spearing fish one by one is slow.', { kind: 'tool', caps: { fish: 2 }, desc: 'catches many fish', words: 'net fishing trap' });
-R(1, 'canoe', 'carve', 'log:4', 'builder', 'The richest fishing lies beyond where we can wade.', { kind: 'structure', max: 1, cap: 'chop', bonus: 'fisher', desc: 'reaches deeper water', words: 'canoe boat dugout raft' });
+R(1, 'canoe', 'carve', 'log:4', 'builder', 'The richest fishing lies beyond where we can wade.', { kind: 'structure', per: 15, cap: 'chop', bonus: 'fisher', desc: 'reaches deeper water', words: 'canoe boat dugout raft' });
 R(1, 'dock', 'build', 'log:4, cordage|stick:2', 'builder', 'Our boat lies up in the village, and we wade out to it every time.', { kind: 'structure', max: 1, late: true, gate: 'canoe|sailing ship|motorboat', dock: true, desc: 'a wooden pier where boats are kept, so nobody has to wade out to them', words: 'dock pier jetty wharf quay mooring harbour harbor' });
 R(1, 'hut', 'build', 'log:5, clay:3, plant fibre:3', 'builder', 'Lean-tos leak and families need more room.', { kind: 'structure', home: 6, desc: 'a sturdy home for six', words: 'hut house home cabin' });
 R(1, 'kiln', 'build', 'clay:6, stone:4', 'builder', 'Our open fire loses its heat to the wind.', { kind: 'structure', max: 1, heat_out: 2, desc: 'an enclosed chamber with high heat', words: 'kiln oven furnace' });
 R(1, 'brick', 'heat', 'clay:2', 'builder', 'Mud walls wash away in the rain.', { heat: 2, qty: 3, desc: 'fireproof building block', words: 'brick block tile' });
 R(1, 'loom', 'build', 'log:3, cordage:2', 'crafter', 'Weaving by hand takes far too long.', { kind: 'structure', max: 1, desc: 'holds threads for weaving cloth', words: 'loom weaving frame' });
-R(1, 'cloth', 'weave', 'cordage|plant fibre|wool:3', 'crafter', 'Hides are heavy, stiff and scarce.', { station: 'loom', desc: 'light woven fabric', words: 'cloth fabric textile linen' });
+R(1, 'cloth', 'weave', 'cordage|plant fibre|wool|cotton:3', 'crafter', 'Hides are heavy, stiff and scarce.', { station: 'loom', desc: 'light woven fabric', words: 'cloth fabric textile linen' });
 R(1, 'woven clothes', 'bind', 'cloth:2', 'crafter', 'Everyone needs comfortable clothing, more than hunters can supply.', { kind: 'clothing', value: 2, cap: 'sew', desc: 'comfortable clothing', words: 'clothes shirt tunic garment' });
 R(1, 'flour', 'grind', 'wild grain:3', 'cook', 'Whole grain is hard on the teeth.', { qty: 2, desc: 'fine powder of grain', words: 'flour meal powder' });
 R(1, 'bread', 'heat', 'flour:2', 'cook', 'Flour is dry and we need food that keeps for days.', { kind: 'food', food: 52, heat: 1, qty: 3, desc: 'filling baked food', words: 'bread loaf bake dough flatbread' });
@@ -134,6 +142,21 @@ R(1, 'lasso', 'bind', 'cordage:2', 'toolmaker', 'Animals bolt when we come near.
 R(1, 'animal pen', 'build', 'log:4, cordage|stick:2', 'builder', 'Every hunt takes us further. What if the animals lived beside us?', { kind: 'structure', per: 10, desc: 'keeps a herd for milk, wool, eggs and meat', words: 'pen fence enclosure corral paddock stable barn' });
 R(1, 'cheese', 'heat', 'milk:2, salt:1', 'cook', 'Milk sours before we can drink it all.', { kind: 'food', food: 50, heat: 1, qty: 2, desc: 'milk that keeps', words: 'cheese curd' });
 
+// What each island's own riches are good for.
+R(0, 'bamboo rod', 'bind', 'bamboo:1, cordage:1', 'toolmaker', 'The fish see us coming as soon as we wade in.', { kind: 'tool', caps: { fish: 1.5 }, rare: 'bamboo', late: true, desc: 'a long springy rod with a line', words: 'rod pole fishing line angling' });
+R(1, 'bamboo pack', 'weave', 'bamboo:3, cordage:1', 'crafter', 'Our arms ache long before the walk is over.', { kind: 'carry', value: 4, rare: 'bamboo', late: true, cap: 'cut', desc: 'a light frame worn on the back that takes a big load', words: 'backpack pack frame basket carry' });
+R(1, 'bamboo house', 'build', 'bamboo:8, cordage:2', 'builder', 'Good timber is far away, and heavy to drag home.', { kind: 'structure', home: 7, rare: 'bamboo', late: true, desc: 'a light airy home for seven', words: 'bamboo house home hut stilt' });
+R(1, 'jade axe', 'bind', 'jade:1, stick:1, cordage:1', 'toolmaker', 'Our axe heads chip on every knot.', { kind: 'tool', caps: { chop: 1.8 }, rare: 'jade', late: true, desc: 'a ground green stone axe that hardly ever chips', words: 'jade axe adze hatchet chop' });
+R(1, 'jade carving', 'grind', 'jade:1, sand:1', 'storyteller', 'The green stone glows when it is wet. It is too lovely to leave rough.', { kind: 'fun', value: 24, rare: 'jade', late: true, desc: 'a smooth green charm to hold and admire', words: 'jade carving pendant charm amulet statue' });
+R(1, 'gold jewellery', 'hammer', 'gold nugget:1', 'crafter', 'The yellow stones shine like the sun. Everybody wants to wear one.', { kind: 'fun', value: 28, rare: 'gold', late: true, desc: 'rings and bands that never lose their shine', words: 'gold ring jewellery jewelry necklace bracelet crown' });
+R(1, 'cotton quilt', 'weave', 'cotton:4', 'crafter', 'Reeds poke through and rustle all night.', { kind: 'bed', value: 40, station: 'loom', rare: 'cotton', late: true, desc: 'a soft warm padded bed', words: 'quilt mattress blanket bedding pillow' });
+R(1, 'padded coat', 'bind', 'cotton:2, cloth|hide:1', 'crafter', 'The worst of winter still gets through our clothes.', { kind: 'clothing', value: 3, cap: 'sew', rare: 'cotton', late: true, desc: 'a thick coat stuffed with cotton', words: 'padded coat jacket quilted winter' });
+R(1, 'honey salve', 'mix', 'honey:1, herbs:1', 'healer', 'Herbs alone work slowly, and slide off the skin.', { kind: 'medicine', value: 60, qty: 2, rare: 'hive', late: true, desc: 'a sticky balm that fights sickness', words: 'honey salve balm ointment syrup' });
+R(1, 'honey cake', 'heat', 'flour:1, honey:1', 'cook', 'Bread fills us but nobody smiles over it.', { kind: 'food', food: 58, heat: 1, qty: 3, rare: 'hive', late: true, desc: 'a sweet rich cake', words: 'honey cake sweet biscuit pastry' });
+R(1, 'mead', 'mix', 'honey:2, water:1', 'cook', 'Honey left in the rain bubbled, and whoever drank it would not stop singing.', { kind: 'fun', value: 26, rare: 'hive', late: true, desc: 'a sweet drink for feasts', words: 'mead honey wine drink ferment' });
+R(1, 'spiced stew', 'heat', 'meat|fish:2, spice:1', 'cook', 'Every meal tastes of nothing but smoke.', { kind: 'food', food: 60, heat: 1, cap: 'boil', qty: 3, rare: 'spice', late: true, desc: 'a hot rich pot of food', words: 'spiced stew curry soup broth' });
+R(1, 'pearl necklace', 'bind', 'pearl:3, cordage:1', 'crafter', 'These beads are too small to be tools and too pretty to throw back.', { kind: 'fun', value: 30, cap: 'sew', rare: 'oyster', late: true, desc: 'a shining string of pearls', words: 'pearl necklace string beads jewellery' });
+
 // Arms. `gate: 'arms'`: only thought of once there has been trouble. Ammunition waits for something to shoot it. `value` is how good each is; `ammo` is what a weapon uses up.
 R(1, 'arrows', 'bind', 'stick:1, sharp flake|flint|bone:1', 'toolmaker', 'A bare stick flies crooked and bounces off a thick hide.', { kind: 'ammo', gate: 'bow', late: true, qty: 5, desc: 'sharp-tipped shafts that fly straight from a bow', words: 'arrow arrows arrowhead quiver bolt' });
 R(1, 'wooden shield', 'bind', 'log:1, hide|cordage:1', 'crafter', 'We have only our arms to stop a blow.', { kind: 'shield', gate: 'arms', late: true, value: 1, cap: 'cut', desc: 'turns aside spears and stones', words: 'shield buckler' });
@@ -141,7 +164,7 @@ R(1, 'leather armour', 'bind', 'hide:3, cordage:1', 'crafter', 'A single blow le
 
 // ── Bronze Age
 R(2, 'bridle', 'bind', 'hide:1, cordage:1, bone:1', 'crafter', 'Wild horses outrun everything on the island. What if they ran for us?', { kind: 'tool', caps: { ride: 1 }, desc: 'lets a rider tame and steer a horse', words: 'bridle reins saddle harness ride horse' });
-R(2, 'coin', 'hammer', 'copper ingot|bronze ingot|tin ingot:1', 'trader', 'We keep owing the other island for goods nobody needs today. We want something everyone will always accept.', { kind: 'money', qty: 12, gate: 'money', desc: 'a small stamped token that stands for value', words: 'coin money currency token' });
+R(2, 'coin', 'hammer', 'copper ingot|bronze ingot|tin ingot|gold nugget:1', 'trader', 'We keep owing other people for goods nobody needs today. We want something everyone will always accept.', { kind: 'money', qty: 12, gate: 'money', desc: 'a small stamped token that stands for value', words: 'coin money currency token' });
 R(2, 'copper ingot', 'heat', 'copper ore:2, charcoal:1', 'toolmaker', 'Stone tools shatter. Something in the green rock glitters.', { heat: 2, desc: 'soft red metal, carries heat well', words: 'copper metal smelt' });
 R(2, 'tin ingot', 'heat', 'tin ore:2, charcoal:1', 'toolmaker', 'The heavy dark rock may hide a metal too.', { heat: 2, desc: 'soft pale metal, melts easily', words: 'tin metal smelt' });
 R(2, 'bronze ingot', 'heat', 'copper ingot:2, tin ingot:1', 'toolmaker', 'Copper alone bends too easily to be a good tool.', { heat: 2, qty: 3, desc: 'hard durable alloy', words: 'bronze alloy' });
@@ -187,7 +210,7 @@ R(4, 'telescope', 'assemble', 'lens:2, bronze ingot|copper ingot|paper|iron bar|
 R(4, 'compass', 'assemble', 'lodestone:1, glass|clay pot|bronze ingot|iron bar|water:1', 'thinker', 'In fog our boats lose the island.', { kind: 'lore', value: 1, desc: 'always finds north', words: 'compass north navigation' });
 R(4, 'mill', 'build', 'wheel:1, plank:4, stone:4', 'builder', 'Grinding and hammering exhaust us while the river runs for free.', { kind: 'structure', max: 1, work: 0.25, desc: 'the river does heavy work', words: 'mill waterwheel windmill' });
 R(4, 'clock', 'assemble', 'gears:3, iron bar|bronze ingot|plank:1', 'thinker', 'Nobody agrees when to meet.', { kind: 'structure', max: 1, work: 0.1, desc: 'measures the day', words: 'clock time' });
-R(4, 'sailing ship', 'build', 'plank:8, cloth:3, cordage:3', 'builder', 'We wonder what lies past the horizon.', { kind: 'structure', max: 1, bonus: 'fisher', desc: 'crosses open sea', words: 'ship sail boat' });
+R(4, 'sailing ship', 'build', 'plank:8, cloth:3, cordage:3', 'builder', 'We wonder what lies past the horizon.', { kind: 'structure', per: 15, bonus: 'fisher', desc: 'crosses open sea', words: 'ship sail boat' });
 
 // ── Industrial Age
 R(5, 'gunpowder', 'mix', 'sulphur:1, saltpetre:1, charcoal|coal:1', 'thinker', 'Yellow crystal and white crust both do odd things to embers.', { qty: 2, desc: 'burns in a violent flash', words: 'gunpowder black powder explosive' });

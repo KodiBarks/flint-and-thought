@@ -122,7 +122,7 @@ const Sound = (() => {
   const WORK = [
     [/^Gathering (log|stick|resin|bark)|^Bring|^Taking down/i, 'chop'], [/^Gathering (clay|sand|root)|^Laying a road/i, 'dig'],
     [/^Gathering (fish|water|salt)|^Fishing|^Fetching .* to drink/i, 'splash'], [/^Gathering .*(stone|rock|flint|ore|chunk|coal|sulphur|sulfur|iron)/i, 'pick'],
-    [/^Gathering (meat|hide|bone)|^Hunting/i, null], [/^(Gathering|Searching for food)/i, 'rustle'], [/^(Building|Upgrading)/i, 'hammer'],
+    [/^Gathering (meat|hide|bone)|^Hunting/i, null], [/^(Gathering|Searching for food)/i, 'rustle'], [/^(Building|Upgrading|Repairing|Mending)/i, 'hammer'],
     [/^(Cooking|Preserving)|grilled food|roast/i, 'sizzle'], [/^(Making|Experimenting)/i, 'tap'], [/^Entertaining/i, 'song'],
   ];
   const work = doing => WORK.find(([r]) => r.test(doing))?.[1] || null;

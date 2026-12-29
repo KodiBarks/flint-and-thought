@@ -81,8 +81,11 @@ export class Heartbeat {
   }
   // Only what happened in this run: a loaded save's history is not counted again.
   island(sea) { this.collect(); this.older = this.unlocks(); this.world++;
-    sea.islands.forEach((s, i) => { s.onFail = f => { try { this.failed(s, i, f); } catch (e) { this.error('reporting', e); } }; });
+    sea.islands.forEach((s, i) => this.listen(s, i));
     this.had = sea.islands.map(s => new Set(Object.keys(s.discoveries || {}))); this.read = sea.islands.map(s => s.log.at(-1)?.id || 0); this.past = this.lived(); this.sea = sea; this.base = this.totals(sea); }
+  listen(s, i) { s.onFail = f => { try { this.failed(s, i, f); } catch (e) { this.error('reporting', e); } }; }
+  // Another island raised in the running game.
+  joined(s) { const i = this.sea.islands.indexOf(s); this.listen(s, i); this.had[i] = new Set(); this.read[i] = 0; }
   // An experiment that came to nothing: what went in, what it was for and why it was turned down. The names the AI gave are only kept if stories are shared.
   failed(sim, island, { idea, puzzle, said, by, dropped }) {
     if (idea.blind) return;

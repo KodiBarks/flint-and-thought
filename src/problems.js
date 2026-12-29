@@ -7,6 +7,7 @@ import { mood } from './homes.js';
 import { CHILLY } from './climate.js';
 import { fireless } from './fire.js';
 import { BOATS } from './boats.js';
+import { FOOTSORE } from './conditions.js';
 import { calling, seen } from './horizon.js';
 
 const some = l => l.length === 1 ? l[0].name : l.length === 2 ? `${l[0].name} and ${l[1].name}` : `${l[0].name} and ${l.length - 1} others`;
@@ -34,6 +35,8 @@ const TROUBLES = [
     now: s => about(s.villagers.filter(v => v.steps.some(x => x.crude)), n => `${n} went hunting with only a flake in the hand, which is slow and brings home little.`) },
   { key: 'river', title: 'The river is in the way', cure: r => r.kind === 'bridge',
     now: s => s.bridgePlan && ['People keep having to wade across the same stretch of river.', s.villagers.filter(v => s.tickNo - (v.soaked ?? -1e6) < 288)] },
+  { key: 'distance', title: 'Long walks and heavy loads wear us out', cure: r => !!r.caps?.ride || r.id === 'cart' || r.id === 'motor car',
+    now: s => { const l = s.villagers.filter(v => v.trek >= FOOTSORE); return l.length >= 3 && about(l, (n, l) => `${n} are footsore. Everything we need is a long way off, and we carry it all home ourselves.`); } },
   { key: 'horizon', title: 'Something lies across the sea', cure: r => !!BOATS[r.id],
     now: s => calling(s) && [seen(s), s.villagers] },
   { key: 'bed', title: 'Sore from sleeping badly', cure: r => r.kind === 'bed',

@@ -24,7 +24,7 @@ export function upgradeFor(sim, v, canMake) {
 }
 export function rebuild(sim, v, h, r, made) {
   const old = { ...sim.salvage(h) }, was = h.type;
-  h.type = r.id; h.made = made; h.upgraded = { by: v.id, who: v.name, day: sim.day, from: was };
+  h.type = r.id; h.made = made; h.wear = 0; h.upgraded = { by: v.id, who: v.name, day: sim.day, from: was };
   const name = homeName(sim, h); sim.note('build', `${v.name} upgrades ${name ? `the ${name} from ${a(was)}` : a(was)} to ${a(r.id)}.`, residents(sim, h).map(o => o.id));
   for (const o of residents(sim, h)) if (o.age >= 5) { o.needs.comfort = Math.min(100, (o.needs.comfort ?? 60) + 10); sim.remember(o, o === v ? `I turned our ${was} into ${a(r.id)}` : `${v.name} turned our ${was} into ${a(r.id)}`); }
   return old;

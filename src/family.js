@@ -1,4 +1,5 @@
 // Surnames and callings that run in families.
+import { peersOf } from './facing.js';
 // Each trade has several names, so that two unrelated families of foragers needn't share one.
 export const SURNAMES = {
   forager: ['Gatherer', 'Berry', 'Forester', 'Bramble', 'Hazel', 'Thorn'], fisher: ['Fisher', 'Angler', 'Shore', 'Waters', 'Netter', 'Heron'],
@@ -12,7 +13,7 @@ export const SURNAMES = {
   leader: ['Chief', 'Elder', 'Reeve', 'Steward', 'Warden', 'Noble'],
 };
 const ANYONE = ['Hill', 'Brook', 'Marsh', 'Vale', 'Dale', 'Ridge', 'Glen', 'Frost', 'Snow', 'Winter', 'Summers', 'Day', 'Rivers', 'Heath', 'Wood', 'Banks'];
-const everyone = sim => [sim, sim.peer].filter(Boolean).flatMap(s => [...s.villagers, ...s.graves]);
+const everyone = sim => [sim, ...peersOf(sim)].flatMap(s => [...s.villagers, ...s.graves]);
 // A name from the head of the family's trade that no other family has, living or remembered, on either island.
 function newSurname(sim, head) {
   const taken = new Set(everyone(sim).map(v => v.surname)), trade = SURNAMES[head.trade] ? head.trade : Object.entries(head.skills).sort((x, y) => y[1] - x[1])[0][0];
@@ -29,7 +30,7 @@ export const called = (sim, v) => sim.villagers.some(o => o !== v && o.name === 
 export function marry(sim, a, b) {
   const head = a.sex !== b.sex ? (a.sex === 'm' ? a : b) : a.age >= b.age ? a : b, other = head === a ? b : a;
   head.surname ||= newSurname(sim, head);
-  // Somebody who came from the other island keeps the name that says so.
+  // Somebody who came from another island keeps the name that says so.
   if (!(other.surname && other.origin !== sim.name && other.origin)) other.surname = head.surname;
   return head.surname;
 }

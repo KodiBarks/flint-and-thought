@@ -1,17 +1,18 @@
 // Soldiers, guards, and what they fight with. A weapon, a shield and armour are worn like clothes, and only count when people come to blows for real.
+import { peersOf, tieWith, allTies, atWar, side } from './facing.js';
 import { spotOf } from './stores.js';
 import { chosen } from './gear.js';
 
 export const SLOTS = ['weapon', 'shield', 'armour'], CREW = 10;   // grown-ups a village needs before it can spare anybody for fighting
 export const FIGHTERS = ['soldier', 'guard'];
 const adults = sim => sim.villagers.filter(v => v.age >= 14);
-const temper = sim => sim.tie?.anger?.[sim.tongueNo] || 0;
+const temper = sim => Math.max(0, ...peersOf(sim).map(p => tieWith(sim, p)?.anger?.[side(sim, p)] || 0));
 // Nobody thinks of swords until there has been some trouble.
-export const uneasy = sim => !!(sim.tie?.war || sim.tie?.wars?.length || sim.crimes?.length || temper(sim) >= 15);
-export const tense = sim => !!sim.tie?.war || temper(sim) >= 25;
+export const uneasy = sim => !!(allTies(sim).some(t => t.war || t.wars?.length) || sim.crimes?.length || temper(sim) >= 15);
+export const tense = sim => atWar(sim) || temper(sim) >= 25;
 export const armsOpen = (sim, trade) => adults(sim).length >= CREW && uneasy(sim) && (trade === 'guard' || !!sim.contact);
 export const armsWhy = (sim, trade) => adults(sim).length < CREW ? `Needs a village of at least ${CREW} grown-ups, so that somebody can be spared.`
-  : trade === 'soldier' && !sim.contact ? 'There is nobody to fight until the other island is found.' : 'Life is peaceful, so nobody sees the need. Theft, fights or anger between the islands would change that.';
+  : trade === 'soldier' && !sim.contact ? 'There is nobody to fight until another island is found.' : 'Life is peaceful, so nobody sees the need. Theft, fights or anger between the islands would change that.';
 
 const slotOf = r => r.kind === 'tool' && r.arms ? 'weapon' : SLOTS.includes(r.kind) ? r.kind : null;
 const rate = r => r.arms || r.value || 0;
@@ -62,7 +63,7 @@ export function shoot(sim, l) { for (const v of l) { const ammo = v.gear.weapon 
 export function armsJobs(sim, post) {
   const has = t => sim.villagers.some(v => v.trade === t);
   if (has('guard') || armsOpen(sim, 'guard')) post('guard', { kind: 'guard', trade: 'guard', text: 'Keep watch over the village' }, tense(sim) ? 2.6 : 1.8);
-  if (has('soldier') || armsOpen(sim, 'soldier')) post('drill', { kind: 'drill', trade: 'soldier', text: 'Train for battle' }, sim.tie?.war ? 3 : tense(sim) ? 2.2 : 1.2);
+  if (has('soldier') || armsOpen(sim, 'soldier')) post('drill', { kind: 'drill', trade: 'soldier', text: 'Train for battle' }, atWar(sim) ? 3 : tense(sim) ? 2.2 : 1.2);
 }
 export function startArms(sim, v, job) {
   if (v.trade !== job.trade) return false;

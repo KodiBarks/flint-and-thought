@@ -1,14 +1,15 @@
-// Where people come from, and what it takes to start again on the other island: a vacant trade, somebody they love, or being sent away.
+// Where people come from, and what it takes to start again on another island: a vacant trade, somebody they love, or being sent away.
 import { RECIPES } from './items.js';
 import { setOff } from './boats.js';
 import { takeAlong } from './pets.js';
 import { SURNAMES, fullName } from './family.js';
+import { facing, peersOf, tieWith, islandOf } from './facing.js';
 
 const FEWEST = 8, SPARE_ROOM = 6, SETTLED = 10;   // people an island keeps, newcomers it takes beyond its own limit, and days before anybody moves again
 export const FOND = 25, INLOVE = 45;
 export const shortName = isle => isle.split(' ')[0];
 export const settler = (sim, v) => !!v.origin && v.origin !== sim.name;
-const world = sim => [sim, sim.peer].filter(Boolean);
+const world = sim => [sim, ...peersOf(sim)];
 
 // Someone from Ember Isle who shapes tools across the sea is an Embersmith. No two families share a name, so the next one is an Emberturner.
 export function islandName(sim, v, job = v.trade) {
@@ -39,11 +40,11 @@ export function meetAcross(from, to, v) {
     }
   }
 }
-// The person across the sea somebody loves, if any.
-export function sweetheart(sim, v, least = FOND) {
-  if (!sim.tie?.hearts || !sim.peer || v.partner) return null;
-  return Object.entries(sim.tie.hearts).filter(([k, x]) => x.rom >= least && k.split('|').includes(v.uid)).sort((a, b) => b[1].rom - a[1].rom)
-    .map(([k, x]) => ({ o: sim.peer.villagers.find(o => o !== v && o.uid === k.split('|').find(u => u !== v.uid)), x })).find(({ o }) => o && couldLove(sim, v, sim.peer, o)) || null;
+// The person across the sea somebody loves, if any, and where they live.
+export function sweetheart(sim, v, least = FOND, isles = peersOf(sim)) {
+  if (v.partner) return null;
+  return isles.flatMap(isle => Object.entries(tieWith(sim, isle)?.hearts || {}).filter(([k, x]) => x.rom >= least && k.split('|').includes(v.uid))
+    .map(([k, x]) => ({ o: isle.villagers.find(o => o !== v && o.uid === k.split('|').find(u => u !== v.uid)), x, isle }))).sort((a, b) => b.x.rom - a.x.rom).find(({ o, isle }) => o && couldLove(sim, v, isle, o)) || null;
 }
 export function forget(sim) {
   const alive = new Set(world(sim).flatMap(s => s.villagers.map(v => v.uid)));
@@ -58,22 +59,30 @@ export function household(sim, v) {
 }
 export function canMove(sim, v, group = household(sim, v)) {
   const to = sim.peer;
-  return !!sim.contact && !!to && !sim.tie.war && !!(sim.boat() || to.boat()) && !!sim.port() && !!to.port() && v.age >= 18 && v.trade !== 'leader' && !v.sick && group.every(o => !o.away && o.trade !== 'leader') &&
+  return !!to && !!sim.tie.contact && !sim.tie.war && !!(sim.boat() || to.boat()) && !!sim.port() && !!to.port() && v.age >= 18 && v.trade !== 'leader' && !v.sick && group.every(o => !o.away && o.trade !== 'leader') &&
     sim.day - (v.moved ?? -99) >= SETTLED && sim.villagers.length - group.length >= FEWEST && to.villagers.length + group.length <= to.maxVillagers + SPARE_ROOM;
 }
-// Why somebody would want to go: love first, then work nobody over there can do.
+// Why somebody would want to go: love first, then an empty belly, work nobody over there can do, or a village with no room left in it.
 export function reason(sim, v) {
   if (!canMove(sim, v)) return null;
-  const love = sweetheart(sim, v, INLOVE); if (love) return { why: 'love', who: love.o.uid, text: `to live with ${love.o.name}, whom they love` };
+  const love = sweetheart(sim, v, INLOVE, [sim.peer]); if (love) return { why: 'love', who: love.o.uid, text: `to live with ${love.o.name}, whom they love` };
   if (v.partner && sim.v(v.partner)?.trade === null) return null;
   const to = sim.peer, same = sim.adults().filter(o => o.trade === v.trade).length;
-  if (!v.trade || same < 2) return null;
+  if ((sim.foodDays ?? 9) < 0.8 && (to.foodDays || 0) > 2) return { why: 'hunger', text: `because there is too little to eat here and plenty on ${to.name}` };
+  const room = sim.villagers.length > sim.maxVillagers * 0.75 && to.villagers.length < to.maxVillagers * 0.75 && { why: 'room', text: `because this village is crowded and ${to.name} has land to spare` };
+  if (!v.trade || same < 2) return room || null;
   const jobs = to.tradeNeed().filter(o => !o.holders && v.skills[o.trade] >= 25 && (o.trade === v.trade || v.skills[o.trade] > v.skills[v.trade])).sort((a, b) => (b.trade === v.trade) - (a.trade === v.trade) || v.skills[b.trade] - v.skills[a.trade]);
-  return jobs[0] ? { why: 'work', trade: jobs[0].trade, text: `because nobody there is a ${jobs[0].trade}` } : null;
+  return jobs[0] ? { why: 'work', trade: jobs[0].trade, text: `because nobody there is a ${jobs[0].trade}` } : room || null;
 }
+// The best reason there is to go to any of the islands they know, with the name of the island.
+const PULL = ['love', 'hunger', 'work', 'room'];
+export const prospect = (sim, v) => peersOf(sim).map(p => { const why = facing(sim, p, () => reason(sim, v)); return why && { ...why, to: p.name }; }).filter(Boolean).sort((a, b) => PULL.indexOf(a.why) - PULL.indexOf(b.why))[0] || null;
+// Everywhere somebody could go if they had to.
+export const havens = (sim, v, group) => peersOf(sim).filter(p => facing(sim, p, () => canMove(sim, v, group)));
+export const setOutFor = (sim, v, why) => { const p = islandOf(sim, why.to); return facing(sim, p, () => setOut(sim, v, why)); };
 export function setOut(sim, v, why) {
   const p = sim.port(); sim.start(v, `Leaving to live on ${sim.peer.name}`); v.plan = []; v.task = null; sim.goTo(v, p.x, p.y);
-  v.steps.push({ do: 'board', t: 1, why }); return true;
+  v.steps.push({ do: 'board', t: 1, why, to: sim.peer.name }); return true;
 }
 // At the shore: whoever goes with them is there too, and they put to sea together.
 export function board(sim, v, why) {
@@ -82,16 +91,16 @@ export function board(sim, v, why) {
   const lender = sim.boat() ? sim : sim.peer, t = lender.boat().time, boat = setOff(lender, lender.boat());
   for (const o of group) {
     if (o !== v) { sim.cancel(o); sim.start(o, `Leaving to live on ${sim.peer.name}`); o.plan = []; o.task = null; o.x = v.x; o.y = v.y; }
-    o.steps = [{ do: 'cross', out: true, settle: v.id, why, t, total: t, boat }]; o.away = true;
+    o.steps = [{ do: 'cross', out: true, settle: v.id, why, t, total: t, boat, to: sim.peer.name }]; o.away = true;
   }
   return true;
 }
 // Somebody who is known here but lives across the sea, or once did.
 function shell(sim, v, isle, id = sim.nextId++) {
-  const s = { id, uid: v.uid, name: v.name, surname: v.surname, sex: v.sex, age: v.age, look: v.look, parents: [], partner: null, trade: v.trade, skills: { ...v.skills }, traits: v.traits, isle };
+  const s = { id, uid: v.uid, name: v.name, surname: v.surname, sex: v.sex, age: v.age, look: v.look, parents: [], partner: null, trade: v.trade, skills: { ...v.skills }, traits: v.traits, isle, origin: v.origin };
   sim.abroad.push(s); return s;
 }
-const localId = (from, to, id) => { const p = from.person(id); return p ? [...to.villagers, ...to.graves, ...to.abroad].find(o => o.uid === p.uid)?.id ?? shell(to, p, from.name).id : null; };
+const localId = (from, to, id) => { const p = from.person(id); return p ? [...to.villagers, ...to.graves, ...to.abroad].find(o => o.uid === p.uid)?.id ?? shell(to, p, p.isle || from.name).id : null; };
 
 export function migrate(from, to, group, why) {
   const head = group[0], ids = new Map(), port = to.port() || to.home, had = head.surname, work = why.trade || head.trade;   // the name comes from their work, even if nobody can do it here yet
@@ -121,7 +130,7 @@ export function migrate(from, to, group, why) {
   for (const v of group) if (name || v === head) v.surname = name;
   for (const v of group) { const s = from.abroad.find(o => o.uid === v.uid); s.surname = v.surname; }
   if (why.trade && to.tradeOpen(why.trade)) { head.trade = why.trade; head.tradeDay = to.day; }
-  const others = group.slice(1).map(v => v.name), who = `${head.name}${others.length ? `, with ${others.join(' and ')},` : ''}`, because = why.why === 'exile' ? 'was sent away' : why.why === 'love' ? 'follows their heart' : why.why === 'work' ? `goes where a ${why.trade} is needed` : 'wants a new start';
+  const others = group.slice(1).map(v => v.name), who = `${head.name}${others.length ? `, with ${others.join(' and ')},` : ''}`, because = why.why === 'exile' ? 'was sent away' : why.why === 'love' ? 'follows their heart' : why.why === 'work' ? `goes where a ${why.trade} is needed` : why.why === 'hunger' ? 'goes where there is enough to eat' : why.why === 'room' ? 'goes where there is more room' : 'wants a new start';
   from.note('move', `${who} leaves ${from.name} to live on ${to.name}. ${head.name} ${because}.`, group.map(v => ids.size ? [...ids].find(([, n]) => n === v.id)[0] : v.id));
   to.note('move', `${who} comes from ${from.name} to live here${name && name !== had ? `, and is now known as ${fullName(head)}` : ''}.`, group.map(v => v.id));
   for (const v of group) if (v.age >= 5) to.remember(v, `I left ${from.name} to live on ${to.name}`);
@@ -134,10 +143,10 @@ export function migrate(from, to, group, why) {
   const craft = from.knownRecipes().find(r => !r.custom && r.trade === head.trade && !to.knows(r.id) && r.era <= to.era && r.needs.every(n => n.any.some(a => to.accessible(a)))); if (craft) to.learn(head, craft, from.name);
   to.settleHomes(); from.settleHomes(); to.buildBoard(); from.buildBoard();
 }
-// The other island's people as they are now, for family trees here.
+// The people of other islands as they are now, for family trees here.
 export function abroad(sim) {
   return sim.abroad.filter(o => !sim.villagers.some(v => v.uid === o.uid)).map(o => {
-    const v = sim.peer?.villagers.find(x => x.uid === o.uid), g = !v && sim.peer?.graves.find(x => x.uid === o.uid);
-    return { id: o.id, name: o.name, surname: (v || g || o).surname || '', sex: o.sex, look: o.look, age: Math.floor((v || g || o).age), trade: (v || g || o).trade, partner: o.partner, parents: o.parents.map(id => ({ id })), isle: sim.peer?.name || o.isle, there: v?.id ?? null, died: g ? g.day : null };
+    const at = l => peersOf(sim).find(p => p[l].some(x => x.uid === o.uid)), home = at('villagers') || at('graves'), v = home?.villagers.find(x => x.uid === o.uid), g = !v && home?.graves.find(x => x.uid === o.uid);
+    return { id: o.id, name: o.name, surname: (v || g || o).surname || '', sex: o.sex, look: o.look, age: Math.floor((v || g || o).age), trade: (v || g || o).trade, partner: o.partner, parents: o.parents.map(id => ({ id })), isle: home?.name || o.isle, origin: (v || g || o).origin || null, no: home ? peersOf(sim).indexOf(home) : null, there: v?.id ?? null, died: g ? g.day : null };
   });
 }

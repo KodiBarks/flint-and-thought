@@ -25,7 +25,7 @@ export function loads(goods, limit) {
 }
 
 // Who looks after each kind of thing. Most raw materials go to whoever works them, not whoever found them.
-const KEEPER = { 'plant fibre': 'crafter', hide: 'crafter', bone: 'crafter', wool: 'crafter', latex: 'crafter', herbs: 'healer', water: 'cook' };
+const KEEPER = { 'plant fibre': 'crafter', hide: 'crafter', bone: 'crafter', wool: 'crafter', latex: 'crafter', cotton: 'crafter', pearl: 'crafter', spice: 'cook', herbs: 'healer', water: 'cook' };
 const GOODS = ['clothing', 'container', 'carry', 'bed', 'fun', 'money'];
 export const market = sim => sim.structures.find(s => sim.recipe(s.type)?.market);
 export const workplaceOf = (sim, trade) => sim.structures.filter(s => sim.recipe(s.type)?.works?.includes(trade)).at(-1);

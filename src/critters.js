@@ -105,7 +105,7 @@ function mousing(sim, a, v, map) {
 const LONELY = 40, HUNGRY = 40, PETTED = 60, FED = 60, MOUSE = 45, SCENT = 14, EARSHOT = 12, PATIENCE = 8, STROKE = 2;
 export const HEARTS = 3;   // ticks that hearts float for
 // They'll break off anything ordinary for a moment, but not when it can't wait.
-const BREAKS = new Set(['walk', 'gather', 'craft', 'road', 'play', 'watch', 'drill', 'dismantle', 'sit', 'warm', 'learn']);
+const BREAKS = new Set(['walk', 'gather', 'craft', 'road', 'play', 'watch', 'drill', 'dismantle', 'repair', 'sit', 'warm', 'learn']);
 const canPet = (sim, o) => { const s = o.steps[0]; return !o.away && o.age >= 3 && !sim.raid && o.health > 25 && Math.min(o.needs.food, o.needs.water, o.needs.energy) > 12 && (!s || BREAKS.has(s.do) && !(s.wade > 0) && !s.ford); };
 function attention(sim, a, v) {
   const about = o => o && !o.away && o.steps[0]?.do !== 'sleep' && (o === v || o.age >= 3 && inside(sim, o) == null);

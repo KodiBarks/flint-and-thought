@@ -1,4 +1,5 @@
 // Herds: wild animals that roam, are hunted, tamed, bred, milked, shorn and ridden.
+import { heft } from './stores.js';
 import { T, W, H, idx } from './world.js';
 import { content, yields } from './critters.js';
 
@@ -50,7 +51,7 @@ export function tameTarget(sim) {
   // Horses graze outside, so they need no pen space.
   const full = herd(sim).filter(a => a.kind !== 'horse').length >= pens(sim).length * PEN_ROOM;
   return Object.entries(SPECIES).filter(([k, s]) => s.tame && (k === 'horse' ? sim.capAround('ride') : !full))
-    .map(([k]) => ({ k, short: (k === 'horse' ? Math.ceil(pop / 5) : 3) - herd(sim, k).length }))
+    .map(([k]) => ({ k, short: (k === 'horse' ? Math.ceil(pop / 4) : 3) - herd(sim, k).length }))
     .filter(o => o.short > 0 && wild(sim, (_, a) => a.kind === o.k).length).sort((a, b) => b.short - a.short)[0]?.k || null;
 }
 // Milk, wool and eggs come from pseudo-deposits at the pen, sized by the herd.
@@ -74,7 +75,7 @@ export function breed(sim) {
     for (let i = 0; i < more; i++) addWild(sim, kind, sim.pick(grounds));
     const t = herd(sim, kind).filter(a => content(a) >= 35 && (a.needs?.food ?? 70) >= 20), all = herd(sim, kind).length;   // miserable or hungry animals have no young
     // Herders only let a herd grow while there is use for it.
-    const limit = kind === 'horse' ? Math.ceil(sim.villagers.length / 4) : 8;
+    const limit = kind === 'horse' ? Math.ceil(sim.villagers.length / 3) : 8;
     for (let i = 0, births = Math.min(Math.floor(t.length / 2), limit - all); i < births; i++) if (sim.r() < 0.35) sim.animals.push({ id: sim.nextId++, kind, x: t[0].x, y: t[0].y, tame: true, pen: t[0].pen });
   }
   // A full pen means meat for the village; horses are kept.
@@ -102,3 +103,13 @@ export function assignRides(sim) {
 }
 export const pace = v => v.ride === 'car' ? 6 : v.ride === 'horse' ? 4 : 2;
 export const haul = (sim, v) => { const cart = sim.has('cart'); return v.ride === 'car' ? 8 : v.ride === 'horse' ? (cart ? 5 : 2) : cart ? 1 : 0; };
+
+// Walking takes it out of people, uphill most of all, and a load both slows them and tires them faster. A horse or a car does that work for them.
+const STEP = 0.13, HEAVY = 0.7;   // energy for one step on open ground, and how much longer it takes under a full load
+// Without either, a cart still takes half the weight off.
+export const drags = (sim, v) => { if (v.ride) return 0; const w = heft({ ...v.bag, ...v.load }); return w ? HEAVY * (sim.has('cart') ? 0.5 : 1) * Math.min(1, w / sim.canCarry(v)) : 0; };
+export function trudge(v, ground, drag) {
+  if (v.age < 6) return;
+  const cost = STEP * ground * (1 + 2 * drag) * (v.ride === 'car' ? 0.1 : v.ride === 'horse' ? 0.25 : 1);
+  v.needs.energy = Math.max(0, v.needs.energy - cost); v.trek = Math.min(25, (v.trek || 0) + cost);
+}

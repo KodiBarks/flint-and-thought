@@ -129,8 +129,8 @@ dialog input { font: inherit; padding: 8px 10px; border: 1px solid #9db8aa; bord
 
 .tree { display: flex; flex-direction: column; align-items: center; } .gen { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .gen + .gen::before { content: ''; flex: 0 0 100%; height: 14px; margin: 4px 0 -4px; background: linear-gradient(var(--line), var(--line)) center / 2px 100% no-repeat; }
-.kin { display: flex; flex-direction: column; align-items: center; width: 88px; padding: 7px 4px; border: 1px solid var(--line); border-radius: 9px; background: #fff; color: inherit; font: inherit; font-size: 13px; line-height: 1.25; text-align: center; }
-.kin small { font-size: 11.5px; opacity: .8; } button.kin { cursor: pointer; } button.kin:hover { border-color: #2f7a55; } .kin.me { background: var(--sun); border-color: var(--sun); color: var(--ink); } .kin.gone { background: transparent; border-style: dashed; } .kin.gone .face { filter: grayscale(1); opacity: .7; }
+.kin { display: flex; flex-direction: column; align-items: center; width: 88px; padding: 7px 2px; border: 1px solid var(--line); border-radius: 9px; background: #fff; color: inherit; font: inherit; font-size: 13px; line-height: 1.25; text-align: center; }
+.kin > span { font-size: 12.5px; letter-spacing: -.1px; } .kin small { font-size: 11.5px; opacity: .8; } button.kin { cursor: pointer; } button.kin:hover { border-color: #2f7a55; } .kin.me { background: var(--sun); border-color: var(--sun); color: var(--ink); } .kin.gone { background: transparent; border-style: dashed; } .kin.gone .face { filter: grayscale(1); opacity: .7; }
 
 .kept { display: flex; align-items: center; gap: 6px; margin: 12px 0 4px; font-size: 14px; }
 .kept .pic { width: 20px; height: 20px; }
@@ -181,6 +181,8 @@ dialog .tick { display: flex; gap: 10px; align-items: flex-start; margin: 12px 0
 .slots li > div { min-width: 0; overflow-wrap: anywhere; } .slots small { display: block; color: var(--soft); font-size: 12.5px; } .slots b { font-size: 15.5px; }
 .slots span { display: flex; flex: none; gap: 6px; } .slots button { padding: 7px 12px; border-radius: 8px; background: #dfe9e1; font-weight: 600; font-size: 13.5px; } .slots button:hover { background: #cddcd1; } .slots .main { background: var(--moss); color: #fff; } .slots .main:hover { background: #25634a; }
 .menu button:disabled { opacity: .6; }
+/* A long page scrolls by itself, so the menu beside it stays where it is. */
+@media (min-width: 861px) { .menuBox { grid-template-rows: minmax(0, 1fr); overflow: hidden; } #menuNav, .menuBody { max-height: 100%; overflow-y: auto; overscroll-behavior: contain; } }
 @media (max-width: 860px) { .menuBox { grid-template-columns: minmax(0, 1fr); } .slots li { flex-wrap: wrap; } }
 
 /* lists that open under the counts at the top */
@@ -199,3 +201,12 @@ header { position: relative; z-index: 15; } .fact { position: relative; } .fact 
 #menuNav .auto { display: flex; gap: 10px; align-items: flex-start; padding: 10px 4px; color: #fff; font-weight: 700; cursor: pointer; } #menuNav .auto input { width: 20px; height: 20px; margin: 2px 0 0; flex: none; }
 .news { margin: 6px 0 18px; padding-left: 20px; line-height: 1.5; } .news li { margin-bottom: 6px; } .menuBody h3 small { font-weight: 500; }
 #menuNav .loud { display: flex; gap: 14px; align-items: center; padding: 10px 4px; color: #fff; font-weight: 700; } #menuNav .loud input { flex: 1; min-width: 0; accent-color: var(--sun); }
+
+/* more than a few islands */
+.isles.many { flex-wrap: wrap; } .isles.many button { padding: 4px 9px; font-size: 13px; } .isles.many small { font-size: 11px; } .isles [data-raise] { font-weight: 500; opacity: .9; }
+.choices { display: grid; gap: 6px; max-height: 46vh; overflow: auto; } .choices label { display: flex; gap: 10px; align-items: center; padding: 8px 10px; border: 1px solid #0002; border-radius: 8px; cursor: pointer; } .choices label:has(:checked) { border-color: #2f7d6b; background: #2f7d6b14; }
+.choices input { width: auto; margin: 0; } .choices small { display: block; } .choices > label > .pic { width: 30px; height: 30px; }
+/* what the island holds */
+.land { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; } .resTop { display: flex; align-items: center; gap: 8px; } .resTop > span { margin-left: auto; } .resTop .pic, .resTop .beast { width: 26px; height: 26px; } .res small { display: block; opacity: .8; margin: 2px 0 4px; }
+h3.shore { font-size: 17px; margin-top: 18px; }
+.tabs { flex-wrap: wrap; overflow: visible; }

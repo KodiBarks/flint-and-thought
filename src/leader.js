@@ -20,7 +20,7 @@ export function vote(sim) {
 // At night, once people know each other, when there is no leader or the leader has served a year.
 export function election(sim) {
   const now = leader(sim);
-  if (now && sim.day - sim.led.since < TERM || sim.day < 3 || grown(sim).length < VOTERS) return;
+  if (now && sim.day - sim.led.since < TERM || sim.day - (sim.began || 1) < 2 || grown(sim).length < VOTERS) return;
   const { who, votes, of } = vote(sim), say = `with ${votes} of ${of} voices`;
   sim.led = { since: sim.day, votes, of };
   if (who === now) return sim.note('trade', `The village asks ${who.name} to go on leading, ${say}.`, [who.id]);

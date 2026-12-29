@@ -14,6 +14,12 @@ export function bestBoat(sim) {
   const type = Object.keys(BOATS).find(t => sim.has(t) && (!BOATS[t].fuel || sim.stock[BOATS[t].fuel] > 0));
   return type ? { type, ...BOATS[type] } : null;
 }
+// The best boat that isn't out at sea already. People who left together share one.
+export function freeBoat(sim) {
+  const crews = {}; for (const v of sim.villagers) { const s = v.steps.find(s => s.boat); if (s) (crews[s.boat] ||= new Set()).add(s.settle ? `s${s.settle}` : v.job === 'voyage' ? v.id : 'raid'); }
+  const type = Object.keys(BOATS).find(t => sim.structures.filter(s => s.type === t).length > (crews[t]?.size || 0) && (!BOATS[t].fuel || sim.stock[BOATS[t].fuel] > 0));
+  return type ? { type, ...BOATS[type] } : null;
+}
 // Fuel for there and back, taken as they set off.
 export function setOff(sim, boat) { if (boat.fuel) sim.add(boat.fuel, -1); return boat.type; }
 // The boat somebody is out in now, or is sitting in on the far shore.

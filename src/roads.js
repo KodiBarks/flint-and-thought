@@ -6,7 +6,7 @@ import { bridged } from './river.js';
 import { residents, room, homeName } from './homes.js';
 
 const LONG = 4, BUSY = 7, STRETCH = 6, JOIN = 5;
-const LAND = { tree: 'the woods', rock: 'the stones', bush: 'the berry bushes', palm: 'the palms', reeds: 'the reeds', herb: 'the herbs', grain: 'the grain', latex: 'the rubber trees', shoal: 'the fishing spot', spring: 'the spring', oil: 'the oil seep', clay: 'the clay', sand: 'the sand', salt: 'the salt' };
+const LAND = { tree: 'the woods', rock: 'the stones', bush: 'the berry bushes', palm: 'the palms', reeds: 'the reeds', herb: 'the herbs', grain: 'the grain', latex: 'the rubber trees', gold: 'the gold gravel', jade: 'the jade', bamboo: 'the bamboo', cotton: 'the cotton', hive: 'the hives', spice: 'the spice bushes', oyster: 'the oyster beds', shoal: 'the fishing spot', spring: 'the spring', oil: 'the oil seep', clay: 'the clay', sand: 'the sand', salt: 'the salt' };
 const near = (a, x, y, d) => Math.abs(a.x - x) <= d && Math.abs(a.y - y) <= d;
 
 // The place somebody is at, as something a road could lead to.

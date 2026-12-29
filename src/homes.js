@@ -100,6 +100,7 @@ export function ease(sim, v, asleep) {
   const h = inside(sim, v) != null && homeOf(sim, v), bed = bedOf(sim, h), n = v.needs;
   let d = asleep ? (h ? 0.3 + room(sim, h) / 20 + bed / 60 : -0.5) : h ? 0.3 : -0.08;
   if (h) d += cosy(sim, h) / 100;
+  if (h?.wear >= 70) d -= 0.35;   // it leaks and creaks
   if (n.warmth < 30) d -= 0.25;
   n.comfort = Math.max(0, Math.min(100, (n.comfort ?? 60) + d));
 }

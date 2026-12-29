@@ -15,6 +15,11 @@ import { fires, fuel, reach, lighting, stoke, burnDown, kept } from '../src/fire
 import { feels } from '../src/climate.js';
 import { effects, cosy } from '../src/originals.js';
 import { marry, SURNAMES, wish, family, conceive, dwindling } from '../src/family.js';
+import { ISLANDS } from '../src/sea.js';
+import { facing, tieWith, metPeers, peersOf } from '../src/facing.js';
+import { prospect, setOutFor } from '../src/moving.js';
+import { trudge, drags } from '../src/animals.js';
+import { weather, repairNeeds, blunt, mendNeeds } from '../src/upkeep.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
@@ -246,7 +251,7 @@ for (const seed of [21, 22]) test(`island pair ${seed}: contact, language, money
 
 test('an old single-island save gains a neighbour and keeps its people', () => {
   const old = JSON.parse(JSON.stringify(new Sim({ seed: 9 })));
-  delete old.animals; delete old.name; old.world.nodes = old.world.nodes.filter(n => n.type !== 'oil');
+  delete old.animals; delete old.name; delete old.world.own; old.world.nodes = old.world.nodes.filter(n => n.type !== 'oil');
   const s = Sea.load(old, { villagers: 6 });
   assert.deepEqual(s.islands[0].villagers.map(v => v.name), old.villagers.map(v => v.name));
   for (let i = 0; i < DAY * 3; i++) s.tick();
@@ -1721,7 +1726,7 @@ test('a fire on one island is spotted from the other, which makes people there w
   const sea = new Sea({ seed: 9 }), [a, b] = sea.islands, v = a.villagers.find(v => v.age > 18), at = a.port(); b.structures = []; for (const o of a.villagers) o.away = o !== v; Object.assign(v, { x: at.x, y: at.y, steps: [], house: null });
   const watch = s => { for (let i = 0; i < 144 * 6 && !s.sighted; i++) { s.tickNo++; lookOut(s); } };
   watch(a); assert.ok(!a.sighted, 'nothing to see yet'); assert.equal(a.snapshot().afar, null); notice(a); assert.ok(!a.problems.some(p => p.key === 'horizon'));
-  b.place('campfire'); stoke(b, b.structures.at(-1), { log: 2 }); assert.ok(fires(b).length); watch(a); assert.equal(a.sighted.by, v.name); assert.equal(a.snapshot().afar.lit, true);
+  b.place('campfire'); stoke(b, b.structures.at(-1), { log: 2 }); assert.ok(fires(b).length); watch(a); assert.equal(a.sighted.by, v.name); assert.equal(a.snapshot().afar[0].lit, true);
   // Nobody here has had a fire, so they don't know what it is.
   const line = a.log.at(-1).text; assert.match(line, /strange (orange light|grey cloud)/); assert.doesNotMatch(line, /fire|smoke/); for (const o of a.villagers) o.away = false; notice(a);
   const p = a.problems.find(p => p.key === 'horizon'); assert.match(p.text, /far across the sea/); a.known.push('campfire'); notice(a); assert.match(p.text, /of a fire/);
@@ -1729,7 +1734,7 @@ test('a fire on one island is spotted from the other, which makes people there w
   assert.ok(wanted(a, RECIPES.canoe, 1) > 2); assert.ok(wanted(a, RECIPES['stone axe'], 1) > 2); a.known.push('stone axe'); assert.equal(wanted(a, RECIPES['stone axe'], 1), 1);
   assert.equal(Sea.load(JSON.parse(JSON.stringify(sea))).islands[0].sighted.by, v.name);
   a.known.push('canoe', 'cordage', 'sharp flake'); a.add('stone axe', 1); a.add('log', 40); a.buildBoard(); assert.ok(a.board.some(j => j.key === 'craft:canoe')); a.place('canoe'); a.tickNo += 144 - a.tickNo % 144 + 48; a.lastVoyage = -999; a.buildBoard(); assert.equal(a.board.find(j => j.key === 'voyage').text, 'Sail to what was seen across the sea');
-  a.tie.contact = { day: 1 }; notice(a); assert.ok(a.problems.find(p => p.key === 'horizon').solved); assert.equal(a.snapshot().afar.met, true);
+  a.tie.contact = { day: 1 }; notice(a); assert.ok(a.problems.find(p => p.key === 'horizon').solved); assert.equal(a.snapshot().afar[0].met, true);
 });
 
 test('inspired people think better and take on another problem by themselves', async () => {
@@ -1746,4 +1751,53 @@ test('inspired people think better and take on another problem by themselves', a
   s.notes = Array.from({ length: 12 }, (_, i) => ({ day: 1, puzzle: 'cordage', by: 'x', text: `try number ${i}` }));
   await m.invent({ vid: v.id, puzzle }).catch(() => {}); v.inspired = null; await m.invent({ vid: v.id, puzzle }).catch(() => {});
   const tries = t => t.match(/try number/g).length; assert.equal(asked.length, 2); assert.match(asked[0], /is inspired after discovering cordage/); assert.doesNotMatch(asked[1], /inspired/); assert.deepEqual(asked.map(tries), [10, 5]);
+});
+
+test('every island has something the others lack, one is big, one is crowded and poor', () => {
+  const sea = new Sea({ seed: 12, islands: 6 }), by = n => sea.islands.find(s => s.name === n), has = (s, t) => s.world.nodes.some(n => n.type === t);
+  for (const { name, only } of ISLANDS) for (const type of only) assert.deepEqual(sea.islands.filter(s => has(s, type)).map(s => s.name), [name], type);
+  assert.deepEqual([ISLANDS.filter(i => i.only.includes('oil')).length, ISLANDS.filter(i => i.only.includes('gold')).length], [1, 1]);
+  const land = s => s.world.tiles.filter(t => t > 1).length, dug = s => s.world.nodes.filter(n => ['rock', 'clay', 'flint', 'salt'].includes(n.type)).reduce((a, n) => a + n.amount, 0);
+  assert.ok(sea.islands.every(s => s.name === 'Broad Isle' || land(by('Broad Isle')) > land(s) * 1.1)); const poor = by('Raven Isle'), ember = by('Ember Isle');
+  assert.ok(poor.villagers.length > ember.villagers.length && poor.maxVillagers > ember.maxVillagers && dug(poor) < dug(ember) * 0.7);
+  assert.equal(sea.ties.length, 15); assert.equal(sea.summary().spare.length, 0); JSON.stringify(sea.islands.map(s => s.snapshot()));
+});
+
+test('an island added to a running game is found, traded with, moved to and saved with the rest', () => {
+  const sea = new Sea({ seed: 31 }); for (let i = 0; i < 200; i++) sea.tick(); assert.equal(JSON.parse(JSON.stringify(sea)).version, 2, 'two islands are saved as before');
+  assert.equal(sea.add('Atlantis'), null); assert.equal(sea.add('Tide Isle'), null); const c = sea.add('Raven Isle', {}), [a, b] = sea.islands; assert.equal(sea.islands.length, 3); assert.equal(c.tickNo, a.tickNo); assert.equal(peersOf(a).length, 2);
+  // Each pair has its own history: meeting Raven says nothing about Tide.
+  a.place('canoe'); a.known.push('canoe', 'cordage'); Object.assign(tieWith(a, c), { contact: { day: 1, by: 'x', from: a.name }, goodwill: 40 }); assert.deepEqual(metPeers(a), [c]); assert.deepEqual(metPeers(b), []); assert.equal(tieWith(a, c), tieWith(c, a)); assert.equal(tieWith(a, b).contact, null);
+  a.maxVillagers = c.maxVillagers = 60; const v = a.villagers.find(v => v.age > 20 && v.trade !== 'leader'), was = a.peer; a.foodDays = 0.2; c.foodDays = 5;
+  const why = prospect(a, v); assert.equal(why.why, 'hunger'); assert.equal(why.to, 'Raven Isle'); assert.ok(setOutFor(a, v, why)); assert.equal(a.peer, was, 'and turns back afterwards'); a.foodDays = 5;
+  for (let i = 0; i < 300 && a.villagers.includes(v); i++) sea.tick(); assert.ok(c.villagers.includes(v)); assert.equal(v.origin, 'Ember Isle');
+  const again = Sea.load(JSON.parse(JSON.stringify(sea))); assert.equal(again.islands.length, 3); assert.equal(tieWith(again.islands[0], again.islands[2]).goodwill, tieWith(a, c).goodwill); assert.equal(tieWith(again.islands[2], again.islands[0]), tieWith(again.islands[0], again.islands[2]));
+  for (let i = 0; i < DAY; i++) again.tick(); for (const s of again.islands) { sound(s); assert.ok(s.villagers.every(v => s.walkable(v.x, v.y))); }
+});
+
+test('people on several islands are told about each of them, and their leader deals with one at a time', async () => {
+  const sea = new Sea({ seed: 8, islands: 4 }), [a, b, c] = sea.islands, v = a.villagers.find(v => v.age > 20), seen = []; a.known.push('campfire');
+  for (const p of [b, c]) Object.assign(tieWith(a, p), { contact: { day: 1, by: v.name, from: a.name }, goodwill: 50 });
+  a.led = { id: v.id, since: 1, votes: 5, of: 9 }; v.trade = 'leader'; a.aiOn = true; a.buildBoard();
+  const m = new Mind({ json: async (...x) => { seen.push(JSON.stringify(x)); return {}; }, slots: 1, free: () => true, ready: true }, a); const text = m.scene ? m.scene(v) : '';
+  for (const s of [text, ...seen]) assert.doesNotMatch(String(s), /undefined|NaN|\[object/);
+  assert.match(text, /Tide Isle/); assert.match(text, /Broad Isle/); assert.doesNotMatch(text, /Raven Isle/);
+});
+
+test('walking and carrying tire people, and a horse, a car or a cart makes it easier', () => {
+  const s = new Sim({ seed: 6 }), v = s.villagers.find(v => v.age > 20), cost = (ride, load) => { v.ride = ride; v.bag = load ? { stone: 6 } : {}; v.load = null; v.needs.energy = 90; v.trek = 0; for (let i = 0; i < 50; i++) trudge(v, 1, drags(s, v)); return 90 - v.needs.energy; };
+  const foot = cost(null), laden = cost(null, true), horse = cost('horse', true), car = cost('car', true); assert.ok(foot > 0 && laden > foot * 1.3, `${foot} ${laden}`); assert.ok(horse < foot && car < horse);
+  v.ride = null; v.bag = { stone: 6 }; const drag = drags(s, v); s.place('cart'); assert.ok(drags(s, v) < drag, 'a cart takes some of the weight'); assert.equal((v.ride = 'horse', drags(s, v)), 0);
+});
+
+test('buildings and tools wear out, and are mended with what they were made of', () => {
+  const s = new Sim({ seed: 14 }), v = s.villagers.find(v => v.age > 20); s.place('hut', undefined, { log: 5, clay: 3, 'plant fibre': 3 }); const h = s.structures.at(-1), others = s.villagers.filter(o => o !== v);
+  weather(s); assert.ok(h.wear > 0 && h.wear < 5); s.place('campfire'); weather(s); assert.ok(!s.structures.at(-1).wear, 'a fire is only its wood');
+  h.wear = 80; const need = repairNeeds(s, h); assert.ok(Object.keys(need).every(i => ['log', 'clay', 'plant fibre'].includes(i))); assert.ok(need.log >= 1 && need.log <= 3);
+  s.stock = {}; s.known.push('hut'); s.buildBoard(); assert.ok(!s.board.some(j => j.key === `repair:${h.id}`), 'nothing to do it with yet'); for (const [i, n] of Object.entries(need)) s.add(i, n);
+  for (const o of others) o.away = true; s.buildBoard(); const job = s.board.find(j => j.key === `repair:${h.id}`); assert.equal(job.trade, 'builder'); assert.ok(s.startJob(v, job)); for (const i of Object.keys(need)) assert.equal(s.stock[i] || 0, 0, `${i} is used`);
+  const back = Sim.load(JSON.parse(JSON.stringify(s))); assert.equal(back.structures.find(x => x.id === h.id).wear, 80); for (let i = 0; i < 40 && h.wear; i++) { Object.assign(v.needs, { food: 90, water: 90, energy: 90, warmth: 90 }); s.stepVillager ? s.stepVillager(v) : s.tick(); } assert.equal(h.wear, 0);
+  // Left alone for good, it falls down, and half of it is still of use.
+  h.wear = 99.9; s.stock = {}; const n = s.structures.length; weather(s); assert.equal(s.structures.length, n - 1); assert.equal(s.stock.log, 2); assert.ok(s.villagers.every(o => o.house !== h.id));
+  v.inv['stone axe'] = 1; v.wear['stone axe'] = 45; const [t] = blunt(s); assert.equal(t.item, 'stone axe'); assert.equal(Object.values(mendNeeds(s, 'stone axe')).length, 1); assert.ok(['sharp flake', 'stone'].includes(Object.keys(mendNeeds(s, 'stone axe'))[0]));
 });

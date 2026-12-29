@@ -1,4 +1,15 @@
 [
+  { "version": "1.0.20", "items": [
+    "Play with up to six islands. Press Add island at the top at any time, or pick how many in New game.",
+    "Every island has something found nowhere else. In new games oil is only on Tide Isle and gold is only on Raven Isle, which is crowded and poor. Broad Isle is by far the biggest.",
+    "13 new things to discover from bamboo, jade, gold, cotton, honey, spice and pearls.",
+    "Walking and carrying heavy loads now tire people. Carts, horses and cars make it easier.",
+    "Buildings and tools wear out and are mended with what they were made of. Point at a building to see its condition.",
+    "The new Resources page shows everything the island holds, how much is left and whether it grows back.",
+    "More trade between islands, and more reasons to move: love, work, hunger or a crowded village.",
+    "Every island's flag flies at its dock, on its boats and beside the village pile. Family trees show where each person was born.",
+    "Long pages in the main menu scroll by themselves, so the menu stays where it is."
+  ] },
   { "version": "1.0.19", "items": [
     "Villages with clay pots work out how to make water safe much sooner. Heating it in a pot now counts, whatever else they put in.",
     "Pots that villagers carry count too, not only those in the stores, and a village always keeps at least one.",

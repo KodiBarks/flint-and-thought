@@ -40,7 +40,7 @@
   </section>
   <aside>
     <div class="tabs" role="tablist" id="tabs">
-      <button role="tab" data-tab="person">Islander</button><button role="tab" data-tab="village">Village</button><button role="tab" data-tab="tech">Discoveries</button><button role="tab" data-tab="bonds">Bonds</button><button role="tab" data-tab="sea">Sea</button><button role="tab" data-tab="stats">Stats</button><button role="tab" data-tab="log">Chronicle</button><button role="tab" data-tab="hand">Influence</button>
+      <button role="tab" data-tab="person">Islander</button><button role="tab" data-tab="village">Village</button><button role="tab" data-tab="land">Resources</button><button role="tab" data-tab="tech">Discoveries</button><button role="tab" data-tab="bonds">Bonds</button><button role="tab" data-tab="sea">Sea</button><button role="tab" data-tab="stats">Stats</button><button role="tab" data-tab="log">Chronicle</button><button role="tab" data-tab="hand">Influence</button>
     </div>
     <div id="about" class="about" role="tooltip" hidden></div>
     <div id="panel" class="panel" role="tabpanel" tabindex="0"></div>
@@ -48,7 +48,7 @@
 </main>
 <dialog id="menu" class="menu" aria-labelledby="menuTitle">
   <canvas id="scene" class="scene" aria-hidden="true"></canvas>
-  <div class="menuBox"><nav id="menuNav" aria-label="Main menu"></nav><section id="menuBody" class="menuBody"></section></div>
+  <div class="menuBox"><nav id="menuNav" aria-label="Main menu"></nav><section id="menuBody" class="menuBody" tabindex="0" aria-labelledby="menuTitle"></section></div>
 </dialog>
 <dialog id="dlg"><form method="dialog" id="dlgBody"></form></dialog>
 <script src="/art.js"></script>
