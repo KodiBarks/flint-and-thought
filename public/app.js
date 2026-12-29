@@ -228,14 +228,14 @@ function homeLine(v) {
   const h = S.structures.find(s => s.id === v.house), live = h ? S.villagers.filter(o => o.house === h.id && o !== v) : [];
   return !h ? 'none, sleeps by the fire' : `<button class="link" data-home="${h.id}" data-k="h${h.id}" title="Show on the map">${esc(h.called || h.type)}</button>${h.called ? ` (${esc(h.type)})` : ''}, ${live.length ? `with ${live.map(o => who(o.id, o.name)).join(', ')}` : 'living alone'}`;
 }
-// Who chose a task: the AI, or the game's own rules, which see to everything that needs no thought.
-const CHOSE = { ai: ['AI', 'The AI chose this'], logic: ['Logic', 'Local logic chose this, with no AI call'] };
+// Whether doing something needs an AI call of its own, or simple logic can handle it.
+const CHOSE = { ai: ['AI', 'Needs an AI call when they do it'], logic: ['Logic', 'Handled by simple logic, with no AI call'] };
 const chose = by => CHOSE[by] ? ` <span class="by ${by}" title="${CHOSE[by][1]}">${CHOSE[by][0]}</span>` : '';
 // What they have planned next, in order. The same thing several times running is one line.
 function queueList(v) {
   const l = []; for (const { text: t, by } of v.queue) if (l.at(-1)?.t === t && l.at(-1).by === by) l.at(-1).n++; else l.push({ t, by, n: 1 });
   const t = v.task, busy = t ? `<p><b>Seeing through:</b> ${names(t.text)}${chose(t.by)}</p><ul class="queue">${t.parts.map(p => `<li>${esc(goodsName(p.item))}: ${p.have} of ${p.need} set aside</li>`).join('')}</ul>` : '';
-  return `${busy}<p><b>Coming up:</b>${l.length ? '' : v.asleep ? ' will plan the day while asleep' : ' nothing yet, will decide after this'}</p>${l.length ? `<ol class="queue">${l.map(({ t, n, by }) => `<li>${names(cap(t))}${n > 1 ? ` <span class="soft">${n} times</span>` : ''}${chose(by)}</li>`).join('')}</ol><p class="soft">Local logic steps in between these when they need to eat, drink, sleep or warm up.</p>` : ''}`;
+  return `${busy}<p><b>Coming up:</b>${l.length ? '' : v.asleep ? ' will plan the day while asleep' : ' nothing yet, will decide after this'}</p>${l.length ? `<ol class="queue">${l.map(({ t, n, by }) => `<li>${names(cap(t))}${n > 1 ? ` <span class="soft">${n} times</span>` : ''}${chose(by)}</li>`).join('')}</ol><p class="soft">AI marks what needs an AI call when they do it. Simple logic handles the rest, and steps in between when they need to eat, drink, sleep or warm up.</p>` : ''}`;
 }
 // Relatives by generation, living and remembered. Everyone living can be clicked.
 function familyTree(v) {
@@ -874,7 +874,8 @@ function aboutPlace(s) {
   }
   return `${title}<p><b>${live.length}</b> of ${s.home} places taken</p><div class="left"><i style="width:${Math.min(100, live.length / s.home * 100)}%"></i></div>` +
     (families.length ? families.map(g => `<p>${g[0].surname ? `<b>${esc(g[0].surname)}:</b> ` : ''}${g.map(v => `${linkTo(v.id, v.name)}${v.age < 18 ? ` (${v.age})` : ''}`).join(', ')}</p>`).join('') : '<p>Nobody lives here yet</p>') + (s.vent ? `<p>Has a ${esc(s.vent)}, so the family can cook indoors</p>` : '<p>No chimney, so meals are cooked at the fire</p>') +
-    (s.bed ? `<p>Fitted with ${esc(s.bed)}s, so everyone here sleeps better</p>` : '<p>No beds yet, so everyone sleeps on the floor</p>') + now + kept;
+    (s.bed ? `<p>Fitted with ${esc(s.bed)}s, so everyone here sleeps better</p>` : '<p>No beds yet, so everyone sleeps on the floor</p>') + (s.upgraded ? `<p>Upgraded from a ${esc(s.upgraded.from)} by ${esc(s.upgraded.who)} on day ${s.upgraded.day}</p>` : '') +
+    (s.next && live.length ? `<p>${s.next.on ? `<b>${linkTo(s.next.on, S.villagers.find(v => v.id === s.next.on)?.name || 'Somebody')}</b> is upgrading it to a ${esc(s.next.to)}` : `The family could upgrade it to a <b>${esc(s.next.to)}</b>`}, with room for ${s.next.home}: ${s.next.needs.map(([i, n]) => `${n}x ${icon(i)}${esc(goodsName(i))}`).join(', ')}</p>` : '') + now + kept;
 }
 const waterRisk = () => S.boils ? '<p class="known">Safe: the village boils it before drinking</p>' : '<p class="new">Can give people water fever until they learn to boil it</p>';
 // Water says what kind it is. With the movement layer on, bare ground says what it costs to cross.

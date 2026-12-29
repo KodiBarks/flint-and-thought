@@ -59,9 +59,9 @@ function assign(sim, quiet) {
     const score = s => liking(g, s) + (residents(sim, s).every(o => g.includes(o)) ? 1 : 0) + room(sim, s) * 0.05 + (s.id === here ? 1.5 : 0);
     let best = all.filter(s => free(g, s) >= g.length).sort((a, b) => score(b) - score(a))[0];
     if (!best) {
-      // A big family takes a home that smaller households are rattling around in; they choose again afterwards.
+      // A big family takes a home that smaller households are rattling around in; they choose again afterwards. Nobody is turned out of a home they upgraded themselves.
       const later = groups.slice(groups.indexOf(g) + 1).filter(o => o.length < g.length).flat(), stuck = s => residents(sim, s).filter(o => !g.includes(o) && !later.includes(o)).length;
-      best = all.filter(s => room(sim, s) - stuck(s) >= g.length).sort((a, b) => residents(sim, a).length - residents(sim, b).length || room(sim, a) - room(sim, b))[0];
+      best = all.filter(s => !residents(sim, s).some(o => o.id === s.upgraded?.by) && room(sim, s) - stuck(s) >= g.length).sort((a, b) => residents(sim, a).length - residents(sim, b).length || room(sim, a) - room(sim, b))[0];
       if (best) for (const o of residents(sim, best)) if (later.includes(o)) o.house = null;
     }
     if (best) {

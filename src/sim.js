@@ -26,6 +26,8 @@ import { PILE, change, shelf, sources, spotOf, loads, heft, tidy, inventory, at 
 import { bridged, inRiver, inSea, enter, wading, leave, planBridge, bank, raise } from './river.js';
 import { countTrip, planRoads, nextStretch, lay, wear, isRoad, roadList } from './roads.js';
 import { lit, reach, canHeat, heated, lighting, fuel, stoke, burnDown, hungry, wood, burns, flame, fireless, kept, LOW, FULL, URGENT } from './fire.js';
+import { needs, needsNow } from './calls.js';
+import { upgradeFor, upgrader, better, rebuild, tidings } from './upgrades.js';
 import { SEASON_DAYS, temperature, fires, warm, shelter, COLD, CHILLY } from './climate.js';
 import { makeWorld, strew, NODES, MINED, FARM_REGROW, findPath, costs, climb, flood, rng, T, W, idx } from './world.js';
 
@@ -224,7 +226,7 @@ export class Sim {
 
   // ── the village job board: works backwards from needs to raw materials
   buildBoard() {
-    fitVents(this); fitBeds(this);
+    fitVents(this); fitBeds(this); tidings(this);
     const jobs = new Map(), pop = this.villagers.length, coming = {}, busy = {};
     for (const v of this.villagers) {
       for (const [i, n] of Object.entries(v.incoming || {})) coming[i] = (coming[i] || 0) + n;
@@ -510,7 +512,6 @@ export class Sim {
     return all.sort((a, b) => far(a) - far(b))[0];
   }
   start(v, doing, job = null, incoming = null) {
-    v.by = 'logic';   // unless it turns out to come from a plan the AI made
     v.doing = doing; v.job = job; v.incoming = incoming; v.steps = []; v.load = null;
     if (v.errand) { const p = v.errand; v.errand = null; if (Math.hypot(p.x - v.x, p.y - v.y) > 2) this.goTo(v, p.x, p.y); }   // collect the tool first
   }
@@ -599,8 +600,9 @@ export class Sim {
       v.steps.push({ do: 'gather', node: prey ? null : node.id, animal: prey?.id, item: job.item, n, crude, t: 2 + n * (crude ? 3 : 1.6) / this.speed(v, raw.trade) });
       return true;
     }
-    if (job.kind === 'craft') {
-      const r = this.recipe(job.recipe);
+    if (job.kind === 'craft' || job.kind === 'upgrade') {
+      const r = this.recipe(job.recipe), old = job.kind === 'upgrade' && this.structures.find(s => s.id === job.place);
+      if (job.kind === 'upgrade' && (!old || v.house !== old.id || room(this, old) >= r.home || ![undefined, v].includes(upgrader(this, old.id)))) return false;
       if (r.cap && !this.takeTool(v, r.cap)) return false;
       const hold = {};
       for (const n of r.needs) {
@@ -608,12 +610,12 @@ export class Sim {
         if (!a) return false;
         hold[a] = (hold[a] || 0) + n.qty;
       }
-      const span = r.kind === 'bridge', site = span ? bank(this, v) : r.kind === 'structure' ? this.site() : this.workplace(r, v); if (!site) return false;
+      const span = r.kind === 'bridge', site = old ? this.beside(v, old) : span ? bank(this, v) : r.kind === 'structure' ? this.site() : this.workplace(r, v); if (!site) return false;
       if (r.heat && !span && r.kind !== 'structure' && !canHeat(this, site)) return false;
       const bring = this.collect(v, hold, site);
-      this.start(v, r.makes ? `${r.makes === 'cooked' ? 'Cooking' : 'Preserving'} ${Object.keys(hold).find(i => RAW[i]?.food)}` : job.text.replace(/^Make/, 'Making').replace(/^Build/, 'Building'), job.key, span || r.kind === 'structure' ? null : { [r.id]: r.qty });
+      this.start(v, r.makes ? `${r.makes === 'cooked' ? 'Cooking' : 'Preserving'} ${Object.keys(hold).find(i => RAW[i]?.food)}` : job.text.replace(/^Make/, 'Making').replace(/^Build/, 'Building').replace(/^Upgrade/, 'Upgrading'), job.key, span || r.kind === 'structure' ? null : { [r.id]: r.qty });
       bring(); if (r.heat && site.id) this.light(v, site);
-      v.steps.push({ do: 'craft', recipe: r.id, hold, site, t: (span ? 20 : r.kind === 'structure' ? 14 : 6) / this.speed(v, r.trade) * (this.recipe(site.type)?.works?.includes(r.trade) ? 0.8 : 1) + 1 });
+      v.steps.push({ do: 'craft', recipe: r.id, hold, site, ...(old ? { place: old.id } : {}), t: (span ? 20 : r.kind === 'structure' ? 14 : 6) / this.speed(v, r.trade) * (this.recipe(site.type)?.works?.includes(r.trade) ? 0.8 : 1) + 1 });
       return true;
     }
     if (job.kind === 'test') {
@@ -1091,7 +1093,10 @@ export class Sim {
     if (s.do === 'craft') {
       const r = this.recipe(s.recipe), made = s.hold;
       s.hold = null;
-      if (r.kind === 'structure') {
+      if (s.place != null) {
+        const h = this.structures.find(b => b.id === s.place);
+        if (h && room(this, h) < r.home) { const old = rebuild(this, v, h, r, made); settle(this); this.deliver(v, old, Infinity); } else this.deliver(v, made, Infinity);
+      } else if (r.kind === 'structure') {
         this.place(r.id, s.site, made);
         this.note('build', `${v.name} builds a ${r.id}.`, [v.id]);
       } else if (r.kind === 'bridge') {
@@ -1231,8 +1236,7 @@ export class Sim {
       if (this.seeToFire(v) || this.raiseRoof(v) || this.selfCare(v) || this.carryOn(v) || this.followUp(v)) continue;
       while (v.plan?.length && !v.steps.length) {
         const a = v.plan.shift();
-        const had = v.task;
-        if (this.act(v, a)) { v.stuck = ''; if (v.steps.length) v.by = a.kind === 'play' && v.job ? 'logic' : a.by ?? null; if (v.task && v.task !== had) v.task.by = a.by ?? null; }
+        if (this.act(v, a)) v.stuck = '';
         else { v.stuck = a.text; v.plan = v.plan.filter(b => b.text !== a.text); }
       }
       if (!v.steps.length) waiting.push(v);
@@ -1258,7 +1262,7 @@ export class Sim {
   // Somebody seeing a job through goes on with it by day. If they badly need company or some fun and have it planned next, that comes first.
   carryOn(v) {
     if (!v.task || this.hour >= 19 || this.hour < 5 || (Math.min(v.needs.social, v.needs.fun) < 25 && ['talk', 'play'].includes(v.plan?.[0]?.kind))) return false;
-    const by = v.task.by, on = advance(this, v); if (on && by !== undefined) v.by = by;   // whoever chose the job chose its errands too
+    const on = advance(this, v);
     this.buildBoard(); return on;
   }
   // Whoever was given a hint acts on it next, before going on with their plan.
@@ -1317,7 +1321,9 @@ export class Sim {
       this.start(v, `Learning from ${p.name}`); this.goTo(v, p.x, p.y); v.steps.push({ do: 'learn', who: p.id, t: 6 }); return true;
     }
     // Gathering and making stay useful even if the job has just left the board.
-    const j = a.kind === 'job' && (this.board.find(j => j.key === a.job) || (['gather', 'craft', 'perform'].includes(a.def?.kind) && this.recipe(a.def.recipe)?.kind !== 'structure' ? a.def : null));
+    if (a.def?.kind === 'upgrade' && upgrader(this, v.house)) return true;   // somebody at home is already seeing to it
+    const own = a.kind === 'job' && a.def?.kind === 'upgrade' && upgradeFor(this, v);   // their own home, so it is never on the village's board
+    const j = a.kind === 'job' && (this.board.find(j => j.key === a.job) || (own?.key === a.job ? own : null) || (['gather', 'craft', 'perform'].includes(a.def?.kind) && this.recipe(a.def.recipe)?.kind !== 'structure' ? a.def : null));
     // Unless there's already plenty, in which case they move on to the next thing.
     if (j && !a.told && !this.board.some(b => b.key === j.key) && (j.kind === 'gather' || j.kind === 'craft') && plenty(this, j.item || j.recipe)) return true;
     if (!j || !this.mayWork(v, j) || !take(this, v, j)) return false;
@@ -1331,7 +1337,7 @@ export class Sim {
     for (const j of this.rankJobs(v).slice(0, 8)) if (take(this, v, j)) { this.buildBoard(); return true; }
     return false;
   }
-  mayWork(v, j) { return v.sick && law(this, 'ill') ? false : ['lead', 'guard', 'drill'].includes(j.kind) ? v.trade === j.trade : j.kind === 'swap' ? v.age >= 14 && !!swapChoice(this, v) : v.age >= 14 || (v.age >= 6 && j.kind === 'gather' && !['hunt', 'mine', 'chop'].includes(RAW[j.item].cap)); }
+  mayWork(v, j) { return v.sick && law(this, 'ill') ? false : j.kind === 'upgrade' ? v.age >= 18 && v.house === j.place : ['lead', 'guard', 'drill'].includes(j.kind) ? v.trade === j.trade : j.kind === 'swap' ? v.age >= 14 && !!swapChoice(this, v) : v.age >= 14 || (v.age >= 6 && j.kind === 'gather' && !['hunt', 'mine', 'chop'].includes(RAW[j.item].cap)); }
   // Children learn at either parent's side, so they grow up skilled in the family trades.
   teacher(v) { const near = v.parents.map(i => this.v(i)).filter(p => p && !p.away); return near.length ? this.pick(near) : null; }
   // Find something to eat: cook at home if there's something to cook, else go to wherever the best food is.
@@ -1433,7 +1439,8 @@ export class Sim {
     this.goTo(v, clampInt(s.x + this.rand(-3, 3)), clampInt(s.y + this.rand(-3, 3))); v.steps.push({ do: 'play', t: 4 });
   }
   rankJobs(v) {
-    return (this.board || []).filter(j => this.mayWork(v, j))
+    const own = !penance(this, v) && upgradeFor(this, v);
+    return [...this.board || [], ...(own ? [own] : [])].filter(j => this.mayWork(v, j))
       .map(j => ({ ...j, score: j.prio * (mine(v, j.trade) ? 2.6 : 1) * (0.6 + v.skills[j.trade] / 100) * this.rand(0.85, 1.15) })).sort((a, b) => b.score - a.score);
   }
   play(v) {
@@ -1503,6 +1510,7 @@ export class Sim {
 
   // ── what the browser sees
   snapshot() {
+    const canMake = maker(this), next = h => { const r = room(this, h) && better(this, h, canMake); return r ? { to: r.id, home: r.home, needs: r.needs.map(n => [n.any.find(i => canMake(i)), n.qty]), on: upgrader(this, h.id)?.id } : undefined; };
     const stores = inventory(this);
     const rels = [];
     for (const [k, x] of Object.entries(this.rel)) {
@@ -1518,10 +1526,10 @@ export class Sim {
       villagers: this.villagers.map(v => ({
         id: v.id, name: v.name, surname: v.surname || '', sex: v.sex, age: Math.floor(v.age), x: v.x, y: v.y, house: v.house ?? null, health: Math.round(v.health), sick: v.sick, pregnant: !!v.pregnant,
         needs: Object.fromEntries(Object.entries(v.needs).map(([k, n]) => [k, Math.round(n)])), skills: Object.fromEntries(Object.entries(v.skills).map(([k, n]) => [k, Math.round(n)])),
-        traits: v.traits, trade: v.trade, craft: v.craft || null, inv: { ...v.inv }, bag: { ...v.bag, ...v.load }, load: heft({ ...v.bag, ...v.load }), limit: this.canCarry(v), gear: v.gear, hand: holding(this, v), life: life(this, v), picked: Object.fromEntries(Object.entries(v.picked || {}).map(([k, p]) => [k, p.by])), doing: v.doing, task: progress(this, v) || null, by: v.steps.length ? v.by ?? null : null, queue: (v.plan || []).filter(a => a.text).map(a => ({ text: a.text, by: a.by ?? null })), thought: v.thought, goal: v.goal, say: v.say, memories: v.memories, partner: v.partner, parents: v.parents.map(p => ({ id: p, name: this.person(p)?.name })), look: v.look, origin: v.origin, moved: settler(this, v) ? v.moved ?? null : null, voice: heard(this, v), penance: penance(this, v), shunned: shunned(this, v), asleep: v.steps[0]?.do === 'sleep', inside: inside(this, v),
+        traits: v.traits, trade: v.trade, craft: v.craft || null, inv: { ...v.inv }, bag: { ...v.bag, ...v.load }, load: heft({ ...v.bag, ...v.load }), limit: this.canCarry(v), gear: v.gear, hand: holding(this, v), life: life(this, v), picked: Object.fromEntries(Object.entries(v.picked || {}).map(([k, p]) => [k, p.by])), doing: v.doing, task: progress(this, v) || null, by: v.steps.length ? needsNow(this, v) : null, queue: (v.plan || []).filter(a => a.text).map(a => ({ text: a.text, by: needs(this, v, a) })), thought: v.thought, goal: v.goal, say: v.say, memories: v.memories, partner: v.partner, parents: v.parents.map(p => ({ id: p, name: this.person(p)?.name })), look: v.look, origin: v.origin, moved: settler(this, v) ? v.moved ?? null : null, voice: heard(this, v), penance: penance(this, v), shunned: shunned(this, v), asleep: v.steps[0]?.do === 'sleep', inside: inside(this, v),
         away: !!v.away, wading: inRiver(this, v.x, v.y) || inSea(this, v.x, v.y), ride: v.ride || null, tongue: this.contact ? Math.round(understanding(this, v) * 100) : null, voyage: ['sail', 'cross'].includes(v.steps[0]?.do) ? (v.steps[0].out ? 1 - v.steps[0].t / v.steps[0].total : v.steps[0].t / v.steps[0].total) : null,
       })),
-      rels, structures: this.structures.map(s => ({ ...s, ...flame(this, s), home: room(this, s), called: homeName(this, s), works: this.recipe(s.type).works, store: stores[s.id] })), pile: stores[PILE] || {}, nodes: this.world.nodes.filter(n => !n.gone).map(n => [n.id, n.type, n.x, n.y, n.max ? +(n.amount / n.max).toFixed(2) : 1, n.farm ? 1 : 0, Math.floor(n.amount), n.max, +(n.regrow || 0).toFixed(1)]), resources: this.resources(), boils: this.boils(),
+      rels, structures: this.structures.map(s => ({ ...s, next: next(s), ...flame(this, s), home: room(this, s), called: homeName(this, s), works: this.recipe(s.type).works, store: stores[s.id] })), pile: stores[PILE] || {}, nodes: this.world.nodes.filter(n => !n.gone).map(n => [n.id, n.type, n.x, n.y, n.max ? +(n.amount / n.max).toFixed(2) : 1, n.farm ? 1 : 0, Math.floor(n.amount), n.max, +(n.regrow || 0).toFixed(1)]), resources: this.resources(), boils: this.boils(),
       stock: this.stock, rack: rack(this), slots: SLOTS, larder: Object.entries(this.stock).filter(([i, n]) => n > 0 && this.info(i).food).map(([i, n]) => [i, n, +(n * this.info(i).food / Math.max(1, this.villagers.length * 70)).toFixed(2)]).sort((a, b) => b[2] - a[2]), gifts: gifts(this), goods: catalogue(this), foodDays: this.foodDays || 0, homes: this.homes(), known: this.knownRecipes().map(recipes),
       totals: ERAS.map((name, i) => ({ name, total: Object.values(RECIPES).filter(r => r.era === i).length })),
       led: leader(this) ? { ...this.led, id: leader(this).id, focus: this.focus } : null, laws: this.laws, problems: report(this), pending: this.pending.map(e => ({ id: e.id, by: e.byName, name: e.idea.name, process: e.idea.process, ingredients: e.idea.ingredients, problem: e.problem, busy: !!e.busy })),

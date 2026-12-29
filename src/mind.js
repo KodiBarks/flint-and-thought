@@ -4,6 +4,7 @@ import { outfit, defences } from './gear.js';
 import { temperature } from './climate.js';
 import { at as goodsAt } from './stores.js';
 import { called, fullName, familyTrades } from './family.js';
+import { upgradeFor } from './upgrades.js';
 import { homeOf, roofless, unwelcome, homeName, residents } from './homes.js';
 import { TRADES, PROCESSES, ERAS, RAW } from './items.js';
 import { label } from './food.js';
@@ -26,7 +27,6 @@ const holding = new WeakMap();   // island -> villagers holding up time who have
 
 // Said only while people sleep outside and somebody knows how to build.
 const roofs = s => { const n = roofless(s), h = n && s.knownRecipes().filter(r => r.home).sort((a, b) => a.home - b.home)[0]; return h ? ` ${n} ${n > 1 ? 'people sleep' : 'person sleeps'} in the open, so gathering ${h.needs.map(x => x.any[0]).join(' and ')} to build a ${h.id} comes next, whatever their trade.` : ''; };
-const logic = plan => plan.map(a => ({ ...a, by: 'logic' }));   // plans made here, without asking the AI
 export class Mind {
   constructor(ai, sim) {
     this.ai = ai; this.sim = sim; this.waiting = [];
@@ -47,10 +47,10 @@ export class Mind {
     this.waiting = sim.prepare();
     // Babies need no thought: they doze, play and stay near a parent.
     const babies = this.waiting.filter(v => v.age < 3);
-    if (babies.length && ai.ready) { for (const v of babies) { const mum = v.parents.map(i => sim.v(i)).find(p => p && !p.away); v.plan = logic([{ kind: 'rest', text: 'rest' }, { kind: 'play', text: 'play' }, ...(mum ? [{ kind: 'talk', who: mum.id, text: `talk to ${mum.name}` }] : []), { kind: 'home', text: 'home' }]); } this.waiting = sim.prepare(); }
+    if (babies.length && ai.ready) { for (const v of babies) { const mum = v.parents.map(i => sim.v(i)).find(p => p && !p.away); v.plan = [{ kind: 'rest', text: 'rest' }, { kind: 'play', text: 'play' }, ...(mum ? [{ kind: 'talk', who: mum.id, text: `talk to ${mum.name}` }] : []), { kind: 'home', text: 'home' }]; } this.waiting = sim.prepare(); }
     // Nobody is watching: people repeat the last plan the AI gave them until the next island-wide call.
     if (this.background && ai.ready && this.waiting.some(v => v.routine?.length)) {
-      for (const v of this.waiting) if (v.routine?.length) v.plan = logic([...v.routine, { kind: 'rest', text: 'rest' }]);
+      for (const v of this.waiting) if (v.routine?.length) v.plan = [...v.routine, { kind: 'rest', text: 'rest' }];
       this.waiting = sim.prepare();
     }
     if (!ai.ready) return false;
@@ -145,7 +145,7 @@ export class Mind {
     // An answer that can't be used, three times running, must not stop time for everyone. They take it easy for a bit, then are asked again.
     if (ask.type === 'plan' && (!failed || failed.unusable)) for (const v of who) {
       v.misses = v.plan?.length || v.steps.length ? 0 : (v.misses || 0) + 1;
-      if (v.misses >= 3) { v.misses = 0; v.plan = logic([{ kind: 'rest', text: 'rest' }, { kind: 'play', text: 'play' }]); }
+      if (v.misses >= 3) { v.misses = 0; v.plan = [{ kind: 'rest', text: 'rest' }, { kind: 'play', text: 'play' }]; }
     }
   }
 
@@ -160,9 +160,13 @@ export class Mind {
     const jobs = [], add = j => { if (j && !jobs.some(x => x.key === j.key)) jobs.push(j); };
     // Work the player's voice asked for comes first in the list, even if the village had no need of it.
     for (const w of told) for (const j of wished(s, w.text)) if (people.some(v => word.get(v) === w && s.mayWork(v, j))) add(j);
+    // What each family could do with its own home. Someone the voice has told about homes sees that first.
+    const own = new Map(people.map(v => [v, upgradeFor(s, v)]).filter(p => p[1]));
+    for (const [v, j] of own) if (word.get(v) && /\b(upgrad\w*|improv\w*|better|bigger|rebuild)\b/i.test(word.get(v).text) && /\b(home|house|hut|lean-to)s?\b/i.test(word.get(v).text)) add(j);
     const named = jobs.length;
     for (const v of people) for (const j of s.board.filter(j => (j.trade === v.trade || j.trade === v.craft) && s.mayWork(v, j)).slice(0, v.craft ? 3 : 2)) add(j);
     for (const j of s.board) if (jobs.length < (whole ? 24 : 14) + named && people.some(v => s.mayWork(v, j)) && !(j.kind === 'invent' && others(j.key) + (j.busy || 0) > 0)) add(j);
+    for (const j of own.values()) add(j);
     const trades = Object.fromEntries(s.tradeNeed().map(o => [o.trade, o])), choices = {};
     const line = v => {
       const n = v.needs, pals = s.villagers.filter(o => o !== v && !o.away).map(o => ({ o, l: s.relLabel(v, o), a: s.rel[s.key(v, o)]?.aff || 0 })).sort((a, b) => b.a - a.a);
@@ -176,6 +180,8 @@ export class Mind {
       if (!whole && outfit(s, v)) t += ` Equipped with: ${outfit(s, v)}.`;
       const arms = !whole && uneasy(s) || heard(s, v) ? defences(s, v) : [];
       if (arms.length) t += ` If they feel in danger${heard(s, v) ? ' or are told to' : ''}, they could arm themselves: ${arms.map(i => `EQUIP ${i}`).join(', ')}.`;
+      const mine = own.get(v), code = mine && `J${jobs.findIndex(j => j.key === mine.key) + 1}`;
+      if (mine) t += whole ? ` Could choose to improve their own home: ${code}.` : ` ${mine.why}. Upgrading their own home (${code}) is well worth a day or two, but it is their own choice.`;
       const could = deeds(s, v); if (could.length) t += ` Only if it fits their character and feelings, they could also ${could.map(d => `${d.code} (${d.text})`).join(', or ')}.`;
       if (penance(s, v)) t += ' They are working off a punishment, so by day they only work.';
       if (shunned(s, v)) t += ' Nobody but family will speak to them today.';
@@ -220,7 +226,7 @@ Reply with only a JSON object: {"do": ${slow ? `"<${ahead} codes separated by co
       let p = out.do ? out : out.plans?.[called(s, v)] || out[called(s, v)];   // some models wrap the answer in a name
       if (whole && (typeof p === 'string' || Array.isArray(p))) p = { do: p, trade: out.trades?.[called(s, v)] };
       if (!p || typeof p !== 'object') continue;
-      const plan = (Array.isArray(p.do) ? p.do : String(p.do || '').split(/[,;\n]/)).slice(0, ahead).map(c => parseAction(c, jobs, s)).filter((a, i, all) => a && !(a.kind === 'sleep' && all.findIndex(b => b?.kind === 'sleep') < i) && (a.kind !== 'learn' || v.age < 14) && !(['talk', 'fight'].includes(a.kind) && a.who === v.id)).map(a => ({ ...a, by: 'ai' }));
+      const plan = (Array.isArray(p.do) ? p.do : String(p.do || '').split(/[,;\n]/)).slice(0, ahead).map(c => parseAction(c, jobs, s)).filter((a, i, all) => a && !(a.kind === 'sleep' && all.findIndex(b => b?.kind === 'sleep') < i) && (a.kind !== 'learn' || v.age < 14) && !(['talk', 'fight'].includes(a.kind) && a.who === v.id));
       if (word.get(v)) for (const a of plan) if (a.kind === 'job' && jobs.findIndex(j => j.key === a.job) < named) a.told = true;
       if (!plan.length) continue;
       v.plan = whole && date ? plan : [...(v.plan || []), ...plan]; v.routine = [...plan]; if (whole && date) this.planned = date;

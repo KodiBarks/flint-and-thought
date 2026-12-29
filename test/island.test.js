@@ -921,7 +921,7 @@ test('needed work says who is on it and who plans to be', () => {
   for (const v of s.villagers) { v.job = null; v.plan = []; } assert.deepEqual([row().on, row().next], [[], []]);
   assert.ok(['Critical', 'High', 'Normal', 'Low'].includes(row().priority)); const order = s.snapshot().board.map(j => ['Critical', 'High', 'Normal', 'Low'].indexOf(j.priority)); assert.deepEqual(order, [...order].sort((x, y) => x - y));
   a.job = key; b.plan = [{ kind: 'job', job: key, text: 'x' }]; assert.deepEqual([row().on, row().next], [[a.id], [b.id]]); assert.ok(TRADES[row().trade]);
-  assert.deepEqual(s.snapshot().villagers.find(v => v.id === b.id).queue, [{ text: 'x', by: null }]);
+  assert.deepEqual(s.snapshot().villagers.find(v => v.id === b.id).queue, [{ text: 'x', by: 'logic' }]);
 });
 
 test('an unusable plan never stops time for good', async () => {
@@ -1385,17 +1385,16 @@ test('beds are fitted to homes, for everyone who lives there', () => {
   const now = Sim.load(old); assert.ok(now.structures.every(h => h.bed === 'reed bed')); assert.ok(now.villagers.every(v => !v.gear.bed)); assert.equal(now.stock['plant fibre'], 15); assert.ok(now.snapshot().goods['reed bed']);
 });
 
-test('every task says whether the AI or local logic chose it', async () => {
-  const s = new Sim({ seed: 44 }); s.pending ||= []; const m = new Mind({ ready: true, compact: false, json: async () => ({ do: ['PLAY', 'HOME', 'REST'], thought: 'x' }) }, s), v = s.adults()[0], view = () => s.snapshot().villagers.find(o => o.id === v.id);
-  s.seeToFire = s.raiseRoof = s.followUp = () => false; const well = () => { for (const o of s.villagers) { Object.assign(o.needs, { food: 90, water: 90, energy: 90, warmth: 90 }); o.sick = false; } }; while (s.hour < 9 || s.hour > 10) s.tickNo++; well(); s.buildBoard();
-  await m.plan({ who: [v.id], whole: false }); assert.deepEqual(view().queue.map(q => q.by), ['ai', 'ai', 'ai']);
-  v.steps = []; s.prepare(); assert.equal(view().by, 'ai'); assert.equal(view().queue.length, 2);
-  v.steps = []; v.needs.water = 20; s.prepare(); assert.match(view().doing, /drink/i); assert.equal(view().by, 'logic'); assert.equal(view().queue.length, 2, 'the plan waits');
-  // A job that takes several trips stays the AI's choice, errands and all.
-  v.steps = []; well(); s.known.push('sharp flake', 'cordage'); s.stock['plant fibre'] = 0; delete s.stock.cordage; s.buildBoard(); v.plan = [{ kind: 'job', job: 'craft:cordage', def: { kind: 'craft', key: 'craft:cordage', recipe: 'cordage', text: 'Make cordage', trade: 'crafter' }, text: 'Make cordage', by: 'ai' }];
-  s.prepare(); assert.match(view().doing, /Gathering .* to make cordage/); assert.deepEqual([view().by, view().task.by], ['ai', 'ai']);
-  v.steps = []; well(); s.prepare(); assert.match(view().doing, /to make cordage/); assert.equal(view().by, 'ai');
-  v.steps = []; v.task = null; v.age = 2; v.plan = []; s.prepare = () => v.plan.length ? [] : [v]; m.ready(); assert.ok(v.plan.length && v.plan.every(a => a.by === 'logic'), 'babies need no AI');
+test('every task says whether doing it needs an AI call or simple logic', async () => {
+  const s = new Sim({ seed: 44 }), [v, o] = s.adults(), kid = s.addVillager({ sex: 'm', age: 2, parents: [v, o] }), view = () => s.snapshot().villagers.find(x => x.id === v.id), job = def => ({ kind: 'job', job: def.key || def.kind, def, text: def.kind }), marks = plan => { v.plan = plan; return view().queue.map(q => q.by); };
+  s.aiOn = true; const odd = { id: 7, idea: { name: 'wobble frame', purpose: 'x', process: 'bind', ingredients: { hide: 1, salt: 1 } }, puzzle: 'cordage', problem: 'x', tick: s.tickNo }, sure = { ...odd, id: 8, idea: { ...odd.idea, verdict: { works: true } } }, real = { ...odd, id: 9, idea: { name: 'cordage', purpose: 'x', process: 'weave', ingredients: { 'plant fibre': 3 } } }; s.pending = [odd, sure, real];
+  const all = [{ kind: 'talk', who: o.id, text: 'talk' }, { kind: 'talk', who: kid.id, text: 'play with a baby' }, job({ kind: 'invent' }), job({ kind: 'gather', item: 'stick', key: 'gather:stick' }), job({ kind: 'test', exp: 7, key: 'test:7' }), job({ kind: 'test', exp: 8, key: 'test:8' }), job({ kind: 'test', exp: 9, key: 'test:9' }), job({ kind: 'voyage' }), { kind: 'play', text: 'play' }, { kind: 'rest', text: 'rest' }];
+  assert.deepEqual(marks(all), ['ai', 'logic', 'ai', 'logic', 'ai', 'logic', 'logic', 'ai', 'logic', 'logic']);
+  // The mark on what they are doing now matches the calls that are really made.
+  v.plan = []; v.steps = []; o.steps = []; s.asks = []; s.socialise(v, o); assert.equal(view().by, 'ai'); s.converse(v, o); assert.equal(s.asks.length, 1); s.converse(v, kid); assert.equal(s.asks.length, 1);
+  v.steps = [{ do: 'gather' }]; assert.equal(view().by, 'logic'); v.steps = [{ do: 'test', exp: 7 }]; assert.equal(view().by, 'ai'); s.asks = []; s.runExperiment(v, sure); s.runExperiment(v, real); assert.equal(s.asks.length, 0); s.runExperiment(v, odd); assert.equal(s.asks[0].type, 'judge');
+  s.pending = [odd]; v.task = { key: 'test:7', kind: 'test', exp: 7, text: 'Try an idea: wobble frame', need: { hide: 1 }, since: 0 }; v.steps = [{ do: 'gather' }]; assert.deepEqual([view().by, view().task.by], ['logic', 'ai'], 'fetching for it needs no call'); v.task = null; v.steps = []; assert.equal(view().by, null);
+  s.aiOn = false; assert.ok(marks(all).every(b => b === 'logic'));
 });
 
 test('failures say what they were for, and problems keep what was tried and what worked', () => {
@@ -1412,4 +1411,22 @@ test('failures say what they were for, and problems keep what was tried and what
   const old = JSON.parse(JSON.stringify(s)); delete old.discoveries['lean-to'].with; for (const p of old.problems) delete p.attempts; for (const n of old.notes) { delete n.by; delete n.problem; }
   old.notes.push({ day: s.day + 2, puzzle: 'hut', text: 'build stone for "late hut": no' });
   const w = Sim.load(old); notice(w); const p = w.snapshot().problems.find(p => p.key === 'shelter'); assert.ok(!p.attempts.some(n => /late hut/.test(n.text)), 'only tries made before it was solved'); assert.equal(p.solved.how.process, RECIPES['lean-to'].process); assert.ok(p.attempts.length); assert.equal(w.snapshot().notes.at(-2).problem, RECIPES['lean-to'].why);
+});
+
+test('families hear about a better kind of home, and choose for themselves to upgrade theirs', async () => {
+  const { upgradeFor, upgrader } = await import('../src/upgrades.js');
+  const s = new Sim({ seed: 46 }), [a, b, c] = s.adults(); s.villagers = [a, b, c]; for (const v of s.villagers) Object.assign(v, { partner: null, parents: [], sick: false, steps: [], plan: [], age: 30 }); a.partner = b.id; b.partner = a.id;
+  s.known.push('sharp flake', 'campfire', 'lean-to', 'reed bed', 'stone axe', 'digging stick'); s.structures = []; s.place('campfire', s.home); s.structures[0].fuel = 144; s.place('lean-to'); s.place('lean-to'); const [, one, two] = s.structures; a.house = b.house = one.id; c.house = two.id; one.bed = 'reed bed'; one.made = { stick: 8, cordage: 3 };
+  s.stock = { berries: 200, 'stone axe': 3, 'sharp flake': 4, 'digging stick': 3, stick: 20 }; s.stores = {}; s.buildBoard(); assert.equal(upgradeFor(s, a), null, 'nothing better is known');
+  s.known.push('hut'); s.buildBoard(); assert.match(s.log.at(-1).text, /families wonder about upgrading/); for (const v of s.villagers) assert.match(v.memories.at(-1).text, /turn our lean-to into a hut/); const told = s.log.length; s.buildBoard(); assert.equal(s.log.length, told, 'said once');
+  const job = upgradeFor(s, a); assert.equal(job.recipe, 'hut'); assert.equal(job.place, one.id); assert.ok(!s.board.some(j => j.kind === 'upgrade'), 'never on the village board'); assert.equal(s.startJob(c, job), false, 'only those who live there');
+  // The AI is told, and nothing happens unless it says so.
+  const asked = [], m = new Mind({ ready: true, compact: false, json: async (sys, text) => { asked.push(text); const code = text.match(/Upgrading their own home \((J\d+)\)/)?.[1]; return { do: asked.length === 1 ? ['PLAY'] : [code, code], thought: 'x' }; } }, s);
+  await m.plan({ who: [a.id], whole: false }); assert.match(asked[0], /Home is a lean-to for 4, with 2 living there.*a hut: room for 6.*their own choice/); assert.ok(!a.plan.some(p => p.def?.kind === 'upgrade'));
+  a.plan = []; await m.plan({ who: [a.id], whole: false }); assert.equal(a.plan[0].def.kind, 'upgrade'); while (s.hour < 8 || s.hour > 9) s.tickNo++; for (const v of s.villagers) for (const k in v.needs) v.needs[k] = 95; s.structures[0].fuel = 144; s.foodDays = 3;
+  assert.ok(s.act(a, a.plan.shift())); assert.equal(upgrader(s, one.id), a); assert.equal(upgradeFor(s, b), null, 'one of them is enough'); assert.ok(upgradeFor(s, c), 'neighbours decide for themselves'); assert.equal(s.snapshot().structures.find(h => h.id === one.id).next.on, a.id);
+  const sticks = () => (s.stock.stick || 0); a.steps = []; a.task = null; a.job = null; Object.assign(s.stock, { log: 8, clay: 6, 'plant fibre': 6, stick: 20 }); s.stores = {}; const before = sticks(); assert.ok(s.startJob(a, upgradeFor(s, a))); assert.match(a.doing, /^Upgrading the lean-to to a hut|^Upgrading the .* Home to a hut/);
+  for (let i = 0; i < 600 && a.steps.length; i++) { const x = a.steps[0]; if (s.runStep(a, x) && a.steps[0] === x) a.steps.shift(); }
+  assert.equal(one.type, 'hut'); assert.equal(s.structures.length, 3); assert.equal(one.bed, 'reed bed'); assert.ok(a.house === one.id && b.house === one.id); assert.equal(sticks(), before + 8, 'the old materials come back'); assert.equal(s.stock.cordage, 3); assert.equal(one.made.log, 5); assert.equal(one.upgraded.from, 'lean-to');
+  assert.equal(two.type, 'lean-to'); assert.equal(upgradeFor(s, a), null); s.foodDays = 0.3; assert.equal(upgradeFor(s, c), null, 'not while food is short'); s.foodDays = 3; b.house = null; assert.equal(upgradeFor(s, c), null, 'nor while somebody has no roof');
 });
