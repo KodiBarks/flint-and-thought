@@ -19,6 +19,7 @@ import { deeds, penalties, PENALTIES, usual, sentence, penance, shunned } from '
 import { statecraft, decide } from './war.js';
 import { settler, sweetheart } from './moving.js';
 import { heard } from './voice.js';
+import { withPet } from './pets.js';
 import { possible, makeLaw, dropLaw } from './laws.js';
 import { unlit, RULE, spoken, told as inTheirWords } from './unlit.js';
 
@@ -170,6 +171,8 @@ export class Mind {
     for (const v of people) for (const j of s.board.filter(j => (j.trade === v.trade || j.trade === v.craft) && s.mayWork(v, j)).slice(0, v.craft ? 3 : 2)) add(j);
     for (const j of s.board) if (jobs.length < (whole ? 24 : 14) + named && people.some(v => s.mayWork(v, j)) && !(j.kind === 'invent' && others(j.key) + (j.busy || 0) > 0)) add(j);
     for (const j of own.values()) add(j);
+    // Anybody without a pet hears about the strays, however long the list of work is.
+    const strays = s.board.filter(j => j.kind === 'befriend' && !others(j.key) && !j.busy && people.some(v => s.mayWork(v, j))); for (const j of strays) add(j);
     const trades = Object.fromEntries(s.tradeNeed().map(o => [o.trade, o])), choices = {};
     const line = v => {
       const n = v.needs, pals = s.villagers.filter(o => o !== v && !o.away).map(o => ({ o, l: s.relLabel(v, o), a: opinion(s, v, o) })).sort((a, b) => b.a - a.a);
@@ -187,6 +190,9 @@ export class Mind {
       const mine = own.get(v), code = mine && `J${jobs.findIndex(j => j.key === mine.key) + 1}`;
       if (mine) t += whole ? ` Could choose to improve their own home: ${code}.` : ` ${mine.why}. Upgrading their own home (${code}) is well worth a day or two, but it is their own choice.`;
       const could = deeds(s, v); if (could.length) t += ` Only if it fits their character and feelings, they could also ${could.map(d => `${d.code} (${d.text})`).join(', or ')}.`;
+      const pet = withPet(s, v), stray = !pet && strays.filter(j => s.mayWork(v, j)).map(j => `${j.species} (J${jobs.findIndex(x => x.key === j.key) + 1})`);
+      if (pet) t += ` ${pet[0].toUpperCase()}${pet.slice(1)}.`;
+      else if (stray.length) t += ` They have no pet, and could win over a stray ${stray.join(' or ')} to be their own companion for life.`;
       if (penance(s, v)) t += ' They are working off a punishment, so by day they only work.';
       if (shunned(s, v)) t += ' Nobody but family will speak to them today.';
       if (v.stuck && !whole) t += ` Could not do: ${v.stuck}.`;

@@ -1,6 +1,7 @@
 // Where people come from, and what it takes to start again on the other island: a vacant trade, somebody they love, or being sent away.
 import { RECIPES } from './items.js';
 import { setOff } from './boats.js';
+import { takeAlong } from './pets.js';
 import { SURNAMES, fullName } from './family.js';
 
 const FEWEST = 8, SPARE_ROOM = 6, SETTLED = 10;   // people an island keeps, newcomers it takes beyond its own limit, and days before anybody moves again
@@ -112,7 +113,7 @@ export function migrate(from, to, group, why) {
     for (const [i, n] of Object.entries(v.bag || {})) to.add(i, n);
     Object.assign(v, { x: port.x, y: port.y, bag: {}, steps: [], plan: [], routine: [], task: null, job: null, incoming: null, load: null, errand: null, house: null, ride: null, away: false, asking: false, vacancy: null, craft: null, moved: to.day, doing: `Settling in on ${to.name}` });
     if (v.trade && !to.tradeOpen(v.trade)) v.trade = null;
-    to.villagers.push(v);
+    to.villagers.push(v); takeAlong(from, to, old, v);
   }
   // On the other island a name says where you are from. Back home, the old one will do.
   for (const v of group) if (v.born === undefined) v.born = v.surname || null;

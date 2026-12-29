@@ -2,6 +2,7 @@
 import { RAW } from './items.js';
 import { temperature } from './climate.js';
 import { change } from './stores.js';
+import { catHomes, MOUSER } from './pets.js';
 
 // How filling each food is once cooked or preserved. Grain keeps by itself, so nobody needs to preserve it.
 const FILLING = {
@@ -56,13 +57,13 @@ export const lasts = (sim, id) => { const s = variant(id)?.state; return s === '
 // Every night some food goes off, faster in the heat. Rotten food nobody deals with slowly breaks down, feeding any garden plots.
 export function spoil(sim) {
   const heat = Math.max(0.35, Math.min(1.6, (temperature(sim) + 4) / 18)), plots = sim.world.nodes.filter(n => n.farm);
-  let lost = 0;
+  let lost = 0; const mousers = catHomes(sim);
   for (const [id, goods] of Object.entries(sim.stores || {})) for (const [item, n] of Object.entries({ ...goods })) {
     if (rotten(item)) {
       const k = Math.ceil(n / 4); change(sim, item, -k, id);
       for (const p of plots) p.amount = Math.min(p.max, p.amount + k * 0.5 / plots.length);
     } else if (sim.info(item).food) {
-      const share = n * (1 - Math.exp(-heat / lasts(sim, item))), k = Math.min(n, Math.floor(share) + (sim.r() < share % 1 ? 1 : 0));
+      const share = n * (1 - Math.exp(-heat / lasts(sim, item))) * (mousers.has(id) ? 1 - MOUSER : 1), k = Math.min(n, Math.floor(share) + (sim.r() < share % 1 ? 1 : 0));
       if (k) { change(sim, item, -k, id); change(sim, `${variant(item)?.base || item} (rotten)`, k, id); lost += k; }
     }
   }

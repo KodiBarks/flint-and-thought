@@ -112,6 +112,8 @@ The Movement cost button colours the map by how hard each spot is to cross. Vill
 
 Herds roam, breed and are hunted. With a lasso and a pen, people tame goats, sheep, fowl and boar for milk, wool, eggs and meat. A bridle allows horses, which carry riders faster and pull carts. Cars come last and need steel, rubber, a combustion engine and petrol. Each animal pen is a fenced field, and people walk round it rather than through.
 
+Stray cats and dogs wander near the village. Anybody of six or older can win one over with a little meat or fish, with no pen or lasso needed. It gets a name, belongs to that one person for good and follows them everywhere, giving them company and fun. A dog brings down more on each hunt, and a cat keeps mice from the larder at home, so food there keeps longer. When its person dies, family takes it in.
+
 ## Settings
 
 The AI button sets keys, models, and Local and Cloud. The rest is in `.env`: requests per minute, starting villagers and population limit per island and port. A season lasts 3 days, so a year is 12. Villagers grow a year older every 4 days. A day takes at least 1 minute at 1× (`DAY_MINUTES`), but the AI usually needs longer, so days pass as fast as the call limit or your local model allows.

@@ -27,7 +27,7 @@ export function changeAtHome(sim, v) {
 // Why somebody is too warm, or null when they are fine. On a hot day people stand well back from a fire unless they are working at it.
 export function sweating(sim, v, hot = fires(sim), air = temperature(sim)) {
   if (v.away || v.wading) return null;
-  const work = ['gather', 'craft', 'road', 'dismantle', 'burn', 'feed', 'light', 'test', 'tame', 'walk'].includes(v.steps[0]?.do), fire = ['craft', 'test', 'light', 'feed', 'burn'].includes(v.steps[0]?.do) && hot.some(f => Math.hypot(f.x - v.x, f.y - v.y) <= reach(f)), worn = v.gear.clothing;
+  const work = ['gather', 'craft', 'road', 'dismantle', 'burn', 'feed', 'light', 'test', 'tame', 'befriend', 'walk'].includes(v.steps[0]?.do), fire = ['craft', 'test', 'light', 'feed', 'burn'].includes(v.steps[0]?.do) && hot.some(f => Math.hypot(f.x - v.x, f.y - v.y) <= reach(f)), worn = v.gear.clothing;
   if (air < 16 || air + layer(sim, worn) + (work ? WORK : 0) + (fire ? FIRE : 0) <= HOT) return null;
   return worn ? `wearing ${worn} in this heat` : fire ? 'working at the fire on a hot day' : 'hard work in the summer heat';
 }

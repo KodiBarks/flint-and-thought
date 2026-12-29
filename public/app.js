@@ -294,6 +294,7 @@ function personPanel() {
   ${v.voice ? `<p class="heard">${pic('voice')} Heard a voice say: “${names(v.voice.text)}”</p>` : ''}${v.penance ? `<p class="bad">${pic('justice')} Working off a punishment, with no play by day.</p>` : ''}${v.shunned ? `<p class="bad">${pic('justice')} Being shunned. Only family will speak to them.</p>` : ''}
   ${v.thought ? `<p class="thought">${names(v.thought)}</p>` : ''}
   ${conditionList(v)}<p><b>Now:</b> ${names(v.doing)}${chose(v.by)}</p>${queueList(v)}<p><b>Home:</b> ${homeLine(v)}</p>${v.goal ? `<p><b>Ambition:</b> ${names(v.goal)}</p>` : ''}${v.ride ? `<p><b>Travels by:</b> ${v.ride}</p>` : ''}${v.tongue != null ? `<p><b>Speaks with ${esc(S.sea.islands[1 - island].name)}:</b> ${v.tongue < 15 ? 'only gestures' : v.tongue < 45 ? 'a few words' : v.tongue < 80 ? 'gets by' : 'fluently'}</p>` : ''}
+  ${v.pet ? `<h3>Pet</h3><div class="pet">${picture(v.pet.kind)}<div><b>${esc(v.pet.name)}</b> the ${v.pet.kind}, who goes everywhere with them${petDoes(v.pet)}</div></div>` : ''}
   <h3>Needs</h3><div class="bars">${bar('Health', v.health)}${bar('Food', v.needs.food)}${bar('Water', v.needs.water)}${bar('Warmth', v.needs.warmth)}${bar('Comfort', v.needs.comfort)}${bar('Sleep', v.needs.energy)}${bar('Company', v.needs.social)}${bar('Fun', v.needs.fun)}</div>
   <h3>Equipment</h3>${equipment(v)}${v.packed ? `<p class="soft">${icon(v.packed)} ${esc(cap(v.packed))} put away ${v.house != null ? 'at home' : 'with their things'} until it turns cold.</p>` : ''}
   <h3>Carrying</h3><p class="soft">Load ${v.load} of ${v.limit}. Heavy things count double; equipment is not counted.</p><div class="left"><i style="width:${Math.min(100, v.load / v.limit * 100)}%"></i></div>${items(carry) || '<p class="empty">Nothing in their bag.</p>'}
@@ -313,6 +314,8 @@ function storage() {
   for (const s of S.structures) if (s.home) for (const [i, n] of Object.entries(s.store || {})) homes[i] = (homes[i] || 0) + n;
   return part('pile', pic('pile'), 'Village pile', S.pile) + S.structures.filter(s => !s.home && (s.store || s.works)).map(s => part(`s${s.id}`, pic(s.type, 'structure'), cap(esc(s.type)), s.store)).join('') + (S.structures.some(s => s.home) ? part('homes', pic('hut'), 'In people\'s homes', homes) : '');
 }
+const isPet = a => a[1] === 'dog' || a[1] === 'cat';
+function strayCount() { const n = k => S.animals.filter(a => a[1] === k && !a[5]).length, say = k => `${n(k)} stray ${k}${n(k) === 1 ? '' : 's'}`; return `${say('dog')} and ${say('cat')} ${n('dog') + n('cat') === 1 ? 'wanders' : 'wander'} near the village.`; }
 // Who leads, how they were chosen, and what they have asked everyone to put first.
 function leaderBox() {
   const l = S.led, v = l && S.villagers.find(v => v.id === l.id); if (!v) return S.laws.length ? lawList() : '';
@@ -348,7 +351,8 @@ function villagePanel() {
   }).join('')}</ul>
   <h3>Where things are kept</h3>${storage()}
   <h3>Built</h3>${items(built) || '<p class="empty">No buildings yet.</p>'}
-  <h3>Animals</h3>${Object.keys(S.herd).length ? `<div class="tags">${Object.entries(S.herd).map(([k, n]) => `<span class="tag">${picture(k)}${k} <b>${n}</b></span>`).join('')}</div>` : '<p class="empty">None tamed yet.</p>'}<p class="soft">${S.animals.filter(a => !a[4]).length} wild animals roam the island.</p>
+  <h3>Animals</h3>${Object.keys(S.herd).length ? `<div class="tags">${Object.entries(S.herd).map(([k, n]) => `<span class="tag">${picture(k)}${k} <b>${n}</b></span>`).join('')}</div>` : '<p class="empty">None tamed yet.</p>'}<p class="soft">${S.animals.filter(a => !a[4] && !isPet(a)).length} wild animals roam the island.</p>
+  <h3>Pets</h3>${S.animals.some(a => a[5]) ? `<ul class="rows">${S.animals.filter(a => a[5]).map(a => `<li><span>${picture(a[1])}${esc(a[6])} the ${a[1]}</span><span>${who(a[5], S.villagers.find(v => v.id === a[5])?.name || '')}</span></li>`).join('')}</ul>` : '<p class="empty">Nobody has one yet.</p>'}<p class="soft">${strayCount()}</p>
   <h3>Most needed work</h3>${S.board.length ? `<ul class="rows">${S.board.slice(0, 10).map(j => `<li class="job ${j.priority.toLowerCase()}"><span class="what">${tradeMark(j.trade)}<span>${names(j.text)}</span></span><span class="level">${j.priority}</span><span class="soft why" tabindex="0">${j.on.length ? `${j.on.length} on it` : j.next.length ? 'Planned' : 'Waiting'}<span class="reason" role="tooltip">${jobWho(j)}</span></span></li>`).join('')}</ul>` : '<p class="empty">Nothing pressing.</p>'}
   ${S.graves.length ? `<h3>Remembered</h3><ul class="rows">${S.graves.slice().reverse().map(g => `<li><span>${esc(full(g))}, ${g.age}</span><span class="soft">${esc(cap(g.cause))}, day ${g.day}</span></li>`).join('')}</ul>` : ''}`;
 }
@@ -585,7 +589,7 @@ function moodMark(mark, x, y, now) {
 }
 const art = (id, x, y, size) => stamp(ctx, id, x, y, size, view.z * (devicePixelRatio || 1));
 // Animals are drawn facing right, at their own size. How they are drawn is in art.js.
-const BULK = { deer: 1, boar: .95, goat: .85, sheep: .95, horse: 1.15, fowl: .75 };
+const BULK = { deer: 1, boar: .95, goat: .85, sheep: .95, horse: 1.15, fowl: .75, dog: .74, cat: .6 };
 function beast(g, kind, x, y, left = false, how) {
   const s = BULK[kind]; g.save(); g.translate(x, y); g.scale(left ? -s : s, s); beasties[kind](g, how); g.restore();
 }
@@ -614,7 +618,7 @@ function fish(g, x, y) {
 // The same drawing as a small picture for the side panel.
 const pictures = {};
 function picture(kind) {
-  if (!pictures[kind]) { const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = c.height = 66; const [k, x, y] = { horse: [1.8, 15.4, 21.5], deer: [1.8, 16, 22.5] }[kind] || [2.1, 14.4, 17.5]; g.scale(k, k); beast(g, kind, x, y); pictures[kind] = c.toDataURL(); }
+  if (!pictures[kind]) { const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = c.height = 66; const [k, x, y] = { horse: [1.8, 15.4, 21.5], deer: [1.8, 16, 22.5], dog: [2.3, 12.6, 16.6], cat: [2.7, 11.2, 14.4] }[kind] || [2.1, 14.4, 17.5]; g.scale(k, k); beast(g, kind, x, y); pictures[kind] = c.toDataURL(); }
   return `<img class="beast" src="${pictures[kind]}" alt="">`;
 }
 let lastFrame = 0;
@@ -659,10 +663,14 @@ function draw(now) {
     if (fitted && s.type === 'lean-to') stack();
   }
   if (Object.keys(S.pile).length) art('pile', (world.home.x + .5) * P, (world.home.y + .5) * P, 26);
-  for (const [id, kind, x, y, tame] of S.animals) {
+  for (const [id, kind, x, y, tame, owner] of S.animals) {
+    // A pet goes indoors with its person.
+    const keeper = owner && S.villagers.find(v => v.id === owner); if (keeper && !keeper.away && keeper.inside != null && !seen.get(owner)?.moving) { beasts.delete(id); continue; }
     // Animals in a field keep off the fence.
     const pen = tame && pens.find(s => Math.abs(s.x - x) < 2 && Math.abs(s.y - y) < 2), keep = (n, mid, a, b) => pen ? Math.max((mid + .5) * P - a, Math.min((mid + .5) * P + b, n)) : n;
-    const tx = keep((x + .5) * P + (id * 29) % 11 - 5, pen?.x, 20, 20), ty = keep((y + .5) * P + (id * 41) % 9 - 4, pen?.y, 14, 14), p = beasts.get(id) || { x: tx, y: ty };
+    // Pets trot along at their person's side, where they can be seen.
+    const by = keeper && !keeper.away && seen.get(owner), side = id % 2 ? 15 : -15;
+    const tx = by ? by.x + side : keep((x + .5) * P + (id * 29) % 11 - 5, pen?.x, 20, 20), ty = by ? by.y + 5 : keep((y + .5) * P + (id * 41) % 9 - 4, pen?.y, 14, 14), p = beasts.get(id) || { x: tx, y: ty };
     if (Math.abs(tx - p.x) > 1) p.left = tx < p.x;
     const going = Math.hypot(tx - p.x, ty - p.y) > 1.5;
     p.x += (tx - p.x) * .06; p.y += (ty - p.y) * .06; beasts.set(id, p);
@@ -929,6 +937,12 @@ function onGround(x, y) {
   const k = effortAt(a, b), t = world.tiles[b * world.W + a], water = k === 'bridge' ? '' : t < 2 ? `<h4>${icon('water')}Water (salt)</h4><p>Sea water, too salty to drink</p>` : t === 7 ? `<h4>${icon('water')}Water (unboiled)</h4>${waterRisk()}` : '';
   return water + (effortOn && k ? `<h4>${k === 'bridge' ? 'Bridge' : EFFORT.find(e => e[0] === k)[1].split(',')[0]}</h4><p>Effort to cross: <b>${+effortOf(k).toFixed(1)}</b></p>` : '');
 }
+// Strays belong to nobody yet. A pet says whose it is and what it does for them.
+function aboutPet([, kind, , , , owner, name]) {
+  const v = owner && S.villagers.find(v => v.id === owner);
+  return v?.pet ? `<h4>${picture(kind)}${esc(name)} the ${kind}</h4><p>Belongs to ${linkTo(v.id, v.name)} and goes everywhere with them</p>${petDoes(v.pet)}` : `<h4>${picture(kind)}Stray ${kind}</h4><p>Anybody without a pet can win it over with a little ${kind === 'cat' ? 'meat, fish or milk' : 'meat or fish'}</p>`;
+}
+const petDoes = p => `<p>${Object.entries(p.effects).map(([k, n]) => `<span class="good">${k} ${signed(n)}</span>`).join(' ')} <span class="soft">an hour for them</span></p><p class="soft">${esc(p.also)}</p>`;
 function describe(x, y) {
   const reach = Math.max(15, 13 / view.z); let best = null, bd = reach;
   const near = (px, py, what) => { const d = Math.hypot(px - x, py - y); if (d < bd) { bd = d; best = what; } };
@@ -946,6 +960,7 @@ function describe(x, y) {
     const same = S.nodes.filter(n => n[1] !== 'game' && n[2] === best.node[2] && n[3] === best.node[3]);
     return same.map(([, type, , , , farm, n, max, regrow]) => `<h4>${farm ? 'Garden plot' : PLACES[type] || cap(type)}</h4>${type === 'spring' ? waterRisk() : ''}${amountLine(n, max, regrow)}${useLines(S.resources[type] || [])}`).join('');
   }
+  if (best.animal[1] === 'dog' || best.animal[1] === 'cat') return aboutPet(best.animal);
   const [, kind, , , tame] = best.animal, n = S.animals.filter(a => a[1] === kind && a[4] === tame).length;
   const goods = kind === 'horse' ? '' : useLines([...S.resources.game, ...(S.resources[{ goat: 'dairy', fowl: 'nest', sheep: 'fleece' }[kind]] || []).filter(() => tame)]);
   const ride = S.known.some(k => k.id === 'bridle');

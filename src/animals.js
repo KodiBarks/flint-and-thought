@@ -8,6 +8,9 @@ export const SPECIES = {
   sheep: { cap: 10, size: 0.9, hunt: true, tame: true, gives: 'fleece' },
   fowl:  { cap: 12, size: 0.6, hunt: true, tame: true, gives: 'nest' },
   horse: { cap: 8, size: 1.5, tame: true },
+  // Never hunted or penned: they make friends with one person instead. See pets.js.
+  dog:   { cap: 3, size: 0.7, pet: true },
+  cat:   { cap: 3, size: 0.5, pet: true },
 };
 export const PEN_ROOM = 6;
 const LAND = [T.GRASS, T.FOREST, T.HILL, T.SAND];
@@ -16,17 +19,18 @@ const onLand = (sim, x, y) => x >= 0 && y >= 0 && x < W && y < H && LAND.include
 export function spawnHerds(sim) {
   sim.animals = [];
   const grounds = sim.world.nodes.filter(n => n.type === 'game');
-  for (const [kind, s] of Object.entries(SPECIES)) for (let i = 0; i < s.cap * 0.7; i++) addWild(sim, kind, sim.pick(grounds));
+  for (const [kind, s] of Object.entries(SPECIES)) if (!s.pet) for (let i = 0; i < s.cap * 0.7; i++) addWild(sim, kind, sim.pick(grounds));
 }
 function addWild(sim, kind, at) { sim.animals.push({ id: sim.nextId++, kind, x: at.x, y: at.y, tame: false }); }
 
 export const wild = (sim, test) => sim.animals.filter(a => !a.tame && !a.follow && !(a.held > sim.tickNo) && test(SPECIES[a.kind], a));
-export const herd = (sim, kind) => sim.animals.filter(a => a.tame && (!kind || a.kind === kind));
+export const herd = (sim, kind) => sim.animals.filter(a => a.tame && !a.owner && (!kind || a.kind === kind));
 export const pens = sim => sim.structures.filter(s => s.type === 'animal pen');
 export const nearest = (v, list) => list.slice().sort((a, b) => Math.hypot(a.x - v.x, a.y - v.y) - Math.hypot(b.x - v.x, b.y - v.y))[0];
 
 export function roam(sim) {
   for (const a of sim.animals) {
+    if (SPECIES[a.kind].pet) continue;
     if (a.follow) {
       const v = sim.v(a.follow);
       if (v?.job?.startsWith('tame')) { a.x = v.x; a.y = v.y; continue; }
@@ -61,6 +65,7 @@ export function refreshPens(sim) {
 }
 export function breed(sim) {
   for (const [kind, s] of Object.entries(SPECIES)) {
+    if (s.pet) continue;
     const w = sim.animals.filter(a => !a.tame && a.kind === kind), grounds = sim.world.nodes.filter(n => n.type === 'game');
     let more = Math.round(w.length * 0.6 * (1 - w.length / s.cap) + sim.r() * 0.6);
     if (w.length < 2) more = 2 - w.length;   // stragglers drift in from the far hills

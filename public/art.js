@@ -434,8 +434,26 @@ const beasties = (() => {
       coats: [['#6b4c3b', '#4e362a', '#38261f'], ['#5a4a44', '#40342f', '#2e2522'], ['#7d5a41', '#5c402d', '#432e21']],
       under(g, c) { rod(g, INK, 2.2, [-7.4, -2, -9.6, -3.4, -10, -1.4]); rod(g, c[2], 1, [-7.4, -2, -9.6, -3.4, -10, -1.4]); const m = P('M-5-4.6L-4.4-6.8L-3-5.6L-2-8L-.6-6.2L.8-8.8L2-6.6L3.8-8.6L4.6-5.2C2-4.4-2-4-5-4.6Z'); inked(g, [m]); tint(g, m, c[2]); },
       face(g, c) { const s = P('M13.4-.6C15.2-1 16 .4 15.8 1.6C15.6 3 14.4 3.6 13.2 3.1C12.8 1.8 12.8 .6 13.4-.6Z'); inked(g, [s], 1.4); tint(g, s, '#c08d7b'); dot(g, 14.7, .7, .4, '#5a332a'); dot(g, 14.5, 2, .4, '#5a332a'); rod(g, INK, 2.2, [11, 3, 12, .6]); rod(g, '#fff8e6', 1.2, [11, 3, 12, .6]); eye(g, 9, -1.6); } },
+    dog: { foot: 10.4, legs: [-5.2, 4.6], thick: 2.3, pivot: [5, -2.4], down: .85, wide: 8.4, wag: [-6.6, -2.6, .3, 130],
+      trunk: P('M-7.4-1.4C-7.6-4.2-5.2-4.8-2.4-4.3C.6-3.9 3-4.7 5.2-5.2C7.8-4.8 8.2-1.6 7.2 1.2C6 3.4 3.8 3.4 1.6 2.3C-.6 1.3-2.8 1.3-4.4 2.5C-6.8 3-7.4 .8-7.4-1.4Z'),
+      tail: P('M-7.4-1.2C-10.4-2.6-12-5.8-11.2-9.6C-9.2-8.6-8.8-6.4-7.8-5.2C-7-4.4-6.2-4-5.6-3.2Z'),
+      head: [P('M3.4-4C4.6-6.2 5.2-8 5.8-9.6L10.4-7.8C9.8-5 9.2-2.6 7.8-.4C6 .2 3.6-1.4 3.4-4Z'), P('M5.4-10C6-13 9.4-13.8 11.4-12C12.2-11.2 12.6-10.5 13.6-10.2C15.4-9.8 16.4-9 16.2-7.8C16-6.6 14.4-6.2 12.8-6.3C11-6 9.2-5.6 7.6-6.4C6-7.2 5.2-8.4 5.4-10Z')],
+      ear: P('M7.4-12.6C5.2-13 3.8-11.4 3.8-8.8C3.8-7 4.6-6 5.6-6.2C7.2-7 8.4-9.4 8.8-11.6Z'),
+      coats: [['#c58a4d', '#94602f', '#a9723a'], ['#4a423e', '#2f2a28', '#a9723a'], ['#ded3bf', '#a08a6c', '#c9bba2'], ['#8b7f76', '#5e554e', '#776c64']],
+      body(g, c, id) { g.save(); g.clip(KINDS.dog.trunk); if (id % 4 === 2) { g.fillStyle = '#8a5c36'; g.beginPath(); g.ellipse(-2.6, -3.4, 3.8, 3, .2, 0, 7); g.fill(); } else { g.fillStyle = id % 4 === 1 ? '#b98146' : '#f1e4cb'; g.beginPath(); g.ellipse(6.6, 2, 2.8, 3.6, .3, 0, 7); g.fill(); } g.restore(); },
+      face(g, c, id, tame) { g.save(); g.clip(KINDS.dog.head[1]); g.fillStyle = id % 4 === 1 ? '#b98146' : '#f1e4cb'; g.beginPath(); g.ellipse(14.4, -6.8, 4, 2.3, .2, 0, 7); g.fill(); g.restore(); tint(g, KINDS.dog.ear, c[1]); dot(g, 15.7, -9, 1.05, '#231d1b'); rod(g, INK, .7, [12.2, -7.2, 14.6, -7]); eye(g, 10.8, -10.2); if (tame) band(g, [4.6, -5.8, 9.6, -3.8]); } },
+    cat: { foot: 8.4, legs: [-4.4, 3.8], thick: 1.8, pivot: [4.4, -2], down: .6, wide: 7, wag: [-6, -1.8, .16, 420],
+      trunk: P('M-6.6-.8C-6.8-3.8-4.6-4.6-2-4.4C.8-4.4 2.8-4.6 4.6-4.6C6.8-4.2 7-1.4 6.2 .8C5 2.8 3 2.6 .6 2.4C-1.8 2.3-3.4 2.4-4.8 2.6C-6.4 2.2-6.6 .8-6.6-.8Z'),
+      tail: P('M-5.4-3.4C-7.6-4.6-8-7-7.4-9.4C-7-11.4-7.8-12.6-9.2-13.2C-10.2-12.6-9.8-11.6-9.8-10C-10.4-6.4-9.8-2.6-6.4-.6Z'),
+      head: [P('M4.4-11.4L4.6-14.6L7.4-12.6Z'), P('M9-12.6L11.6-14.4L11.8-11Z'), P('M3.4-8.6C3.2-11.4 5.4-13 8.2-12.9C11-12.8 12.8-11 12.7-8.8C12.7-6.2 10.6-4.6 8-4.6C5.4-4.6 3.5-6 3.4-8.6Z'), P('M3-3.4C3.6-5 4.2-6 5-6.6L9-5.4C8.6-3.4 8-2 7-.8C5.2-.6 3.4-1.4 3-3.4Z')],
+      ear: P('M5.2-12L5.1-13.6L6.6-12.6Z'),
+      coats: [['#d98f45', '#ab6527', '#c47d38'], ['#3b3735', '#262322', '#322e2c'], ['#9a948c', '#67615a', '#87817a'], ['#f1ebdf', '#c9bfad', '#ddd4c3']],
+      body(g, c, id) { g.save(); g.clip(KINDS.cat.trunk); if (id % 4 === 3) { g.fillStyle = '#c47d38'; g.beginPath(); g.ellipse(-3, -3.4, 3, 2.6, 0, 0, 7); g.fill(); g.fillStyle = '#3b3735'; g.beginPath(); g.ellipse(2.4, -4, 2.2, 2, 0, 0, 7); g.fill(); } else if (id % 4 !== 1) for (const x of [-4.4, -2, .4, 2.8]) rod(g, c[1], 1, [x, -5, x - .7, -1.6]); g.restore(); },
+      face(g, c, id, tame) { if (id % 4 === 0 || id % 4 === 2) { for (const x of [6.6, 8.1, 9.6]) rod(g, c[1], .8, [x, -12.4, x + .1, -10.9]); } tint(g, KINDS.cat.ear, '#e6a59b'); g.fillStyle = '#fbf6ea'; g.beginPath(); g.ellipse(9.4, -6.8, 2.2, 1.4, 0, 0, 7); g.fill(); for (const x of [6.9, 10.7]) { dot(g, x, -9, 1.05, '#b8c94a'); g.fillStyle = INK; g.beginPath(); g.ellipse(x, -9, .4, .95, 0, 0, 7); g.fill(); } dot(g, 9.4, -7.5, .55, '#c9696a'); rod(g, INK, .4, [11.2, -7, 14.2, -7.6]); rod(g, INK, .4, [11.2, -6.4, 14, -6]); rod(g, INK, .4, [7.4, -6.8, 4.6, -6.6]); if (tame) band(g, [5, -4.7, 8.8, -4]); } },
   };
-  function quad(g, k, { id = 0, gait = null, graze = 0, now = 0 } = {}) {
+  // A pet wears a strip of dyed cord round its neck.
+  const band = (g, l) => { rod(g, INK, 2.6, l); rod(g, '#cf3f35', 1.5, l); dot(g, l[2] - .4, l[3] + 1.2, .9, '#e8c25a'); };
+  function quad(g, k, { id = 0, gait = null, graze = 0, now = 0, tame = 0 } = {}) {
     const c = k.coats[id % k.coats.length], trot = gait != null; g.lineCap = g.lineJoin = 'round';
     g.fillStyle = '#0003'; g.beginPath(); g.ellipse(0, k.foot + .4, k.wide, 2.2, 0, 0, 7); g.fill();
     if (trot) g.translate(0, -Math.abs(Math.sin(gait)) * .6);
@@ -446,11 +464,12 @@ const beasties = (() => {
     leg(hind + 1.9, 0, true); leg(fore - 1.9, Math.PI, true); leg(hind, Math.PI, false); leg(fore, 0, false);
     const bow = () => { g.save(); g.translate(...k.pivot); g.rotate(graze * k.down); g.translate(-k.pivot[0], -k.pivot[1]); }, headFirst = k === KINDS.boar;
     if (headFirst) k.under(g, c, id);
-    if (k.tail) inked(g, [k.tail]); inked(g, [k.trunk]);
+    const tail = paint => { if (!k.tail) return; g.save(); if (k.wag) { const [x, y, much, slow] = k.wag; g.translate(x, y); g.rotate(Math.sin(now / slow + id) * much * (tame || slow > 200 ? 1 : .3)); g.translate(-x, -y); } paint(); g.restore(); };
+    tail(() => inked(g, [k.tail])); inked(g, [k.trunk]);
     bow(); if (k.under && !headFirst) k.under(g, c, id); inked(g, [k.ear, ...k.head]); g.restore();
-    if (k.tail) tint(g, k.tail, c[0]); tint(g, k.trunk, c[0]);
+    tail(() => tint(g, k.tail, c[0])); tint(g, k.trunk, c[0]);
     g.save(); g.clip(k.trunk); g.globalAlpha = .3; g.fillStyle = c[1]; g.beginPath(); g.ellipse(-.5, 5.4, 9, 3, 0, 0, 7); g.fill(); g.restore();
-    k.body?.(g, c, id); bow(); for (const p of k.head) tint(g, p, c[3] || c[0]); tint(g, k.ear, c[3] || c[1]); k.face(g, c, id); g.restore();
+    k.body?.(g, c, id); bow(); for (const p of k.head) tint(g, p, c[3] || c[0]); tint(g, k.ear, c[3] || c[1]); k.face(g, c, id, tame); g.restore();
   }
   // Hens and the odd cock, which has a taller tail.
   const HEN = P('M-6.4-2.4C-4.4-1.2-2.4-1.6 .6-3C1.6-4.6 1.8-7 3.4-8.2C5-9.2 7-8.2 7-6.4C7-4.4 6.8-2.4 6.6-.4C6.2 3.4 3.4 5.4 .2 5.4C-3.6 5.4-6.2 2.2-6.4-2.4Z');

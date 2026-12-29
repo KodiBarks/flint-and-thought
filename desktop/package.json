@@ -1,6 +1,6 @@
 {
   "name": "flint-and-thought-desktop",
-  "version": "1.0.12",
+  "version": "1.0.13",
   "private": true,
   "devDependencies": {
     "electron": "^45.8.2",

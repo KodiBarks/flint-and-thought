@@ -26,7 +26,9 @@ import { wanted, notice } from '../src/problems.js';
 import { makeLaw, dropLaw, settleLaws, settleQuarrels, gather } from '../src/laws.js';
 import { Mind, cleanIdea, parseAction } from '../src/mind.js';
 import { Sea, land, understanding } from '../src/sea.js';
-import { herd } from '../src/animals.js';
+import { spoil } from '../src/food.js';
+import { herd, tameTarget } from '../src/animals.js';
+import { petOf, strays, approach, befriend, bringStrays, roamPets, mayBefriend } from '../src/pets.js';
 import { ChatAI, AISettings, extractJSON } from '../src/ai.js';
 
 const idea = (name, process, ingredients, purpose = '') => ({ name, process, ingredients, purpose });
@@ -1534,4 +1536,35 @@ test('people who have not discovered fire never speak of it, only of what they l
     a.goal = 'light a fire'; const old = Sim.load(JSON.parse(JSON.stringify(s))); assert.ok(!FIRE.test(old.v(a.id).goal));
     s.known.push('campfire'); a.goal = ''; a.plan = []; await m.plan({ who: [a.id] }); assert.equal(a.goal, 'Build a big fire'); assert.ok(!/ever seen or heard of fire/.test(sent.at(-1)[0].content));
   });
+});
+
+test('stray cats and dogs make friends with one person and follow them everywhere', () => {
+  const s = new Sim({ seed: 41 }), [v, o, w] = s.villagers; s.aiOn = false;
+  assert.ok(strays(s, 'dog').length >= 1 && strays(s, 'cat').length >= 1);
+  s.add('meat', 20); s.add('berries', 200); s.buildBoard();
+  const job = s.board.find(j => j.key === 'befriend:dog'); assert.ok(job && s.mayWork(v, job));
+  assert.ok(approach(s, v, job)); assert.equal(s.stock.meat, 19); assert.match(v.doing, /Making friends with a stray dog/);
+  // Not every try works, but one of them soon does.
+  let dog; for (let i = 0; i < 40 && !dog; i++) { s.tickNo++; befriend(s, v, strays(s, 'dog')[0].id); dog = petOf(s, v); }
+  assert.ok(dog.name && dog.owner === v.id); assert.equal(mayBefriend(s, v), false); assert.equal(s.mayWork(v, job), false);
+  // One pet each, never counted as livestock.
+  befriend(s, v, strays(s, 'cat')[0].id); assert.equal(s.animals.filter(a => a.owner === v.id).length, 1);
+  assert.equal(herd(s).length, 0); assert.notEqual(tameTarget(s), 'dog');
+  for (const [x, y] of [[s.home.x + 3, s.home.y], [s.home.x - 5, s.home.y + 2]]) { v.x = x; v.y = y; s.tickNo += 9; roamPets(s); assert.ok(Math.hypot(dog.x - x, dog.y - y) < 2); }
+  const seen = s.snapshot(); assert.equal(seen.villagers.find(x => x.id === v.id).pet.name, dog.name); assert.deepEqual(seen.animals.find(a => a[0] === dog.id).slice(4), [1, v.id, dog.name]);
+  // It lasts through a save, and family takes it in when its person dies.
+  const back = Sim.load(JSON.parse(JSON.stringify(s))); assert.equal(petOf(back, back.v(v.id)).name, dog.name);
+  v.partner = o.id; o.partner = v.id; s.die(v, 'old age'); roamPets(s); assert.equal(dog.owner, o.id);
+  o.partner = null; s.die(o, 'old age'); s.villagers.forEach(x => { x.parents = []; }); roamPets(s); assert.ok(!dog.owner && !dog.name && !dog.tame && w);
+  // Islands from before there were any get some.
+  const old = JSON.parse(JSON.stringify(s)); old.animals = old.animals.filter(a => !['dog', 'cat'].includes(a.kind)); const now = Sim.load(old); assert.ok(strays(now, 'cat').length && strays(now, 'dog').length);
+});
+
+test('a pet moves to the other island with its person, and a cat keeps food at home from going bad', () => {
+  const sea = new Sea({ seed: 9 }), [a, b] = sea.islands, v = a.villagers[0], cat = strays(a, 'cat')[0];
+  Object.assign(cat, { owner: v.id, name: 'Soot', tame: true }); a.tie.contact = true;
+  migrate(a, b, [v], { why: 'work', trade: 'fisher' });
+  assert.ok(!a.animals.includes(cat)); assert.equal(petOf(b, v).name, 'Soot'); assert.equal(a.villagers.includes(v), false);
+  const lost = owned => { const s = new Sim({ seed: 12 }), p = s.villagers[0], h = { id: 9001, type: 'hut', x: s.home.x + 2, y: s.home.y }; s.structures.push(h); p.house = h.id; s.add('berries', 2000, h.id); if (owned) Object.assign(strays(s, 'cat')[0], { owner: p.id, name: 'Mist', tame: true }); spoil(s); return s.spoilt; };
+  const without = lost(false), withCat = lost(true); assert.ok(withCat < without * 0.65 && withCat > without * 0.55, `${withCat} of ${without}`);
 });

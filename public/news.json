@@ -1,4 +1,9 @@
 [
+  { "version": "1.0.13", "items": [
+    "Stray cats and dogs now wander near the village. Anybody without a pet can win one over with a little meat, fish or, for cats, milk.",
+    "A pet gets a name, bonds with that one person and follows them everywhere, giving them company and fun. A dog helps on hunts, and a cat keeps mice from the larder at home so food lasts longer.",
+    "Point at a cat or dog to see whose it is. Pets also show on their person's page and in the Village tab. Islands you have already started get strays too."
+  ] },
   { "version": "1.0.12", "items": [
     "The desktop game can now update itself. Small updates arrive in the background, and a button in the menu and at the top of the page restarts the game into the new version.",
     "Every update is signed, and one that doesn't start properly is dropped for the version before it. Your saves stay where they are.",
