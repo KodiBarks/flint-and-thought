@@ -1,4 +1,4 @@
-// Looks on GitHub for a newer release and says so. It never downloads or installs anything.
+// Looks on GitHub for a newer release and says so. The desktop app fetches small updates for itself (desktop/shell/updater.js) and tells the game about them here.
 const EVERY = 24 * 3600000;
 
 const parts = v => /^v?(\d{1,6})\.(\d{1,6})\.(\d{1,6})$/.exec(String(v ?? '').trim())?.slice(1).map(Number);
@@ -13,7 +13,7 @@ export function newer(a, b) {
 export class Updates {
   constructor({ repo, version, env = process.env, api = 'https://api.github.com' }) {
     this.repo = /^[\w-]+\/[\w.-]+$/.test(repo || '') && env.UPDATE_CHECK !== '0' ? repo : '';
-    Object.assign(this, { version, api, found: null });
+    Object.assign(this, { version, api, found: null, window: null });
   }
   async check() {
     if (!this.repo) return;
@@ -24,5 +24,14 @@ export class Updates {
       this.found = newer(tag, this.version) ? { version: parts(tag).join('.'), url: `https://github.com/${this.repo}/releases/tag/${encodeURIComponent(tag.trim())}` } : null;
     } catch { /* offline or GitHub is busy: try again tomorrow */ }
   }
-  start() { if (!this.repo) return; this.check(); setInterval(() => this.check(), EVERY).unref(); }
+  // For the page: an update waiting for a restart, or a release to download. `auto` is null where updates don't install themselves.
+  get shown() { return this.window?.ready ? { version: this.window.ready, restart: true } : this.found; }
+  get auto() { return this.window?.auto ?? null; }
+  // In the desktop app, the window looks for a small update first. A whole release is only offered if there was none.
+  attach(port, changed = () => {}) {
+    this.port = port;
+    process.on('window', async m => { if (!m?.updates) return; this.window = m.updates; if (m.updates.checked && !m.updates.ready) await this.check(); changed(); });
+  }
+  ask(b) { if (!this.port) return; if (b.restart === true) this.port.postMessage({ restart: true }); if (typeof b.auto === 'boolean') this.port.postMessage({ auto: b.auto }); }
+  start() { if (this.port) return; if (!this.repo) return; this.check(); setInterval(() => this.check(), EVERY).unref(); }
 }

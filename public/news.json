@@ -1,0 +1,16 @@
+[
+  { "version": "1.0.12", "items": [
+    "The desktop game can now update itself. Small updates arrive in the background, and a button in the menu and at the top of the page restarts the game into the new version.",
+    "Every update is signed, and one that doesn't start properly is dropped for the version before it. Your saves stay where they are.",
+    "To choose for yourself, turn off \"Update by itself\" in the main menu.",
+    "This screen shows what changed after each update. Open it again from the main menu."
+  ] },
+  { "version": "1.0.11", "items": [
+    "Failed ideas can become something else: a coconut fish trap catches nothing, but it makes a cup, and the village learns that instead.",
+    "Until an island discovers fire, its people have no word for it. They speak of what they lack, such as \"a way of keeping warm\"."
+  ] },
+  { "version": "1.0.10", "items": [
+    "Houses with road around them stand on paving, and spare road beside another road is taken up.",
+    "Paved ground has rounded outer corners."
+  ] }
+]

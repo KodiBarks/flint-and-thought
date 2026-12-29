@@ -122,9 +122,13 @@ The game you are playing saves itself to `data/island.json` every 30 seconds and
 
 ## Updates
 
-When it starts, and once a day after that, the game asks GitHub for the newest release. If it is newer than yours, a button at the top of the page links to it. Nothing is downloaded or installed for you. GitHub sees your network address, as with any web request, but the game sends nothing about you. `UPDATE_CHECK=0` in `.env` turns this off.
+When it starts, and once a day after that, the game asks GitHub for the newest release. If it is newer than yours, a button at the top of the page links to it. The desktop game also updates itself: see below. GitHub sees your network address, as with any web request, but the game sends nothing about you. `UPDATE_CHECK=0` in `.env` turns this off.
 
-To put out a new version, raise `version` in both `package.json` and `desktop/package.json`, build, then publish a GitHub release tagged to match, such as `v1.1.0`. Drafts and pre-releases aren't offered to players.
+**Small updates.** Most changes only touch the game's own files, not the app around them. The desktop game fetches those by itself, in the background, and a button in the main menu and at the top of the page restarts it into the new version. Otherwise it starts the next time you open the game. Every update has to carry the maker's signature, or it is thrown away without being opened. One that doesn't start properly, or can't read your save, is dropped for the version before it and your save is put back as it was. Turn this off with "Update by itself" in the main menu. The first time a new version runs, the menu opens on "What's new", and you can go back to it there.
+
+To put out a small update, raise `version` in both `package.json` and `desktop/package.json`, write what changed at the top of `public/news.json`, push to `main`, then run `node desktop/update.js publish`. It signs the game's files, tries them out and uploads them to the "updates" pre-release. To take back a bad one, publish the old files again under a higher version. The signing key is made once with `node desktop/update.js key` and kept outside the project, in `~/.flint-and-thought/`. Keep a copy: without it, players need a full download. If the game comes to need a newer app around it, raise `SHELL` in `desktop/shell/updater.js` and put the same number as `shell` in `package.json`.
+
+To put out a full release, needed only when something in `desktop/` or Electron changes, raise `version` in both `package.json` and `desktop/package.json`, build, then publish a GitHub release tagged to match, such as `v1.1.0`. Drafts and pre-releases aren't offered to players.
 
 ## Anonymous stats
 
@@ -193,6 +197,9 @@ The game reports to the address in `"heartbeat"` in `package.json`, which ends i
 | `src/ollama.js` | Installs and starts Ollama, and downloads models |
 | `src/hardware.js` | What the computer has, and which models suit it |
 | `src/updates.js` | Looks for a newer release on GitHub |
+| `src/news.js` | What changed in each version (`public/news.json`), shown once after an update |
+| `desktop/shell/updater.js` | Fetches, checks and keeps small updates for the desktop game |
+| `desktop/update.js` | Signs and publishes them |
 | `src/heartbeat.js` | Anonymous stats, sent only if the player agrees |
 | `heartbeat/receiver.js` | Collects those stats and adds them up |
 | `heartbeat/tech.js` | Every built-in discovery, to show which ones nobody has made |

@@ -33,15 +33,17 @@ async function loadWorld() {
 function connect() {
   es?.close();
   const mine = es = new EventSource(`/api/stream?island=${island}&me=${me}&menu=${$('menu').open ? 1 : 0}`);
-  let busy = false;
+  let busy = false, late = null;   // the newest message that came while the map was loading, as with time standing still there may be no other
   mine.onmessage = async e => {
-    if (busy || mine !== es) return;
+    if (mine !== es) return;
+    if (busy) { late = e; return; }
     const next = JSON.parse(e.data);
     $('lost').hidden = true;
     if (!world || world.seed !== next.seed || S && S.game !== next.game) { busy = true; try { await loadWorld(); fit(); } catch { return; } finally { busy = false; } if (S && S.game !== next.game) wanted = null; selected = null; }
     S = next;
     if (wanted != null) { selected = wanted; wanted = null; tab = 'person'; lastRender = 0; $('panel').scrollTop = 0; }
     onState();
+    if (late) { const e = late; late = null; mine.onmessage(e); }
   };
   mine.onerror = () => { $('lost').hidden = false; };
 }
@@ -59,14 +61,21 @@ const WAIT_ICONS = {
   island: '<path d="M2 21q10-7 20 0zM12 17q2-5 0-10M12 7q-4-4-8 0M12 7q4-4 8 0M12 7q-4 0-5 5M12 7q4 0 5 5"/>',
   thought: '<path d="M7 15a5 5 0 0 1-1-9.8A6 6 0 0 1 17 5a5 5 0 0 1 0 10z"/><circle cx="7" cy="19" r="1.3"/><circle cx="3.5" cy="22" r=".6"/>',
 };
+let autoSeen;   // what the menu last showed about updates
 function onState() {
+  document.documentElement.dataset.ready = '1';   // tells the desktop app that the page works
   if (selected == null || !S.villagers.some(v => v.id === selected)) selected = S.villagers[0]?.id ?? null;
   const top = S.log.at(-1)?.id || 0;
   if (lastLog) { const big = S.log.filter(l => l.id > lastLog && ['discovery', 'era', 'birth', 'death', 'contact', 'animal'].includes(l.type)).at(-1); if (big) toast(big.type, big.text, big.who); }
   lastLog = top;
   setHTML($('isles'), S.sea.islands.map((x, i) => `<button data-isle="${i}" data-k="i${i}" aria-pressed="${i === island}">${esc(x.name)}<small>${x.people}${S.background?.[i] ? ', in background' : ' people'}</small></button>`).join(''));
   $('update').hidden = !S.update;
-  if (S.update) { $('update').href = S.update.url; $('update').textContent = `Get version ${S.update.version}`; }
+  if (S.update) {
+    const u = $('update'), text = u.dataset.busy ? 'Restarting' : S.update.restart ? `Restart to update to ${S.update.version}` : `Get version ${S.update.version}`;
+    if (S.update.restart) u.href = '#'; else u.href = S.update.url;
+    if (u.textContent !== text) u.textContent = text;
+  }
+  const offer = `${S.autoUpdate} ${S.update?.restart ? S.update.version : ''}`; if (autoSeen !== offer) { autoSeen = offer; if ($('menu').open) showMenu(); }
   $('date').title = `Day ${S.seasonDay} of ${S.seasonDays} in ${S.season.toLowerCase()}`;
   $('era').textContent = `${S.era}, ${String(S.temp).replace('-', '\u2212')}°C`;
   const h = Math.floor(S.hour), m = Math.floor((S.hour % 1) * 60);
@@ -1033,11 +1042,12 @@ async function openMenu(page = 'home') {
   try { kept.data = await ask('/api/saves'); showMenu(); } catch (e) { say(`Could not read your saves: ${e.message}`, true); }
 }
 const closeMenu = () => $('menu').close();
+let news = null;   // what changed in each version
 $('menu').onclose = () => control({ menu: false, me });
 $('menuOpen').onclick = () => openMenu();
 function showMenu() {
   const d = kept.data, b = (go, text, more = '') => `<button data-go="${go}" ${kept.page === go ? 'aria-current="page"' : ''} ${kept.busy ? 'disabled' : ''}>${text}${more}</button>`;
-  setHTML($('menuNav'), `<h1 id="menuTitle">Flint and Thought</h1>${b('play', 'Continue', d ? `<small>${esc(d.now.islands[0].name)}, day ${d.now.day}</small>` : '')}${b('new', 'New game')}${b('save', 'Save game')}${b('load', 'Load game')}${b('files', 'Export and import')}${b('ai', 'AI settings')}`);
+  setHTML($('menuNav'), `<h1 id="menuTitle">Flint and Thought</h1>${b('play', 'Continue', d ? `<small>${esc(d.now.islands[0].name)}, day ${d.now.day}</small>` : '')}${b('new', 'New game')}${b('save', 'Save game')}${b('load', 'Load game')}${b('files', 'Export and import')}${b('ai', 'AI settings')}${b('news', 'What’s new', news ? `<small>Version ${esc(news.version)}</small>` : '')}${S?.update?.restart ? b('restart', 'Restart to update', `<small>Version ${esc(S.update.version)} is ready</small>`) : ''}${S && S.autoUpdate != null ? `<label class="auto"><input type="checkbox" data-auto ${S.autoUpdate ? 'checked' : ''}><span>Update by itself<small>Small updates only. They start when you restart the game.</small></span></label>` : ''}`);
   const note = `<p class="menuNote ${kept.bad ? 'bad' : 'good'}" role="status">${esc(kept.note)}</p>`, dis = kept.busy ? 'disabled' : '';
   const row = ({ slot, save }) => {
     const auto = slot === 'before', saving = kept.page === 'save';
@@ -1049,6 +1059,7 @@ function showMenu() {
   setHTML($('menuBody'), {
     home: () => `${note}<h2>Where things stand</h2><p>${d ? gameLine(d.now) : 'Reading your saves.'}</p><p class="soft">Time waits while this menu is open. The game you are playing saves itself every 30 seconds, so you only need a slot to keep a moment to come back to.</p>`,
     new: () => `${note}<h2>New game</h2><p>Two fresh islands. The game you are playing now is kept under Load game, as "Before your last switch", until you switch again.</p><label class="field">Island seed, if you want a particular one<input id="seed" inputmode="numeric" maxlength="9" placeholder="Random" autocomplete="off"></label><button type="button" class="do" data-act="new" ${dis}>Start a new game</button>`,
+    news: () => `${note}<h2>What’s new</h2>${news?.list.length ? news.list.map(n => `<h3>Version ${esc(n.version)}${n.version === news.version ? '<small> the one you are playing</small>' : ''}</h3><ul class="news">${n.items.map(i => `<li>${esc(i)}</li>`).join('')}</ul>`).join('') : '<p>There are no notes for this version.</p>'}`,
     save: () => `${note}<h2>Save game</h2>${list()}`,
     load: () => `${note}<h2>Load game</h2>${list()}`,
     files: () => `${note}<h2>Export and import</h2><p>An exported save is a single file. Keep it as a backup, or open it on another computer. It never holds your AI keys.</p><button type="button" class="do" data-act="export" ${dis}>Export this game</button><h3>Import a save</h3><p>Choose a file you exported. It starts straight away, and the game you are playing now is kept as "Before your last switch".</p><button type="button" class="do" data-act="import" ${dis}>Choose a file</button>`,
@@ -1080,8 +1091,15 @@ const ACTS = {
 };
 $('menu').addEventListener('click', e => {
   const go = e.target.closest('[data-go]')?.dataset.go, act = e.target.closest('[data-act]');
-  if (go === 'play') closeMenu(); else if (go === 'ai') $('ai').click(); else if (go) { kept.page = go; say(''); }
+  if (go === 'play') closeMenu(); else if (go === 'restart') $('update').click(); else if (go === 'ai') $('ai').click(); else if (go) { kept.page = go; say(''); }
   if (act) { const slot = act.dataset.slot === 'before' ? 'before' : +act.dataset.slot || undefined; ACTS[act.dataset.act](slot, kept.data?.slots.find(s => s.slot === slot)?.save); }
+});
+$('menu').addEventListener('change', e => { if (e.target.matches('[data-auto]')) ask('/api/update', { auto: e.target.checked }).catch(() => {}); });
+$('update').addEventListener('click', e => {
+  if (!S?.update?.restart) return;
+  e.preventDefault(); if ($('update').dataset.busy) return;
+  $('update').dataset.busy = '1'; $('update').textContent = 'Restarting';
+  ask('/api/update', { restart: true }).catch(() => { delete $('update').dataset.busy; });
 });
 $('dlg').addEventListener('click', e => { if (e.target.closest('[data-close]')) $('dlg').close(); });
 // ── AI settings: Local and Cloud switches, their models and the key
@@ -1232,5 +1250,7 @@ addEventListener('error', e => fault(e.error)); addEventListener('unhandledrejec
 // The game opens on its menu, once for each window. Refreshing the page goes straight back to the island.
 let greeted = false; try { greeted = !!sessionStorage.greeted; sessionStorage.greeted = '1'; } catch { /* no storage: always greet */ }
 if (!greeted) openMenu();
+// After an update, the menu opens once on what changed.
+ask('/api/news').then(n => { news = n; if (n.fresh) { if ($('menu').open) kept.page = 'news'; else openMenu('news'); ask('/api/news', {}).catch(() => {}); } if ($('menu').open) showMenu(); }).catch(() => {});
 requestAnimationFrame(draw);
 connect();

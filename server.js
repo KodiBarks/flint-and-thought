@@ -8,6 +8,7 @@ import { Mind } from './src/mind.js';
 import { AISettings } from './src/ai.js';
 import { Heartbeat } from './src/heartbeat.js';
 import { Updates } from './src/updates.js';
+import { News } from './src/news.js';
 import { Ollama, ADDRESS } from './src/ollama.js';
 import { hardware, suggest } from './src/hardware.js';
 import { TRADES, RAW, RECIPES, ERAS } from './src/items.js';
@@ -34,6 +35,8 @@ const about = JSON.parse(await readFile(path.join(ROOT, 'package.json'), 'utf8')
 const heart = new Heartbeat({ url: about.heartbeat, version: about.version, file: path.join(path.dirname(SAVE), 'heartbeat.json') });
 heart.ai(settings);
 const updates = new Updates({ repo: about.updates, version: about.version });
+if (process.parentPort) updates.attach(process.parentPort, () => sea && broadcast());   // only there in the desktop app
+const news = new News({ list: path.join(ROOT, 'public', 'news.json'), version: about.version, file: path.join(path.dirname(SAVE), 'news-seen.json'), played: existsSync(SAVE) });
 process.on('uncaughtExceptionMonitor', e => heart.crash(e));
 const ollama = new Ollama();
 let computer;   // looked at once, when somebody opens the AI settings
@@ -102,7 +105,7 @@ function save() {
   return saving;
 }
 
-const state = i => JSON.stringify({ island: i, game, ...sea.islands[i].snapshot(), sea: sea.summary(), speed, tickMs: TICK_MS / Math.max(1, speed), waiting: waiting(), background: minds.map(m => m.background), ai: settings.status(), update: updates.found });
+const state = i => JSON.stringify({ island: i, game, ...sea.islands[i].snapshot(), sea: sea.summary(), speed, tickMs: TICK_MS / Math.max(1, speed), waiting: waiting(), background: minds.map(m => m.background), ai: settings.status(), update: updates.shown, autoUpdate: updates.auto });
 const which = url => url.searchParams.get('island') === '1' ? 1 : 0;
 function broadcast() {
   if (!clients.size) return;
@@ -202,6 +205,9 @@ const server = http.createServer(async (req, res) => {
       if (typeof b.on === 'boolean') heart.choose(b.on, b.stories);
       return reply(res, 200, heart.shown());
     }
+    if (req.method === 'GET' && url.pathname === '/api/news') return reply(res, 200, news.shown());
+    if (req.method === 'POST' && url.pathname === '/api/news') { await body(req); news.mark(); return reply(res, 200, { ok: true }); }
+    if (req.method === 'POST' && url.pathname === '/api/update') { updates.ask(await body(req)); return reply(res, 200, { ok: true }); }
     if (req.method === 'POST' && url.pathname === '/api/fault') { const b = await body(req); heart.error('page', { name: b.name, message: b.message, stack: b.stack }); return reply(res, 200, { ok: true }); }
     reply(res, 404, { error: 'Not found' });
   } catch (e) { if (!e.status && !(e instanceof SyntaxError)) heart.error('request', e); if (!res.headersSent) reply(res, e.status || (e instanceof SyntaxError ? 400 : 500), { error: e.message }); else res.end(); }
