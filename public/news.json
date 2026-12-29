@@ -1,4 +1,10 @@
 [
+  { "version": "1.0.14", "items": [
+    "The game has sound: waves, wind, birds, crickets, people at work, animals, and a chime for big news. Zoom in to hear the village more clearly.",
+    "Turn sound off and on with the button on the map, and set the volume in the main menu.",
+    "\"Check for updates\" in the main menu looks straight away, and \"Update now\" installs what it finds.",
+    "Point at an AI or Logic tag to see what it means. The explanation no longer takes up room under \"Coming up\"."
+  ] },
   { "version": "1.0.13", "items": [
     "Stray cats and dogs now wander near the village. Anybody without a pet can win one over with a little meat, fish or, for cats, milk.",
     "A pet gets a name, bonds with that one person and follows them everywhere, giving them company and fun. A dog helps on hunts, and a cat keeps mice from the larder at home so food lasts longer.",

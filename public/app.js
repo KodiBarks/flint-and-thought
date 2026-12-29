@@ -67,6 +67,7 @@ function onState() {
   if (selected == null || !S.villagers.some(v => v.id === selected)) selected = S.villagers[0]?.id ?? null;
   const top = S.log.at(-1)?.id || 0;
   if (lastLog) { const big = S.log.filter(l => l.id > lastLog && ['discovery', 'era', 'birth', 'death', 'contact', 'animal'].includes(l.type)).at(-1); if (big) toast(big.type, big.text, big.who); }
+  if (lastLog) Sound.news(S.log.filter(l => l.id > lastLog));
   lastLog = top;
   setHTML($('isles'), S.sea.islands.map((x, i) => `<button data-isle="${i}" data-k="i${i}" aria-pressed="${i === island}">${esc(x.name)}<small>${x.people}${S.background?.[i] ? ', in background' : ' people'}</small></button>`).join(''));
   $('update').hidden = !S.update;
@@ -75,7 +76,7 @@ function onState() {
     if (S.update.restart) u.href = '#'; else u.href = S.update.url;
     if (u.textContent !== text) u.textContent = text;
   }
-  const offer = `${S.autoUpdate} ${S.update?.restart ? S.update.version : ''}`; if (autoSeen !== offer) { autoSeen = offer; if ($('menu').open) showMenu(); }
+  const offer = `${S.autoUpdate} ${S.update?.version || ''}`; if (autoSeen !== offer) { autoSeen = offer; if ($('menu').open) showMenu(); }
   $('date').title = `Day ${S.seasonDay} of ${S.seasonDays} in ${S.season.toLowerCase()}`;
   $('era').textContent = `${S.era}, ${String(S.temp).replace('-', '\u2212')}°C`;
   const h = Math.floor(S.hour), m = Math.floor((S.hour % 1) * 60);
@@ -238,13 +239,13 @@ function homeLine(v) {
   return !h ? 'none, sleeps by the fire' : `<button class="link" data-home="${h.id}" data-k="h${h.id}" title="Show on the map">${esc(h.called || h.type)}</button>${h.called ? ` (${esc(h.type)})` : ''}, ${live.length ? `with ${live.map(o => who(o.id, o.name)).join(', ')}` : 'living alone'}`;
 }
 // Whether doing something needs an AI call of its own, or simple logic can handle it.
-const CHOSE = { ai: ['AI', 'Needs an AI call when they do it'], logic: ['Logic', 'Handled by simple logic, with no AI call'] };
-const chose = by => CHOSE[by] ? ` <span class="by ${by}" title="${CHOSE[by][1]}">${CHOSE[by][0]}</span>` : '';
+const CHOSE = { ai: ['AI', 'Needs an AI call when they do it.'], logic: ['Logic', 'Handled by simple logic, with no AI call. Simple logic also steps in between when they need to eat, drink, sleep or warm up.'] };
+const chose = by => CHOSE[by] ? ` <span class="by ${by}" data-by="${by}" tabindex="0" aria-label="${CHOSE[by][0]}: ${CHOSE[by][1]}">${CHOSE[by][0]}</span>` : '';
 // What they have planned next, in order. The same thing several times running is one line.
 function queueList(v) {
   const l = []; for (const { text: t, by } of v.queue) if (l.at(-1)?.t === t && l.at(-1).by === by) l.at(-1).n++; else l.push({ t, by, n: 1 });
   const t = v.task, busy = t ? `<p><b>Seeing through:</b> ${names(t.text)}${chose(t.by)}</p><ul class="queue">${t.parts.map(p => `<li>${esc(goodsName(p.item))}: ${p.have} of ${p.need} set aside</li>`).join('')}</ul>` : '';
-  return `${busy}<p><b>Coming up:</b>${l.length ? '' : v.asleep ? ' will plan the day while asleep' : ' nothing yet, will decide after this'}</p>${l.length ? `<ol class="queue">${l.map(({ t, n, by }) => `<li>${names(cap(t))}${n > 1 ? ` <span class="soft">${n} times</span>` : ''}${chose(by)}</li>`).join('')}</ol><p class="soft">AI marks what needs an AI call when they do it. Simple logic handles the rest, and steps in between when they need to eat, drink, sleep or warm up.</p>` : ''}`;
+  return `${busy}<p><b>Coming up:</b>${l.length ? '' : v.asleep ? ' will plan the day while asleep' : ' nothing yet, will decide after this'}</p>${l.length ? `<ol class="queue">${l.map(({ t, n, by }) => `<li>${names(cap(t))}${n > 1 ? ` <span class="soft">${n} times</span>` : ''}${chose(by)}</li>`).join('')}</ol>` : ''}`;
 }
 // Relatives by generation, living and remembered. Everyone living can be clicked.
 function familyTree(v) {
@@ -992,8 +993,8 @@ function aboutItem(id, name = goodsName(id)) {
 }
 function showItem() {
   // Lists are redrawn as the island changes, so look afresh at what is under the pointer.
-  const under = mouse && document.elementFromPoint(mouse.x, mouse.y)?.closest?.('[data-item],[data-problem]'), focused = document.activeElement?.matches?.('[data-item]:focus-visible,[data-problem]:focus-visible') ? document.activeElement : null;
-  const el = under || focused, box = $('about'), html = !el || !S || !world ? '' : el.dataset.problem ? aboutProblem(el.dataset.problem) : aboutItem(el.dataset.item, el.dataset.name);
+  const under = mouse && document.elementFromPoint(mouse.x, mouse.y)?.closest?.('[data-item],[data-problem],[data-by]'), focused = document.activeElement?.matches?.('[data-item]:focus-visible,[data-problem]:focus-visible,[data-by]:focus-visible') ? document.activeElement : null;
+  const el = under || focused, box = $('about'), html = !el || !S || !world ? '' : el.dataset.by ? `<h4>${CHOSE[el.dataset.by][0]}</h4><p>${CHOSE[el.dataset.by][1]}</p>` : el.dataset.problem ? aboutProblem(el.dataset.problem) : aboutItem(el.dataset.item, el.dataset.name);
   box.hidden = !html; if (!html) return;
   setHTML(box, html);
   const r = el.getBoundingClientRect(), w = box.offsetWidth, h = box.offsetHeight, edge = el.closest('aside')?.getBoundingClientRect().left ?? r.left, beside = edge - w - 10 >= 8;   // over the map, clear of the list
@@ -1058,11 +1059,18 @@ async function openMenu(page = 'home') {
 }
 const closeMenu = () => $('menu').close();
 let news = null;   // what changed in each version
+const looked = { busy: false, text: '' };   // what came of looking for updates by hand
+async function lookForUpdates() {
+  if (looked.busy) return; looked.busy = true; looked.text = 'This takes a few seconds'; showMenu();
+  try { const r = await ask('/api/update', { check: true }); looked.text = r.off ? 'Looking for updates is turned off on this computer' : r.update ? '' : r.reached ? `Version ${r.version} is the newest` : 'Could not reach GitHub. Try again in a while.'; if (r.update && S) S.update = r.update; }
+  catch (e) { looked.text = `Could not look: ${e.message}`; }
+  looked.busy = false; showMenu();
+}
 $('menu').onclose = () => control({ menu: false, me });
 $('menuOpen').onclick = () => openMenu();
 function showMenu() {
   const d = kept.data, b = (go, text, more = '') => `<button data-go="${go}" ${kept.page === go ? 'aria-current="page"' : ''} ${kept.busy ? 'disabled' : ''}>${text}${more}</button>`;
-  setHTML($('menuNav'), `<h1 id="menuTitle">Flint and Thought</h1>${b('play', 'Continue', d ? `<small>${esc(d.now.islands[0].name)}, day ${d.now.day}</small>` : '')}${b('new', 'New game')}${b('save', 'Save game')}${b('load', 'Load game')}${b('files', 'Export and import')}${b('ai', 'AI settings')}${b('news', 'What’s new', news ? `<small>Version ${esc(news.version)}</small>` : '')}${S?.update?.restart ? b('restart', 'Restart to update', `<small>Version ${esc(S.update.version)} is ready</small>`) : ''}${S && S.autoUpdate != null ? `<label class="auto"><input type="checkbox" data-auto ${S.autoUpdate ? 'checked' : ''}><span>Update by itself<small>Small updates only. They start when you restart the game.</small></span></label>` : ''}`);
+  setHTML($('menuNav'), `<h1 id="menuTitle">Flint and Thought</h1>${b('play', 'Continue', d ? `<small>${esc(d.now.islands[0].name)}, day ${d.now.day}</small>` : '')}${b('new', 'New game')}${b('save', 'Save game')}${b('load', 'Load game')}${b('files', 'Export and import')}${b('ai', 'AI settings')}${b('news', 'What’s new', news ? `<small>Version ${esc(news.version)}</small>` : '')}${S?.update ? S.update.restart ? b('restart', 'Update now', `<small>Version ${esc(S.update.version)} is ready. The game restarts and keeps your save.</small>`) : b('restart', `Get version ${esc(S.update.version)}`, '<small>Opens its download page</small>') : b('check', looked.busy ? 'Looking for updates' : 'Check for updates', looked.text ? `<small role="status">${esc(looked.text)}</small>` : '')}${S && S.autoUpdate != null ? `<label class="auto"><input type="checkbox" data-auto ${S.autoUpdate ? 'checked' : ''}><span>Update by itself<small>Small updates only. They start when you restart the game.</small></span></label>` : ''}<label class="loud"><span>Sound</span><input type="range" min="0" max="100" step="5" value="${Sound.on ? Sound.volume : 0}" data-loud aria-label="Sound volume"></label>`);
   const note = `<p class="menuNote ${kept.bad ? 'bad' : 'good'}" role="status">${esc(kept.note)}</p>`, dis = kept.busy ? 'disabled' : '';
   const row = ({ slot, save }) => {
     const auto = slot === 'before', saving = kept.page === 'save';
@@ -1106,10 +1114,11 @@ const ACTS = {
 };
 $('menu').addEventListener('click', e => {
   const go = e.target.closest('[data-go]')?.dataset.go, act = e.target.closest('[data-act]');
-  if (go === 'play') closeMenu(); else if (go === 'restart') $('update').click(); else if (go === 'ai') $('ai').click(); else if (go) { kept.page = go; say(''); }
+  if (go === 'play') closeMenu(); else if (go === 'restart') $('update').click(); else if (go === 'check') lookForUpdates(); else if (go === 'ai') $('ai').click(); else if (go) { kept.page = go; say(''); }
   if (act) { const slot = act.dataset.slot === 'before' ? 'before' : +act.dataset.slot || undefined; ACTS[act.dataset.act](slot, kept.data?.slots.find(s => s.slot === slot)?.save); }
 });
 $('menu').addEventListener('change', e => { if (e.target.matches('[data-auto]')) ask('/api/update', { auto: e.target.checked }).catch(() => {}); });
+$('menu').addEventListener('input', e => { if (e.target.matches('[data-loud]')) { Sound.set(+e.target.value); soundButton(); } });
 $('update').addEventListener('click', e => {
   if (!S?.update?.restart) return;
   e.preventDefault(); if ($('update').dataset.busy) return;
@@ -1267,5 +1276,26 @@ let greeted = false; try { greeted = !!sessionStorage.greeted; sessionStorage.gr
 if (!greeted) openMenu();
 // After an update, the menu opens once on what changed.
 ask('/api/news').then(n => { news = n; if (n.fresh) { if ($('menu').open) kept.page = 'news'; else openMenu('news'); ask('/api/news', {}).catch(() => {}); } if ($('menu').open) showMenu(); }).catch(() => {});
+// ── sound: a switch on the map, a slider in the menu, and what can be heard from where the map is looking
+function soundButton() {
+  const on = Sound.on; $('sound').setAttribute('aria-pressed', String(on)); $('sound').setAttribute('aria-label', 'Sound'); $('sound').title = on ? 'Turn sound off' : 'Turn sound on';
+  $('sound').innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 9.2H7.6L13 4.6V19.4L7.6 14.8H3.5Z" fill="#f0b63f" stroke="#15302f" stroke-width="1.7" stroke-linejoin="round"/><path d="${on ? 'M16 8.8Q18.4 12 16 15.2M18.6 6.2Q22.6 12 18.6 17.8' : 'M16.4 9.2L21.8 14.8M21.8 9.2L16.4 14.8'}" fill="none" stroke="#15302f" stroke-width="1.9" stroke-linecap="round"/></svg>`;
+}
+$('sound').onclick = () => { Sound.toggle(); soundButton(); };
+for (const what of ['pointerdown', 'keydown']) addEventListener(what, () => { Sound.start(); Sound.wake(); });
+document.addEventListener('visibilitychange', () => Sound.wake());
+function inEarshot() {
+  const w = canvas.clientWidth, h = canvas.clientHeight, zoom = Math.max(0.25, Math.min(1, (view.z - 0.4) / 1.8));
+  const at = (px, py) => { const x = view.x + px * view.z, y = view.y + py * view.z; return x < 0 || y < 0 || x > w || y > h ? null : { pan: (x / w - 0.5) * 1.4, near: zoom * (1 - 0.5 * Math.hypot(x / w - 0.5, y / h - 0.5)) }; };
+  let sea = 0, river = 0; const across = 12, down = 8;
+  for (let i = 0; i < across; i++) for (let j = 0; j < down; j++) { const a = Math.floor(((i + .5) / across * w - view.x) / view.z / P), b = Math.floor(((j + .5) / down * h - view.y) / view.z / P), t = a < 0 || b < 0 || a >= world.W || b >= world.H ? 0 : world.tiles[b * world.W + a]; if (t < 2) sea++; else if (t === 7) river++; }
+  const people = [], animals = []; let fire = null;
+  for (const v of S.villagers) { const p = seen.get(v.id), e = p && !p.moving && !v.away && !v.asleep && at(p.x, p.y); if (e) people.push({ doing: v.doing, ...e }); }
+  for (const a of S.animals) { const p = beasts.get(a[0]), e = p && at(p.x, p.y); if (e) animals.push({ kind: a[1], ...e }); }
+  for (const s of S.structures) if (FLAMES[s.type] && s.lit !== false) { const e = at((s.x + .5) * P, (s.y + .5) * P); if (e && e.near > (fire?.near || 0)) fire = e; }
+  return { quiet: $('menu').open, still: S.speed === 0 || !!S.waiting, winter: S.season === 'Winter', night: S.hour > 20 || S.hour < 5, sea: sea / across / down, river: Math.min(1, river / 8), fire, people, animals };
+}
+setInterval(() => { if (S && world && Sound.running) Sound.hear(inEarshot()); else Sound.wake(); }, 250);
+soundButton();
 requestAnimationFrame(draw);
 connect();

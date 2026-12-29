@@ -35,7 +35,7 @@ const about = JSON.parse(await readFile(path.join(ROOT, 'package.json'), 'utf8')
 const heart = new Heartbeat({ url: about.heartbeat, version: about.version, file: path.join(path.dirname(SAVE), 'heartbeat.json') });
 heart.ai(settings);
 const updates = new Updates({ repo: about.updates, version: about.version });
-if (process.parentPort) updates.attach(process.parentPort, () => sea && broadcast());   // only there in the desktop app
+if (process.parentPort) updates.attach(process.parentPort, () => sea && broadcast(), path.join(path.dirname(SAVE), 'updates-once'));   // only there in the desktop app
 const news = new News({ list: path.join(ROOT, 'public', 'news.json'), version: about.version, file: path.join(path.dirname(SAVE), 'news-seen.json'), played: existsSync(SAVE) });
 process.on('uncaughtExceptionMonitor', e => heart.crash(e));
 const ollama = new Ollama();
@@ -123,7 +123,7 @@ function loop() {
 }
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8' };
-const FILES = { '/': 'index.html', '/index.html': 'index.html', '/style.css': 'style.css', '/app.js': 'app.js', '/art.js': 'art.js' };
+const FILES = { '/': 'index.html', '/index.html': 'index.html', '/style.css': 'style.css', '/app.js': 'app.js', '/art.js': 'art.js', '/sound.js': 'sound.js' };
 const reply = (res, code, body) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(body)); };
 
 async function body(req, most = 5000) {
@@ -207,7 +207,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === 'GET' && url.pathname === '/api/news') return reply(res, 200, news.shown());
     if (req.method === 'POST' && url.pathname === '/api/news') { await body(req); news.mark(); return reply(res, 200, { ok: true }); }
-    if (req.method === 'POST' && url.pathname === '/api/update') { updates.ask(await body(req)); return reply(res, 200, { ok: true }); }
+    if (req.method === 'POST' && url.pathname === '/api/update') { const b = await body(req); if (b.check === true) { const found = await updates.look(); broadcast(); return reply(res, 200, found); } updates.ask(b); return reply(res, 200, { ok: true }); }
     if (req.method === 'POST' && url.pathname === '/api/fault') { const b = await body(req); heart.error('page', { name: b.name, message: b.message, stack: b.stack }); return reply(res, 200, { ok: true }); }
     reply(res, 404, { error: 'Not found' });
   } catch (e) { if (!e.status && !(e instanceof SyntaxError)) heart.error('request', e); if (!res.headersSent) reply(res, e.status || (e instanceof SyntaxError ? 400 : 500), { error: e.message }); else res.end(); }
