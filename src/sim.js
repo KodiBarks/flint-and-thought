@@ -198,7 +198,7 @@ export class Sim {
     return best;
   }
   stockCap(cap, lvl = 1) { return this.toolsFor(cap, lvl).find(t => this.stock[t.id] > 0); }
-  capAround(cap, lvl = 1) { return !!this.stockCap(cap, lvl) || this.villagers.some(v => (this.holdsCap(v, cap, false)?.lvl || 0) >= lvl); }
+  capAround(cap, lvl = 1) { return cap === 'boil' && this.potted() || !!this.stockCap(cap, lvl) || this.villagers.some(v => (this.holdsCap(v, cap, false)?.lvl || 0) >= lvl); }
   accessible(item) {
     const raw = RAW[item];
     if (raw && !this.local(item)) return this.imports.includes(item) || (this.stock[item] || 0) > 0;
@@ -330,6 +330,8 @@ export class Sim {
       if (count < goal) want(t.id, (this.stock[t.id] || 0) + 1, count ? 2.2 : 3.4);
       else if (!this.stock[t.id] && !this.villagers.some(v => v.inv[t.id])) want(t.id, 1, 1.8);
     }
+    // One pot is always kept for boiling water, even when everybody has a waterskin to drink from.
+    const pot = !this.potted() && this.toolsFor('boil').find(t => canMake(t.id, [])); if (pot) want(pot.id, 1, 3.4);
     // Homes and village works.
     // Families stuck sharing with strangers, or sleeping outside, want somewhere of their own.
     if (this.homes() < pop + 3 || (this.crowded && (this.split || empties(this).length < 2) && this.homes() < pop * (this.split ? 3.5 : 2) + 4)) {
@@ -830,7 +832,7 @@ export class Sim {
     const pile = spare.find(i => scored[0].r.needs.some(n => n.any.includes(i)));
     const top = scored[0].r, raw = cooks(top) && Object.keys(RAW_RISK).filter(i => top.needs.some(n => n.any.includes(i))).sort((a, b) => (this.stock[b] || 0) - (this.stock[a] || 0))[0];
     const worry = !raw ? '' : this.rawLesson ? ` ${this.rawLesson.name} fell ill from eating raw ${this.rawLesson.item}. We need a way to make ${raw} safe to eat.` : this.stock[raw] > 20 ? ` We have ${this.stock[raw]} raw ${raw} that nobody wants to eat as it is.` : '';
-    return { id: top.id, text: top.why + (BOATS[top.id] && beckons(this) ? ` ${seen(this)}` : '') + worry + (top.id === 'boiled water' && fever ? ' Several of us have caught water fever. We have clay pots and a fire: how do we make water safe?' : '') + (top.makes === 'preserved' && this.spoilt > 12 ? ` ${this.spoilt} portions went rotten last night.` : '') + (pile ? ` We also have ${this.stock[pile]} ${pile} that nobody has found a use for. Could it help?` : '') + affects(this, top) };
+    return { id: top.id, text: top.why + (BOATS[top.id] && beckons(this) ? ` ${seen(this)}` : '') + worry + (top.id === 'boiled water' && fever ? ' Several of us have caught water fever. We have clay pots and a fire: how do we make water safe?' : '') + (top.id === 'boiled water' && (this.fails[top.id] || 0) >= 2 ? ` Nothing we add to the water, and nothing we strain it through, has made it safe.${this.knownRecipes().some(k => k.makes === 'cooked') ? ' Raw meat was not safe either, until we cooked it.' : ''}` : '') + (top.makes === 'preserved' && this.spoilt > 12 ? ` ${this.spoilt} portions went rotten last night.` : '') + (pile ? ` We also have ${this.stock[pile]} ${pile} that nobody has found a use for. Could it help?` : '') + affects(this, top) };
   }
   // Without an AI, people tinker at random and sometimes strike lucky.
   instinctIdea(v, puzzle) {
@@ -878,6 +880,8 @@ export class Sim {
     // What was close, and what the clue about it says to do next.
     const almost = n => ({ near: this.clue(n), original: !n.named, like: n.r.id, meant: n.named || n.r.id === puzzleId, lacks: n.missing.length ? 'ingredient' : !n.same ? 'process' : n.extras > 1 ? 'fewer' : 'close',
       need: n.missing[0]?.any.filter(a => this.accessible(a)), named: !n.missing.length && !n.same && (this.fails[n.r.id] || 0) >= 1 });
+    // Whatever else is in the pot, water that has been heated through has boiled.
+    if (!this.knows('boiled water') && have.includes('water') && sameWork('heat', idea.process) && (puzzleId === 'boiled water' || cleaner(idea)) && (!hit || this.knows(hit.r.id))) hit = { r: RECIPES['boiled water'], a: 99 };
     // One way to make water safe is enough.
     if (!hit && this.knows('boiled water') && cleaner(idea)) return { known: 'boiled water' };
     // An unknown thing whose clear name was intended beats a known thing made from the same parts.
@@ -1243,7 +1247,8 @@ export class Sim {
     conceive(this); settle(this);
   }
   // Safe water needs the know-how, a fire and somebody's clay pot.
-  boils() { return this.knows('boiled water') && heated(this) && this.toolsFor('boil').some(t => this.stock[t.id] > 0 || this.villagers.some(v => v.gear.container === t.id || v.inv[t.id])); }
+  boils() { return this.knows('boiled water') && heated(this) && this.potted(); }
+  potted() { return this.toolsFor('boil').some(t => this.stock[t.id] > 0 || this.villagers.some(v => v.gear.container === t.id || v.inv[t.id])); }
   drink() { return `water (${this.boils() ? 'boiled' : 'unboiled'})`; }
   // People work out what made them ill, and the whole village grows wary of it.
   poison(v, item, sick) {

@@ -1,4 +1,9 @@
 [
+  { "version": "1.0.19", "items": [
+    "Villages with clay pots work out how to make water safe much sooner. Heating it in a pot now counts, whatever else they put in.",
+    "Pots that villagers carry count too, not only those in the stores, and a village always keeps at least one.",
+    "Tell your villagers to boil or heat water, and the best thinker who hears you does it next."
+  ] },
   { "version": "1.0.18", "items": [
     "The main menu has a new, moving scene: a camp by the sea that goes from sunset through the night and back to day.",
     "Villagers can spot the other island's fire across the water, as smoke by day or a glow by night. It makes them want a boat, and it shows on the map.",

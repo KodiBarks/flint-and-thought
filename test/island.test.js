@@ -6,7 +6,7 @@ import { might, through, shoot } from '../src/arms.js';
 import { steal, loot, brawl, foe, deeds, hearing, sentence, penalties, usual, shunned, penance } from '../src/crime.js';
 import { migrate, reason, canMove, meetAcross, abroad, settler } from '../src/moving.js';
 import { declare, decide, statecraft, muster, relations, peace, vex } from '../src/war.js';
-import { heard } from '../src/voice.js';
+import { heard, speak } from '../src/voice.js';
 import { PROVIDERS } from '../src/providers.js';
 import { influence, gifts } from '../src/influence.js';
 import { leadFor, spend, recall } from '../src/leads.js';
@@ -514,6 +514,25 @@ test('a fire and a clay pot let a village boil water, which ends water fever', (
   s.buildBoard(); assert.ok(!s.board.some(j => j.recipe === 'boiled water'));
   // Lose the last pot and the river is risky again.
   s.stock['clay pot'] = 0; for (const o of s.villagers) { o.gear = {}; o.inv = {}; } assert.ok(!s.boils() && fevers() > 5);
+});
+
+test('a village with pots works out boiling, whatever else it puts in, and does it when told to', async () => {
+  const mk = () => { const s = new Sim({ seed: 9 }); s.known.push('campfire', 'clay pot', 'waterskin'); s.place('campfire'); s.structures.at(-1).fuel = 100; s.tickNo = 60; s.add('clay', 10); s.add('stick', 20); for (const o of s.villagers) o.gear.container = 'waterskin'; return s; };
+  const s = mk(), v = s.villagers.find(v => v.age >= 18), filter = (process, ingredients) => s.judge(idea('sand filter', process, ingredients, 'to clean water'), 'boiled water');
+  // No pot anywhere: the idea waits for one, and making one is wanted.
+  s.buildBoard(); assert.equal(filter('heat', { water: 2, sand: 2, salt: 4 }).lacks, 'tool'); assert.ok(s.board.some(j => j.recipe === 'clay pot'));
+  // One that somebody carries about will do, and heated water has boiled whatever is in it. Unheated, it has not.
+  v.gear.container = 'clay pot'; assert.equal(filter('heat', { water: 2, sand: 2, salt: 4 }).recipe?.id, 'boiled water'); assert.ok(!filter('mix', { water: 2, sand: 2 }).recipe); assert.ok(!filter('heat', { sand: 2, salt: 2 }).recipe);
+  // Told to boil it, the next idea is just that, even from an AI that would rather do something else.
+  speak(s, 'all', 'do not boil the water'); assert.ok(!s.leads?.length); speak(s, 'all', 'you have clay pots, use them to heat water, then it is safe to drink');
+  const w = s.v(s.leads[0].by), lead = leadFor(s, w, true); assert.equal(lead.target, 'boiled water');
+  const bad = { name: 'berry water', purpose: 'clean water', process: 'mix', ingredients: { water: 2, berries: 2 } }, m = new Mind({ json: async () => bad }, s), ask = { vid: w.id, puzzle: { id: 'boiled water', text: 'x', lead } };
+  w.job = 'invent'; await assert.rejects(m.invent(ask), e => /must be heat/.test(e.ignored)); await m.invent({ ...ask, tries: 1, ignored: 'x' });
+  assert.equal(s.judge(w.idea, 'boiled water').recipe?.id, 'boiled water');
+  // Once they know that heat is the way, a later hint does not make them forget it.
+  const t = mk(), u = t.villagers.find(v => v.age >= 18); t.fails['boiled water'] = 3; t.stock['clay pot'] = 1;
+  const fail = (process, ingredients) => t.runExperiment(u, { id: 1, by: u.id, byName: u.name, idea: idea('boiled water', process, ingredients, 'safe water'), puzzle: 'boiled water', problem: 'x' });
+  fail('mix', { water: 2 }); assert.equal(t.leads[0].process, 'heat'); fail('mix', { water: 2, sand: 1, salt: 1, clay: 1 }); assert.equal(t.leads[0].process, 'heat');
 });
 
 test('nobody keeps building tents for a family that no tent can hold', async () => {

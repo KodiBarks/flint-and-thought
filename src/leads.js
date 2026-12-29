@@ -14,6 +14,8 @@ export function learn(sim, v, e, out) {
     id: r.id, by: v?.id ?? e.by, tick: sim.tickNo, tries: old?.tries || 0, hint: out.near, lacks: out.lacks, idea: { name, process, ingredients },
     // Every way of working it that has already been ruled out, so that none is tried twice.
     wrong: out.lacks === 'process' ? [...new Set([...(old?.wrong || []), process])] : [],
+    // Once it is known how the thing has to be worked, later hints don't make them forget it.
+    process: old?.process || (out.named ? r.process : undefined),
     named: !!out.named, need: out.need, keep: have.filter(i => r.needs.some(n => n.any.includes(i))),
   };
   sim.leads = [...sim.leads.filter(l => l.id !== r.id), lead].slice(-6);
@@ -39,18 +41,19 @@ function first(sim, l, ready) {
   const n = r.needs.find(n => !n.any.some(a => sim.accessible(a)));
   return n ? pick(x => n.any.includes(x.id)) || pick(x => n.any.some(i => RAW[i]?.cap && x.caps?.[RAW[i].cap])) : null;
 }
-export const told = l => `Last time we tried to ${l.idea.process} ${Object.keys(l.idea.ingredients).join(' + ')} for "${l.idea.name}", and learned this: ${l.hint}.`;
+export const told = l => l.voice ? `A voice from the sky told us how: “${l.voice}”. So ${l.hint}.` : `Last time we tried to ${l.idea.process} ${Object.keys(l.idea.ingredients).join(' + ')} for "${l.idea.name}", and learned this: ${l.hint}.`;
 
 // What the next idea must do for the hint to have been followed. Says what is wrong, or nothing if it's right.
 export function strays(l, idea, work) {
   if (l.target !== l.id) return '';
   const has = Object.keys(idea.ingredients), lost = l.keep.filter(i => !has.includes(i));
+  if (l.process && !work(l.process, idea.process)) return `the process must be ${l.process}`;
   if (l.lacks === 'ingredient' && l.need?.length && !l.need.some(i => has.includes(i))) return `it must use ${l.need.join(' or ')}`;
   if (l.lacks === 'process') {
     if (l.named ? !work(RECIPES[l.id].process, idea.process) : l.wrong.some(p => work(p, idea.process))) return l.named ? `the process must be ${RECIPES[l.id].process}` : `the process must not be ${l.wrong.join(' or ')}`;
   }
   if (l.lacks === 'fewer' && has.length >= Object.keys(l.idea.ingredients).length) return 'it must use fewer materials';
-  return ['ingredient', 'process'].includes(l.lacks) && lost.length ? `it must still use ${lost.join(' and ')}` : '';
+  return ['ingredient', 'process', 'fewer'].includes(l.lacks) && lost.length ? `it must still use ${lost.join(' and ')}` : '';
 }
 // If the hint is ignored again, they do as it says with what they had last time.
 export function heed(l, idea, work, processes) {
@@ -58,7 +61,15 @@ export function heed(l, idea, work, processes) {
   if (l.lacks === 'fewer') out.ingredients = Object.fromEntries(l.keep.map(i => [i, was[i]]));
   if (l.lacks === 'ingredient') out.ingredients = { ...Object.fromEntries(l.keep.map(i => [i, was[i]])), [l.need[0]]: idea.ingredients[l.need[0]] || 2 };
   if (l.lacks === 'process') out.process = l.named ? RECIPES[l.id].process : l.wrong.some(p => work(p, idea.process)) ? processes.find(p => !l.wrong.some(w => work(w, p))) || idea.process : idea.process;
+  if (l.process) out.process = l.process;
   return Object.keys(out.ingredients).length ? out : idea;
+}
+// Told by the player to boil water, they do just that, if they have what it takes. Whoever hears it takes it up next.
+const BOIL = /\b(boil|heat|warm|cook)\w*\b.*\bwater\b|\bwater\b.*\b(boil|heat|warm|cook)/i;
+export function instructed(sim, people, text) {
+  if (!BOIL.test(text) || /\b(don.?t|do not|never|stop|without)\b/i.test(text) || !sim.frontier().some(r => r.id === 'boiled water')) return;
+  const v = [...people].filter(v => v.age >= 14 && !v.away && !v.sick).sort((a, b) => b.skills.thinker - a.skills.thinker)[0]; if (!v) return;
+  sim.leads = [...(sim.leads || []).filter(l => l.id !== 'boiled water'), { id: 'boiled water', by: v.id, tick: sim.tickNo, tries: 0, voice: text, hint: 'the water has to be heated over the fire in a pot', lacks: 'process', process: 'heat', named: true, wrong: [], keep: ['water'], idea: { name: 'boiled water', process: 'heat', ingredients: { water: 2 } } }].slice(-6);
 }
 // A hint that leads nowhere after a good many tries is left alone for a few days.
 export function spend(sim, puzzle) {
