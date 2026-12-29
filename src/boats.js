@@ -4,6 +4,12 @@ export const BOATS = {
   'sailing ship': { cargo: 40, time: 14 },
   canoe: { cargo: 16, time: 26 },
 };
+export const dockOf = sim => sim.structures.find(s => s.type === 'dock') || null;
+// Whoever has a boat sees at once that it needs somewhere to lie. They still have to build it.
+export function wantDock(sim) {
+  const boat = !sim.knows('dock') && sim.port() && Object.keys(BOATS).reverse().find(t => sim.knows(t)); if (!boat) return;
+  sim.grant(sim.villagers.find(v => v.age >= 14 && v.name === sim.discoveries?.[boat]?.by), 'dock', boat, 'sees that boats need a dock to lie at');
+}
 export function bestBoat(sim) {
   const type = Object.keys(BOATS).find(t => sim.has(t) && (!BOATS[t].fuel || sim.stock[BOATS[t].fuel] > 0));
   return type ? { type, ...BOATS[type] } : null;

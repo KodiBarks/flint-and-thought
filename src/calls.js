@@ -7,4 +7,4 @@ export function needs(sim, v, a) {   // something planned, or a job being seen t
   const j = a.def || a, kind = a.kind === 'job' ? j.kind : a.kind, key = a.job || a.key || '';
   return mark(sim.aiOn && (kind === 'talk' ? chat(v, sim.v(a.who)) : kind === 'invent' || kind === 'voyage' || key === 'invent' || key === 'voyage' || (kind === 'test' && untested(sim, j.exp))));
 }
-export const needsNow = (sim, v) => mark(sim.aiOn && v.steps.some(s => s.do === 'talk' ? chat(v, sim.v(s.who)) : s.do === 'ponder' || s.do === 'barter' || (s.do === 'test' && untested(sim, s.exp))));
+export const needsNow = (sim, v) => mark(sim.aiOn && v.steps[0]?.do !== 'pet' && v.steps.some(s => s.do === 'talk' ? chat(v, sim.v(s.who)) : s.do === 'ponder' || s.do === 'barter' || (s.do === 'test' && untested(sim, s.exp))));

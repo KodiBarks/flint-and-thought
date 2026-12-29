@@ -20,6 +20,64 @@ const Sound = (() => {
   }
   const notes = (c, out, t, list, gap, how = {}) => list.forEach((f, i) => { tone(c, out, t + i * gap, { f, long: 0.7, top: 0.16, type: 'triangle', ...how }); tone(c, out, t + i * gap, { f: f * 2, long: 0.4, top: 0.04, ...how, type: 'sine' }); });
 
+  // Animals. Each call is worked out sample by sample, the way a throat makes it: vocal cords buzz at a pitch that moves,
+  // breath hisses through them, and the shape of the mouth, which opens and closes, lets some frequencies ring.
+  // Everything written as [when, value] pairs runs from 0, the start of a syllable, to 1, its end.
+  const along = (list, u) => { if (typeof list === 'number') return list; let i = 1; while (i < list.length - 1 && list[i][0] < u) i++; const [a, x] = list[i - 1], [b, y] = list[i], k = Math.max(0, Math.min(1, (u - a) / (b - a))); return x + (y - x) * k * k * (3 - 2 * k); };
+  const some = l => l[Math.floor(Math.random() * l.length)];
+  // at, long: seconds. f: pitch. a: loudness. mouth: what rings, as [frequency, width, strength]. breath: how much is hiss.
+  // shake: [times a second, of loudness, of pitch]. rough: how uneven one buzz is from the next. dull: where the buzz loses its edge.
+  function syllable(out, rate, { at = 0, long, f, a, mouth, breath = 0.1, shake = [0, 0, 0], rough = 0, dull = 2500 }) {
+    const from = Math.floor(at * rate), n = Math.min(out.length - from, Math.floor(long * rate)), rings = mouth.map(() => [0, 0, 0, 0]), soft = 1 - Math.exp(-2 * Math.PI * dull / rate);
+    let phase = 0, drift = 0, buzz = 0, uneven = 1, set = [], pitch = 0, loud = 0, hissing = 0, turn = rnd(0, 6);
+    for (let i = 0; i < n; i++) {
+      if (i % 32 === 0) {
+        const u = i / n, sh = Math.sin(turn + 2 * Math.PI * shake[0] * i / rate); drift += (rnd(-1, 1) - drift) * 0.08;
+        pitch = along(f, u) * (1 + shake[2] * sh + drift * 0.05); loud = along(a, u) * (1 - shake[1] * (0.5 - 0.5 * sh)); hissing = along(breath, u);
+        set = mouth.map(([hz, width, strength]) => { const w = 2 * Math.PI * Math.min(along(hz, u), rate * 0.45) / rate, al = Math.sin(w) * width / (2 * along(hz, u)), k = 1 + al; return [al / k, -2 * Math.cos(w) / k, (1 - al) / k, strength]; });
+      }
+      const d = pitch / rate; phase += d; if (phase >= 1) { phase -= 1; uneven = 1 - rough * Math.random(); }
+      // A sawtooth with its corner rounded off, so that high calls don't whistle.
+      let saw = 2 * phase - 1; if (phase < d) { const x = phase / d; saw -= x + x - x * x - 1; } else if (phase > 1 - d) { const x = (phase - 1) / d; saw -= x * x + x + x + 1; }
+      buzz += (saw * uneven - buzz) * soft;
+      const x = buzz * (1 - hissing) + rnd(-1, 1) * hissing * (0.45 + 0.55 * (1 - phase)); let y = 0;
+      for (let j = 0; j < set.length; j++) { const [b0, a1, a2, strength] = set[j], r = rings[j], v = b0 * (x - r[1]) - a1 * r[2] - a2 * r[3]; r[1] = r[0]; r[0] = x; r[3] = r[2]; r[2] = v; y += (j % 2 ? -v : v) * strength; }
+      out[from + i] += y * loud * Math.min(1, i / 60, (n - i) / 200);
+    }
+  }
+  // p: how high this one's voice is, z: how small its mouth is.
+  const THROATS = {
+    // Woof: the mouth snaps open and shut on a short harsh burst.
+    dog: (p, z) => { const l = [], n = some([1, 2, 2, 3]); let at = 0; for (let i = 0; i < n; i++) { const long = rnd(0.15, 0.19), f = p * rnd(0.94, 1.06); l.push({ at, long, f: [[0, 260 * f], [0.28, 520 * f], [1, 210 * f]], a: [[0, 0], [0.12, 1], [0.45, 0.8], [1, 0]], mouth: [[[[0, 420 * z], [0.35, 950 * z], [1, 480 * z]], 220, 1], [[[0, 1000 * z], [0.35, 1750 * z], [1, 1000 * z]], 320, 0.75], [2900 * z, 600, 0.3]], breath: [[0, 0.5], [0.3, 0.22], [1, 0.5]], rough: 0.55, dull: 2600 }); at += long + rnd(0.13, 0.24); } return l; },
+    // Mi-a-ow: closed, wide open, then rounding off.
+    cat: (p, z) => [{ long: rnd(0.65, 0.95), f: [[0, 480 * p], [0.35, 720 * p], [0.6, 680 * p], [1, 400 * p]], a: [[0, 0], [0.12, 0.35], [0.4, 1], [0.7, 0.7], [1, 0]], mouth: [[[[0, 380 * z], [0.2, 550 * z], [0.45, 1150 * z], [1, 560 * z]], 160, 1], [[[0, 2500 * z], [0.2, 2600 * z], [0.5, 1900 * z], [1, 1000 * z]], 220, 0.8], [3700 * z, 420, 0.35]], breath: 0.06, shake: [6, 0.05, 0.012], rough: 0.06, dull: 3500 }],
+    // Baa: a low, nasal voice that shakes.
+    sheep: (p, z) => [{ long: rnd(0.8, 1.15), f: [[0, 150 * p], [0.2, 185 * p], [0.7, 170 * p], [1, 135 * p]], a: [[0, 0], [0.1, 0.45], [0.22, 1], [0.75, 0.8], [1, 0]], mouth: [[[[0, 300 * z], [0.18, 720 * z], [1, 640 * z]], 130, 1], [[[0, 1200 * z], [0.18, 1750 * z], [1, 1600 * z]], 180, 0.8], [2700 * z, 260, 0.5]], breath: 0.12, shake: [rnd(8, 10), 0.6, 0.05], rough: 0.3, dull: 2600 }],
+    // Meh-eh-eh: higher and sharper than a sheep, with a quicker shake.
+    goat: (p, z) => [{ long: rnd(0.6, 0.9), f: [[0, 290 * p], [0.2, 370 * p], [0.7, 345 * p], [1, 260 * p]], a: [[0, 0], [0.08, 0.7], [0.2, 1], [0.7, 0.85], [1, 0]], mouth: [[[[0, 420 * z], [0.15, 900 * z], [1, 800 * z]], 150, 1], [[[0, 1500 * z], [0.15, 2050 * z], [1, 1900 * z]], 200, 0.95], [3200 * z, 300, 0.55]], breath: 0.1, shake: [rnd(13, 16), 0.72, 0.07], rough: 0.25, dull: 3600 }],
+    // Grunts so low that every buzz can be heard, with a wet snort in the nose.
+    boar: (p, z) => { const l = [], n = some([2, 3, 3, 4]); let at = 0; for (let i = 0; i < n; i++) { const long = rnd(0.14, 0.24), f = p * rnd(0.9, 1.12); l.push({ at, long, f: [[0, 62 * f], [0.35, 88 * f], [1, 55 * f]], a: [[0, 0], [0.2, 1], [0.6, 0.75], [1, 0]], mouth: [[[[0, 320 * z], [0.4, 520 * z], [1, 340 * z]], 170, 1], [[[0, 950 * z], [0.4, 1250 * z], [1, 900 * z]], 260, 0.6], [2300 * z, 500, 0.25]], breath: [[0, 0.55], [0.4, 0.3], [1, 0.6]], rough: 0.6, dull: 1500 }); at += long + rnd(0.07, 0.18); } return l; },
+    // Buk, buk, buk, ba-gawk.
+    fowl: (p, z) => { const l = [], n = some([2, 3, 4]), cluck = (at, long, f, a) => ({ at, long, f, a, mouth: [[1050 * z, 260, 1], [2300 * z, 420, 0.6], [3900 * z, 700, 0.25]], breath: 0.16, rough: 0.35, dull: 3200 }); let at = 0; for (let i = 0; i < n; i++) { const f = p * rnd(0.93, 1.08); l.push(cluck(at, 0.065, [[0, 430 * f], [0.3, 520 * f], [1, 300 * f]], [[0, 0], [0.15, 0.6], [1, 0]])); at += rnd(0.17, 0.25); } if (Math.random() < 0.65) { l.push(cluck(at, 0.07, [[0, 420 * p], [1, 520 * p]], [[0, 0], [0.2, 0.6], [1, 0.1]])); l.push(cluck(at + 0.085, rnd(0.3, 0.42), [[0, 560 * p], [0.18, 980 * p], [0.6, 860 * p], [1, 520 * p]], [[0, 0], [0.12, 1], [0.6, 0.75], [1, 0]])); } return l; },
+    // A whinny: a scream that shakes its way down into a chuckle. Now and then only a snort through loose lips.
+    horse: (p, z) => {
+      if (Math.random() < 0.3) return [{ long: rnd(0.7, 0.95), f: 26, a: [[0, 0], [0.08, 1], [0.5, 0.6], [1, 0]], mouth: [[550 * z, 420, 1], [1500 * z, 900, 0.7], [3300 * z, 1500, 0.35]], breath: 0.93, shake: [rnd(20, 26), 0.92, 0], dull: 900 }];
+      const long = rnd(1.15, 1.5), rate = rnd(10, 12.5), l = [{ long, f: [[0, 520 * p], [0.12, 1020 * p], [0.4, 900 * p], [1, 430 * p]], a: [[0, 0], [0.08, 0.8], [0.3, 1], [0.8, 0.7], [1, 0.2]], mouth: [[[[0, 700 * z], [0.15, 1150 * z], [1, 750 * z]], 260, 1], [[[0, 1700 * z], [0.15, 2500 * z], [1, 1700 * z]], 380, 0.7], [3700 * z, 600, 0.35]], breath: [[0, 0.12], [0.6, 0.18], [1, 0.4]], shake: [rate, 0.55, 0.09], rough: 0.25, dull: 3400 }];
+      for (let i = 0; i < 4; i++) l.push({ at: long + 0.01 + i * 0.105, long: 0.085, f: [[0, (300 - i * 38) * p], [1, (225 - i * 30) * p]], a: [[0, 0], [0.3, 0.55 - i * 0.1], [1, 0]], mouth: [[620 * z, 200, 1], [1500 * z, 320, 0.45]], breath: 0.4, rough: 0.4, dull: 1500 }); return l;
+    },
+    // A short nasal bleat.
+    deer: (p, z) => [{ long: rnd(0.35, 0.5), f: [[0, 430 * p], [0.25, 560 * p], [1, 370 * p]], a: [[0, 0], [0.15, 1], [0.6, 0.7], [1, 0]], mouth: [[[[0, 550 * z], [0.3, 950 * z], [1, 700 * z]], 150, 1], [[[0, 1500 * z], [0.3, 2150 * z], [1, 1700 * z]], 220, 0.7], [3300 * z, 380, 0.3]], breath: 0.12, shake: [9, 0.12, 0.02], rough: 0.2, dull: 2800 }],
+  };
+  // One animal's call as samples. The same animal always has the same voice, though it never says quite the same thing twice.
+  function call(kind, rate, id = Math.floor(rnd(0, 99))) {
+    const l = THROATS[kind](0.88 + (id * 37 % 25) / 100, 0.93 + (id * 53 % 15) / 100), out = new Float32Array(Math.ceil((Math.max(...l.map(s => (s.at || 0) + s.long)) + 0.02) * rate));
+    for (const s of l) syllable(out, rate, s);
+    // Every kind comes out as loud as the next: by how loud its loudest twentieth of a second is, without ever clipping.
+    const w = Math.floor(rate / 20); let peak = 0, most = 0; for (let i = 0; i < out.length; i += w) { let e = 0, m = 0; for (let j = i; j < i + w && j < out.length; j++) { e += out[j] * out[j]; m = Math.max(m, Math.abs(out[j])); } most = Math.max(most, Math.sqrt(e / w)); peak = Math.max(peak, m); }
+    const k = Math.min(0.24 / most, 0.85 / peak); for (let i = 0; i < out.length; i++) out[i] *= k; return out;
+  }
+  function cry(c, out, t, kind, who) { const d = call(kind, c.sampleRate, who?.id), b = c.createBuffer(1, d.length, c.sampleRate), s = c.createBufferSource(); b.getChannelData(0).set(d); s.buffer = b; s.connect(out); s.start(t); }
+
   // Each one plays itself into `out` from time `t`.
   const EFFECTS = {
     // people at work
@@ -33,14 +91,8 @@ const Sound = (() => {
     splash: (c, o, t) => { puff(c, o, t, { f: 1800, to: 600, q: 0.6, long: 0.35, top: 0.35, rise: 0.02 }); for (let i = 0; i < 3; i++) { const f = rnd(500, 900); tone(c, o, t + 0.15 + i * 0.09, { f, to: f * 1.7, long: 0.07, top: 0.1 }); } },
     song: (c, o, t) => { const s = [392, 440, 523, 587, 659, 784]; let i = Math.floor(rnd(1, 5)); for (let k = 0; k < 5; k++) { tone(c, o, t + k * 0.26, { f: s[i], long: 0.34, top: 0.14, rise: 0.04, wobble: 5 }); i = Math.max(0, Math.min(5, i + (Math.random() < 0.5 ? -1 : 1))); } },
     // animals
-    dog: (c, o, t) => { const f = rnd(330, 470), n = Math.random() < 0.4 ? 1 : 2; for (let i = 0; i < n; i++) { tone(c, o, t + i * 0.24, { f: f * 1.35, to: f * 0.7, long: 0.12, top: 1.1, type: 'sawtooth', pass: 950, q: 1.3, rise: 0.012 }); puff(c, o, t + i * 0.24, { f: 1100, to: 600, q: 1.2, long: 0.09, top: 0.22 }); } },
-    cat: (c, o, t) => { const f = rnd(520, 680), g = swell(c, o, t, 0.5, 0.55, 0.09), p = c.createBiquadFilter(), s = c.createOscillator(); p.type = 'bandpass'; p.Q.value = 2.2; p.frequency.setValueAtTime(900, t); p.frequency.linearRampToValueAtTime(2100, t + 0.22); p.frequency.linearRampToValueAtTime(900, t + 0.6); s.type = 'sawtooth'; s.frequency.setValueAtTime(f, t); s.frequency.linearRampToValueAtTime(f * 1.3, t + 0.2); s.frequency.linearRampToValueAtTime(f * 0.85, t + 0.62); s.connect(p).connect(g); s.start(t); s.stop(t + 0.7); },
-    sheep: (c, o, t) => { const f = rnd(270, 330); tone(c, o, t, { f, to: f * 0.88, long: 0.6, top: 0.7, type: 'sawtooth', pass: 1000, q: 1.2, wobble: 26, rate: 9, rise: 0.05 }); },
-    goat: (c, o, t) => { const f = rnd(400, 480); tone(c, o, t, { f, to: f * 0.85, long: 0.48, top: 0.7, type: 'sawtooth', pass: 1400, q: 1.4, wobble: 45, rate: 13, rise: 0.03 }); },
-    boar: (c, o, t) => { for (const d of [0, 0.2]) { tone(c, o, t + d, { f: rnd(85, 110), long: 0.13, top: 0.9, type: 'sawtooth', pass: 380, q: 1, wobble: 18, rate: 32, rise: 0.02 }); puff(c, o, t + d, { f: 500, q: 1, long: 0.12, top: 0.18, rise: 0.02 }); } },
-    fowl: (c, o, t) => { for (const [d, k] of [[0, 1], [0.17, 1], [0.34, 1.5]]) { const f = rnd(560, 620) * k; tone(c, o, t + d, { f, to: f * 0.75, long: k > 1 ? 0.2 : 0.07, top: 0.4, type: 'sawtooth', pass: 1500, q: 1.6 }); } },
-    horse: (c, o, t) => { tone(c, o, t, { f: 1050, to: 420, long: 0.8, top: 0.6, type: 'sawtooth', pass: 1500, q: 1.3, wobble: 70, rate: 14, rise: 0.06 }); puff(c, o, t + 0.8, { f: 500, to: 260, q: 0.8, long: 0.3, top: 0.25, rise: 0.03 }); },
-    deer: (c, o, t) => { const f = rnd(560, 640); tone(c, o, t, { f, to: f * 0.72, long: 0.32, top: 0.55, type: 'sawtooth', pass: 1200, q: 1.8, wobble: 14, rate: 11, rise: 0.04 }); },
+    mouse: (c, o, t) => { for (let i = 0, d = 0; i < some([2, 3, 4]); i++, d += rnd(0.08, 0.14)) { const f = rnd(3600, 4600); tone(c, o, t + d, { f, to: f * rnd(1.1, 1.3), long: 0.06, top: 0.14, type: 'sine' }); } },
+    ...Object.fromEntries(Object.keys(THROATS).map(kind => [kind, (c, o, t, who) => cry(c, o, t, kind, who)])),
     // people: a few wordless syllables in a voice of their own, or a snore
     voice: (c, o, t, who = {}) => {
       const id = who.id || 0, own = 0.88 + (id * 37 % 25) / 100, f = own * (who.age < 5 ? 420 : who.age < 14 ? 310 : who.sex === 'm' ? 125 : 215), small = who.age < 14 ? 1.35 : who.sex === 'm' ? 1 : 1.17;
@@ -73,7 +125,7 @@ const Sound = (() => {
     [/^(Cooking|Preserving)|grilled food|roast/i, 'sizzle'], [/^(Making|Experimenting)/i, 'tap'], [/^Entertaining/i, 'song'],
   ];
   const work = doing => WORK.find(([r]) => r.test(doing))?.[1] || null;
-  const CALLS = { dog: 1, cat: 0.8, sheep: 0.7, goat: 0.7, fowl: 0.8, boar: 0.4, horse: 0.4 };   // how readily each one makes itself heard
+  const CALLS = { dog: 1, cat: 0.8, sheep: 0.7, goat: 0.7, fowl: 0.8, boar: 0.4, horse: 0.4, deer: 0.2 };   // how readily each one makes itself heard
   const NEWS = { discovery: 'discovery', era: 'era', birth: 'birth', death: 'death', love: 'love', contact: 'contact', war: 'war', strife: 'strife', crime: 'strife', peace: 'love' };
 
   // ── how loud, kept in a cookie because the desktop game has a new address each time it starts
@@ -118,10 +170,10 @@ const Sound = (() => {
     if (see.still) return;   // time is standing still, so nobody is working
     const busy = see.people.filter(p => work(p.doing)), pick = l => l[Math.floor(Math.random() * l.length)];
     if (busy.length && due('work', 0.7, 2.4 / Math.min(2, 0.6 + busy.length / 8))) { const p = pick(busy); play(work(p.doing), { gain: 0.5 * p.near, pan: p.pan }); }
-    if (see.animals.length && due('animal', 4, 13)) { const a = pick(see.animals); if (Math.random() < (CALLS[a.kind] || 0)) play(a.kind, { gain: 0.35 * a.near, pan: a.pan }); }
+    if (see.animals.length && due('animal', 4, 13)) { const a = pick(see.animals); if (Math.random() < (CALLS[a.kind] || 0)) play(a.kind, { gain: 0.35 * a.near, pan: a.pan, who: a }); }
   }
   // Something was written in the Chronicle. The most important of several is the one heard.
   function news(entries) { const of = l => l.type === 'animal' ? (/\b(dog|cat)\b/.exec(l.text)?.[1] || (/horse|sheep|goat|boar|fowl/.exec(l.text)?.[0])) : NEWS[l.type], l = entries.filter(of), first = ['era', 'war', 'death', 'birth', 'contact', 'discovery'].map(k => l.find(x => x.type === k)).find(Boolean) || l[0]; if (first && now() - last > 1.5) { last = now(); play(of(first), { gain: 0.6 }); } }
-  return { EFFECTS, NEWS, work, play, answer, hear, news, start, wake, get on() { return on; }, get volume() { return volume; }, set(v) { volume = Math.max(0, Math.min(100, Math.round(v))); on = volume > 0; apply(); }, toggle() { on = !on; if (on && !volume) volume = 50; apply(); return on; }, get running() { return c?.state === 'running'; } };
+  return { EFFECTS, NEWS, call, work, play, answer, hear, news, start, wake, get on() { return on; }, get volume() { return volume; }, set(v) { volume = Math.max(0, Math.min(100, Math.round(v))); on = volume > 0; apply(); }, toggle() { on = !on; if (on && !volume) volume = 50; apply(); return on; }, get running() { return c?.state === 'running'; } };
 })();
 if (typeof module !== 'undefined') module.exports = Sound;

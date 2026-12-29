@@ -155,6 +155,8 @@ for (const [season, tints] of Object.entries(FOLIAGE)) for (const type of ['tree
 });
 // Which version of a plant to draw. `pick` is any number that stays the same for that plant.
 const seasonal = (id, season, pick) => { const k = `${season}${pick % (FOLIAGE[season]?.length || 1)} ${id}`; return Object.hasOwn(ART, k) ? k : id; };
+ART.dock = b(0, 14, 24, 9, '#4fa3b5', 2) + bar('M6 9V20M18 9V20', DARK, 2.2) + b(1, 6, 22, 7, WOOD, 1.5) + thin('M5.4 6.5V12.5M9.8 6.5V12.5M14.2 6.5V12.5M18.6 6.5V12.5', INK, .9) + thin('M2 20Q5 18.4 8 20T14 20T20 20', '#c9eef2', 1.2);
+ART['one heart'] = thin('M12 20C5 14.5 3 11.5 3 8.4A4.6 4.6 0 0 1 12 6.6A4.6 4.6 0 0 1 21 8.4C21 11.5 19 14.5 12 20Z', INK, 5) + '<path d="M12 20C5 14.5 3 11.5 3 8.4A4.6 4.6 0 0 1 12 6.6A4.6 4.6 0 0 1 21 8.4C21 11.5 19 14.5 12 20Z" fill="#f0607c"/><path d="M6.6 8.6A2 2 0 0 1 8.4 6.6" stroke="#ffd0d8" stroke-width="1.8" stroke-linecap="round" fill="none"/>';
 ART['one z'] = thin('M6 5H18L6 19H18', INK, 6) + thin('M6 5H18L6 19H18', '#8fc3ff', 3.2);
 function wheatMark() { return thin('M12 18V11M12 13 9.5 11M12 13 14.5 11M12 16 9.5 14M12 16 14.5 14', '#b08a35', 1.2); }
 function rockChip() { return p('M8 19 10 14 14 13 16 19Z', '#dedbd0'); }
@@ -442,35 +444,38 @@ const beasties = (() => {
       ear: P('M7.4-12.6C5.2-13 3.8-11.4 3.8-8.8C3.8-7 4.6-6 5.6-6.2C7.2-7 8.4-9.4 8.8-11.6Z'),
       coats: [['#c58a4d', '#94602f', '#a9723a'], ['#4a423e', '#2f2a28', '#a9723a'], ['#ded3bf', '#a08a6c', '#c9bba2'], ['#8b7f76', '#5e554e', '#776c64']],
       body(g, c, id) { g.save(); g.clip(KINDS.dog.trunk); if (id % 4 === 2) { g.fillStyle = '#8a5c36'; g.beginPath(); g.ellipse(-2.6, -3.4, 3.8, 3, .2, 0, 7); g.fill(); } else { g.fillStyle = id % 4 === 1 ? '#b98146' : '#f1e4cb'; g.beginPath(); g.ellipse(6.6, 2, 2.8, 3.6, .3, 0, 7); g.fill(); } g.restore(); },
-      face(g, c, id, tame) { g.save(); g.clip(KINDS.dog.head[1]); g.fillStyle = id % 4 === 1 ? '#b98146' : '#f1e4cb'; g.beginPath(); g.ellipse(14.4, -6.8, 4, 2.3, .2, 0, 7); g.fill(); g.restore(); tint(g, KINDS.dog.ear, c[1]); dot(g, 15.7, -9, 1.05, '#231d1b'); rod(g, INK, .7, [12.2, -7.2, 14.6, -7]); eye(g, 10.8, -10.2); if (tame) band(g, [4.6, -5.8, 9.6, -3.8]); } },
-    cat: { foot: 8.4, legs: [-4.4, 3.8], thick: 1.8, pivot: [4.4, -2], down: .6, wide: 7, wag: [-6, -1.8, .16, 420],
+      face(g, c, id, tame, asleep) { g.save(); g.clip(KINDS.dog.head[1]); g.fillStyle = id % 4 === 1 ? '#b98146' : '#f1e4cb'; g.beginPath(); g.ellipse(14.4, -6.8, 4, 2.3, .2, 0, 7); g.fill(); g.restore(); tint(g, KINDS.dog.ear, c[1]); dot(g, 15.7, -9, 1.05, '#231d1b'); rod(g, INK, .7, [12.2, -7.2, 14.6, -7]); if (asleep) rod(g, INK, .9, [9.8, -10.2, 10.8, -9.7, 11.8, -10.2]); else eye(g, 10.8, -10.2); if (tame) band(g, [4.6, -5.8, 9.6, -3.8]); } },
+    cat: { lie: [1.4, 5], foot: 8.4, legs: [-4.4, 3.8], thick: 1.8, pivot: [4.4, -2], down: .6, wide: 7, wag: [-6, -1.8, .16, 420],
       trunk: P('M-6.6-.8C-6.8-3.8-4.6-4.6-2-4.4C.8-4.4 2.8-4.6 4.6-4.6C6.8-4.2 7-1.4 6.2 .8C5 2.8 3 2.6 .6 2.4C-1.8 2.3-3.4 2.4-4.8 2.6C-6.4 2.2-6.6 .8-6.6-.8Z'),
       tail: P('M-5.4-3.4C-7.6-4.6-8-7-7.4-9.4C-7-11.4-7.8-12.6-9.2-13.2C-10.2-12.6-9.8-11.6-9.8-10C-10.4-6.4-9.8-2.6-6.4-.6Z'),
       head: [P('M4.4-11.4L4.6-14.6L7.4-12.6Z'), P('M9-12.6L11.6-14.4L11.8-11Z'), P('M3.4-8.6C3.2-11.4 5.4-13 8.2-12.9C11-12.8 12.8-11 12.7-8.8C12.7-6.2 10.6-4.6 8-4.6C5.4-4.6 3.5-6 3.4-8.6Z'), P('M3-3.4C3.6-5 4.2-6 5-6.6L9-5.4C8.6-3.4 8-2 7-.8C5.2-.6 3.4-1.4 3-3.4Z')],
       ear: P('M5.2-12L5.1-13.6L6.6-12.6Z'),
       coats: [['#d98f45', '#ab6527', '#c47d38'], ['#3b3735', '#262322', '#322e2c'], ['#9a948c', '#67615a', '#87817a'], ['#f1ebdf', '#c9bfad', '#ddd4c3']],
       body(g, c, id) { g.save(); g.clip(KINDS.cat.trunk); if (id % 4 === 3) { g.fillStyle = '#c47d38'; g.beginPath(); g.ellipse(-3, -3.4, 3, 2.6, 0, 0, 7); g.fill(); g.fillStyle = '#3b3735'; g.beginPath(); g.ellipse(2.4, -4, 2.2, 2, 0, 0, 7); g.fill(); } else if (id % 4 !== 1) for (const x of [-4.4, -2, .4, 2.8]) rod(g, c[1], 1, [x, -5, x - .7, -1.6]); g.restore(); },
-      face(g, c, id, tame) { if (id % 4 === 0 || id % 4 === 2) { for (const x of [6.6, 8.1, 9.6]) rod(g, c[1], .8, [x, -12.4, x + .1, -10.9]); } tint(g, KINDS.cat.ear, '#e6a59b'); g.fillStyle = '#fbf6ea'; g.beginPath(); g.ellipse(9.4, -6.8, 2.2, 1.4, 0, 0, 7); g.fill(); for (const x of [6.9, 10.7]) { dot(g, x, -9, 1.05, '#b8c94a'); g.fillStyle = INK; g.beginPath(); g.ellipse(x, -9, .4, .95, 0, 0, 7); g.fill(); } dot(g, 9.4, -7.5, .55, '#c9696a'); rod(g, INK, .4, [11.2, -7, 14.2, -7.6]); rod(g, INK, .4, [11.2, -6.4, 14, -6]); rod(g, INK, .4, [7.4, -6.8, 4.6, -6.6]); if (tame) band(g, [5, -4.7, 8.8, -4]); } },
+      face(g, c, id, tame, asleep) { if (id % 4 === 0 || id % 4 === 2) { for (const x of [6.6, 8.1, 9.6]) rod(g, c[1], .8, [x, -12.4, x + .1, -10.9]); } tint(g, KINDS.cat.ear, '#e6a59b'); g.fillStyle = '#fbf6ea'; g.beginPath(); g.ellipse(9.4, -6.8, 2.2, 1.4, 0, 0, 7); g.fill(); for (const x of [6.9, 10.7]) { if (asleep) { rod(g, INK, .8, [x - 1, -9.2, x, -8.7, x + 1, -9.2]); continue; } dot(g, x, -9, 1.05, '#b8c94a'); g.fillStyle = INK; g.beginPath(); g.ellipse(x, -9, .4, .95, 0, 0, 7); g.fill(); } dot(g, 9.4, -7.5, .55, '#c9696a'); rod(g, INK, .4, [11.2, -7, 14.2, -7.6]); rod(g, INK, .4, [11.2, -6.4, 14, -6]); rod(g, INK, .4, [7.4, -6.8, 4.6, -6.6]); if (tame) band(g, [5, -4.7, 8.8, -4]); } },
   };
   // A pet wears a strip of dyed cord round its neck.
   const band = (g, l) => { rod(g, INK, 2.6, l); rod(g, '#cf3f35', 1.5, l); dot(g, l[2] - .4, l[3] + 1.2, .9, '#e8c25a'); };
-  function quad(g, k, { id = 0, gait = null, graze = 0, now = 0, tame = 0 } = {}) {
+  function quad(g, k, { id = 0, gait = null, graze = 0, now = 0, tame = 0, asleep = false } = {}) {
     const c = k.coats[id % k.coats.length], trot = gait != null; g.lineCap = g.lineJoin = 'round';
     g.fillStyle = '#0003'; g.beginPath(); g.ellipse(0, k.foot + .4, k.wide, 2.2, 0, 0, 7); g.fill();
     if (trot) g.translate(0, -Math.abs(Math.sin(gait)) * .6);
+    // Asleep, they lie on their belly with their legs tucked forward and their chin on the ground, breathing slowly.
+    if (asleep) { g.translate(0, k.foot - 4.2); g.scale(1, 1 + Math.sin(now / 900 + id) * .025); graze = 1.12; }
     const leg = (x, phase, far) => {
+      if (asleep) { const y = far ? 2.2 : 3.2, to = x + 5.4; rod(g, INK, k.thick + 1.5, [x, 1.6, x + 1.4, y, to, y]); rod(g, far ? c[1] : c[2], k.thick, [x, 1.6, x + 1.4, y, to, y]); return; }
       const a = trot ? Math.sin(gait + phase) : 0, up = trot ? Math.max(0, Math.cos(gait + phase)) : 0, ky = k.foot * .6, kx = x + a * 1.3 + up * .6, fx = x + a * 2.8 - up, fy = k.foot - .5 - up * 1.8;
       rod(g, INK, k.thick + 1.7, [x, 2, kx, ky]); rod(g, INK, k.thick + 1.1, [kx, ky, fx, fy]); rod(g, far ? c[1] : c[3] || c[0], k.thick, [x, 2, kx, ky]); rod(g, far ? c[1] : c[2], k.thick - .6, [kx, ky, fx, fy]); rod(g, '#2a211c', k.thick - .4, [fx, fy, fx + .5, fy]);
     }, [hind, fore] = k.legs;
     leg(hind + 1.9, 0, true); leg(fore - 1.9, Math.PI, true); leg(hind, Math.PI, false); leg(fore, 0, false);
-    const bow = () => { g.save(); g.translate(...k.pivot); g.rotate(graze * k.down); g.translate(-k.pivot[0], -k.pivot[1]); }, headFirst = k === KINDS.boar;
+    const bow = () => { g.save(); if (asleep && k.lie) { g.translate(...k.lie); return; } g.translate(...k.pivot); g.rotate(graze * k.down); g.translate(-k.pivot[0], -k.pivot[1]); }, headFirst = k === KINDS.boar;
     if (headFirst) k.under(g, c, id);
-    const tail = paint => { if (!k.tail) return; g.save(); if (k.wag) { const [x, y, much, slow] = k.wag; g.translate(x, y); g.rotate(Math.sin(now / slow + id) * much * (tame || slow > 200 ? 1 : .3)); g.translate(-x, -y); } paint(); g.restore(); };
+    const tail = paint => { if (!k.tail) return; g.save(); if (k.wag) { const [x, y, much, slow] = k.wag; g.translate(x, y); g.rotate(asleep ? -.9 : Math.sin(now / slow + id) * much * (tame || slow > 200 ? 1 : .3)); g.translate(-x, -y); } paint(); g.restore(); };
     tail(() => inked(g, [k.tail])); inked(g, [k.trunk]);
     bow(); if (k.under && !headFirst) k.under(g, c, id); inked(g, [k.ear, ...k.head]); g.restore();
     tail(() => tint(g, k.tail, c[0])); tint(g, k.trunk, c[0]);
     g.save(); g.clip(k.trunk); g.globalAlpha = .3; g.fillStyle = c[1]; g.beginPath(); g.ellipse(-.5, 5.4, 9, 3, 0, 0, 7); g.fill(); g.restore();
-    k.body?.(g, c, id); bow(); for (const p of k.head) tint(g, p, c[3] || c[0]); tint(g, k.ear, c[3] || c[1]); k.face(g, c, id, tame); g.restore();
+    k.body?.(g, c, id); bow(); for (const p of k.head) tint(g, p, c[3] || c[0]); tint(g, k.ear, c[3] || c[1]); k.face(g, c, id, tame, asleep); g.restore();
   }
   // Hens and the odd cock, which has a taller tail.
   const HEN = P('M-6.4-2.4C-4.4-1.2-2.4-1.6 .6-3C1.6-4.6 1.8-7 3.4-8.2C5-9.2 7-8.2 7-6.4C7-4.4 6.8-2.4 6.6-.4C6.2 3.4 3.4 5.4 .2 5.4C-3.6 5.4-6.2 2.2-6.4-2.4Z');
@@ -485,6 +490,16 @@ const beasties = (() => {
     g.translate(0, 2); g.rotate(graze * .75); g.translate(0, -2);
     inked(g, [tail, COMB, BEAK, HEN], 1.8); tint(g, tail, c[2]); tint(g, COMB, '#cf2f2f'); tint(g, BEAK, '#e8b23c'); tint(g, HEN, c[0]);
     g.fillStyle = '#cf2f2f'; g.beginPath(); g.ellipse(6.5, -4.2, .85, 1.35, 0, 0, 7); g.fill(); inked(g, [WING], 1.1); tint(g, WING, c[1]); eye(g, 5.2, -6.5);
+  }
+  // A mouse: a round grey back, a big ear and a long tail. Its nose never stops.
+  const MOUSE = P('M-8 6C-8.6 -.6 -2.6 -3.6 2.4 -2.4C6.4 -1.6 9.6 1.6 11.4 4.2C11.6 5.6 10.4 6.4 9 6.4H-6.4Z'), LUG = P('M1.4 -2.4A3.2 3.2 0 1 1 6.6 -1.4C5 .6 2.4 .2 1.4 -2.4Z');
+  function mouse(g, { id = 0, gait = null, now = 0 } = {}) {
+    const [fur, dark] = Math.abs(id) % 2 ? ['#a39a91', '#7d756d'] : ['#a5815c', '#7f6042'], a = gait == null ? 0 : Math.sin(gait * 1.6) * 1.6; g.lineCap = g.lineJoin = 'round';
+    g.fillStyle = '#0003'; g.beginPath(); g.ellipse(1, 8.6, 9, 1.8, 0, 0, 7); g.fill();
+    const tail = () => { g.beginPath(); g.moveTo(-7, 5); g.bezierCurveTo(-12, 7, -13, 1 + a, -17, 3); g.stroke(); }; g.strokeStyle = INK; g.lineWidth = 3; tail(); g.strokeStyle = '#e0a3a0'; g.lineWidth = 1.4; tail();
+    for (const [x, d] of [[-4, a], [5, -a]]) { rod(g, INK, 3, [x, 6, x + d, 8]); rod(g, '#e0a3a0', 1.4, [x, 6, x + d, 8]); }
+    inked(g, [MOUSE, LUG], 2); tint(g, MOUSE, fur); tint(g, LUG, dark); g.fillStyle = '#e6aaa6'; g.beginPath(); g.arc(4, -2.6, 1.7, 0, 7); g.fill();
+    dot(g, 7.2, 1.4, 1); g.fillStyle = '#d9797c'; g.beginPath(); g.arc(11.4, 4.2 + Math.sin(now / 90) * .3, 1.2, 0, 7); g.fill();
   }
   // A dugout canoe, floating with its middle at the waterline. The far side goes behind whoever sits in it, the near side in front.
   const HOLD = P('M-22-5.5C-14-2.6 14-2.6 22-5.5C18 .4 12 1.6 0 1.6C-12 1.6-18 .4-22-5.5Z');
@@ -563,5 +578,5 @@ const beasties = (() => {
     const hay = P('M14-14C13-20 17-23.4 21-23.4C26-23.4 29-19 28.4-14Z'); inked(g, [hay]); tint(g, hay, '#e6c25c'); rod(g, '#b8923a', .9, [17.4, -15.6, 19, -20]); rod(g, '#b8923a', .9, [22, -15.6, 22.6, -21]); rod(g, '#b8923a', .9, [26, -15.4, 24.8, -19]);
     const trough = P('M-28-17H-10L-11.6-10.6H-26.4Z'); inked(g, [trough]); tint(g, trough, '#8d5f34'); g.fillStyle = season === 'Winter' ? '#d6eef2' : '#6fb7cf'; g.beginPath(); g.ellipse(-19, -16.6, 8, 1.7, 0, 0, 7); g.fill();
   }
-  return { horse, fowl, canoe, field, 'sailing ship': sail, motorboat: motor, ...Object.fromEntries(Object.entries(KINDS).map(([n, k]) => [n, (g, how) => quad(g, k, how)])) };
+  return { horse, fowl, mouse, canoe, field, 'sailing ship': sail, motorboat: motor, ...Object.fromEntries(Object.entries(KINDS).map(([n, k]) => [n, (g, how) => quad(g, k, how)])) };
 })();

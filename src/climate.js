@@ -19,11 +19,12 @@ export function temperature(sim) {
   return slide(sim.tickNo / DAY / SEASON_DAYS - 0.5, n => MIDDAY[ORDER[((n % 4) + 4) % 4]]) + slide((sim.tickNo - NOON) / DAY, d => whim(sim.seed, d)) - NIGHT * (1 - Math.cos((hour - 15) / 12 * Math.PI)) / 2;
 }
 
+export const HEAT = { fire: 11, indoors: 9 };   // degrees that a fire close by, and walls and a roof, add to the air
 const WORK = new Set(['gather', 'craft', 'road', 'dismantle', 'burn', 'feed', 'light', 'test', 'tame', 'befriend', 'walk']);
 // How warm it feels to somebody: the air, plus what they wear, what they're doing and where they are.
 export function feels(sim, v, air = temperature(sim), hot = fires(sim)) {
   const step = v.steps[0]?.do, at = inside(sim, v), indoors = at != null, bed = step === 'sleep' && indoors && sim.structures.find(s => s.id === at)?.bed ? 3 : 0;
-  return air + (v.gear.clothing ? 4 + 3 * (sim.recipe(v.gear.clothing)?.value || 1) : 0) + (WORK.has(step) ? 5 : 0) + (indoors ? 9 : 0) + bed + (hot.some(f => Math.hypot(f.x - v.x, f.y - v.y) <= reach(f)) ? 11 : 0);
+  return air + (v.gear.clothing ? 4 + 3 * (sim.recipe(v.gear.clothing)?.value || 1) : 0) + (WORK.has(step) ? 5 : 0) + (indoors ? HEAT.indoors : 0) + bed + (hot.some(f => Math.hypot(f.x - v.x, f.y - v.y) <= reach(f)) ? HEAT.fire : 0);
 }
 // Comfortable from 16 degrees up; at 8 below, there's no warmth left to find.
 export const comfort = t => Math.max(0, Math.min(100, (t + 8) / 24 * 100));

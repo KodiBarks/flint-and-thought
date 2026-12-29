@@ -3,9 +3,11 @@
 import { change as changeOf, changeAtHome } from './wardrobe.js';
 import { conditions, affect, inspire, dined, tiredOf, base } from './conditions.js';
 import { opinion, between, feel, warmTo, firstViews } from './feelings.js';
-import { bestBoat, setOff, aboard } from './boats.js';
+import { bestBoat, setOff, aboard, BOATS, dockOf, wantDock } from './boats.js';
 import { chooseCargo, land, canBuy, understanding } from './sea.js';
 import { SPECIES, spawnHerds, wild, herd, pens, nearest, roam, tameTarget, refreshPens, breed, assignRides, pace, haul } from './animals.js';
+import { scurry } from './mice.js';
+import { tend, needsOf, petting, HEARTS } from './critters.js';
 import { NOSE, petOf, petShown, bringStrays, moreStrays, befriendable, mayBefriend, approach, befriend, roamPets } from './pets.js';
 import { catchIllness, drain, passes, badMeal, treat, wounded, RAW_RISK } from './illness.js';
 import { RAW, RECIPES, TRADES, PROCESSES, ERAS } from './items.js';
@@ -27,14 +29,14 @@ import { learn, leadFor, spend, recall } from './leads.js';
 import { leader, guide, called, rounds, hearten } from './leader.js';
 import { fullName, marry, inherit, calling, nameFamilies } from './family.js';
 import { maker, claimed, claimedForHomes, holders, progress, take, advance } from './tasks.js';
-import { inside, roofless, empties, unneeded, settle, homeOf, nightAtHome, room, ease, mood, SORE, homeName } from './homes.js';
+import { inside, roofless, empties, unneeded, settle, homeOf, nightAtHome, room, ease, mood, SORE, homeName, roofed } from './homes.js';
 import { PILE, change, shelf, sources, spotOf, loads, heft, tidy, inventory, at as goodsAt, meals, larderRoom, dropOff, openTo, market, workplaceOf, swapChoice } from './stores.js';
 import { bridged, inRiver, inSea, enter, wading, leave, planBridge, bank, raise } from './river.js';
-import { fields, clearFields, tidyRoads, countTrip, planRoads, nextStretch, lay, wear, isRoad, roadList } from './roads.js';
+import { fields, clearFields, tidyRoads, countTrip, planRoads, nextStretch, lay, wear, isRoad, roadList, route } from './roads.js';
 import { lit, reach, canHeat, heated, lighting, fuel, stoke, burnDown, hungry, wood, burns, flame, fireless, kept, LOW, FULL, URGENT } from './fire.js';
 import { needs, needsNow } from './calls.js';
 import { upgradeFor, upgrader, better, rebuild, tidings } from './upgrades.js';
-import { SEASON_DAYS, temperature, fires, warm, shelter, COLD, CHILLY } from './climate.js';
+import { SEASON_DAYS, temperature, fires, warm, shelter, COLD, CHILLY, HEAT } from './climate.js';
 import { makeWorld, strew, NODES, MINED, FARM_REGROW, findPath, costs, climb, flood, rng, T, W, idx } from './world.js';
 
 export const DAY = 144;            // ticks per day (10 minutes each)
@@ -235,7 +237,7 @@ export class Sim {
 
   // ── the village job board: works backwards from needs to raw materials
   buildBoard() {
-    fitVents(this); fitBeds(this); tidings(this);
+    fitVents(this); fitBeds(this); tidings(this); wantDock(this);
     const jobs = new Map(), pop = this.villagers.length, coming = {}, busy = {};
     for (const v of this.villagers) {
       for (const [i, n] of Object.entries(v.incoming || {})) coming[i] = (coming[i] || 0) + n;
@@ -335,7 +337,7 @@ export class Sim {
     for (const r of this.knownRecipes()) {
       if (r.kind === 'structure' && !r.home) {
         const n = this.structures.filter(s => s.type === r.id).length;
-        if (n < (r.per ? Math.ceil(pop / r.per) : 1)) make(r, 1, r.id === 'campfire' ? URGENT : r.heat_out === 1 ? 4 : 2.4, [r.id]);
+        if (n < (r.per ? Math.ceil(pop / r.per) : 1)) make(r, 1, r.id === 'campfire' ? URGENT : r.heat_out === 1 ? 4 : r.dock ? 3.2 : 2.4, [r.id]);
       }
       if (r.kind === 'material') want(r.id, goal(this, r.id), useful(this, r.id) ? 1 : 0.5);
       if (r.kind === 'medicine') want(r.id, 3, 1.6);
@@ -738,6 +740,8 @@ export class Sim {
     return this.structures.find(s => r.station ? s.type === r.station : r.heat && hot(s)) || homeOf(this, v) || this.spot(v);
   }
   site(type) {
+    // A dock goes where boats land, and boats are kept at it.
+    const by = type === 'dock' ? this.port() : BOATS[type] && dockOf(this); if (by) return { x: by.x, y: by.y };
     const pen = type === 'animal pen', open = [T.GRASS, T.FOREST, T.HILL, T.SAND];
     // A field needs three clear tiles each way, off the roads and away from the village centre.
     const clear = (x, y) => [-1, 0, 1].every(a => [-1, 0, 1].every(b => open.includes(this.world.tiles[idx(x + a, y + b)]) && !isRoad(this, x + a, y + b) && !this.world.nodes.some(n => !n.gone && n.type !== 'game' && n.x === x + a && n.y === y + b)))
@@ -768,6 +772,7 @@ export class Sim {
   place(type, at = this.site(type), made) {
     const r = this.recipe(type);
     this.structures.push({ id: this.nextId++, type, x: at.x, y: at.y, ...(made ? { made } : {}) });
+    const dock = (r.dock || BOATS[type]) && dockOf(this); if (dock) for (const s of this.structures) if (BOATS[s.type]) { s.x = dock.x; s.y = dock.y; }
     if (r.home) settle(this);
     if (r.works) tidy(this);
     if (type === 'animal pen') clearFields(this);
@@ -1080,6 +1085,7 @@ export class Sim {
       this.practise(v, raw.trade);
     }
     if (s.do === 'befriend') befriend(this, v, s.animal);
+    if (s.do === 'pet') petting(this, v, s);
     if (s.do === 'tame') {
       const a = this.animals.find(a => a.id === s.animal);
       this.practise(v, 'herder', 1.5); this.useTool(v, 'tame', 2);
@@ -1176,7 +1182,7 @@ export class Sim {
     x.aff = clamp(x.aff + d, -100);
     const could = this.couldPair(a, b);
     const free = (!a.partner && !b.partner) || a.partner === b.id;
-    if (could && free && x.aff > 14 && d > 0) x.rom = clamp(x.rom + d * 1.7 + 2);
+    if (could && free && x.aff > 14 && d > 0) { x.rom = clamp(x.rom + d * 1.7 + 2); a.heart = b.heart = this.tickNo + HEARTS; }
     if (d < -3) x.rom = clamp(x.rom + d);
     if (could && !a.partner && !b.partner && x.rom >= 55) {
       a.partner = b.id; b.partner = a.id; x.aff = clamp(x.aff + 15);
@@ -1502,7 +1508,7 @@ export class Sim {
     if (!this.board || this.tickNo % 3 === 0) this.buildBoard();
     if (this.tickNo % 12 === 0) this.reviewTrades();
     if (this.tickNo % 36 === 0) assignRides(this);
-    roam(this); roamPets(this);
+    scurry(this); tend(this); roam(this); roamPets(this);
     if (this.raid && this.tickNo % DAY === 48) muster(this);   // eight in the morning
     if (this.tickNo % DAY === 114) gather(this);   // seven in the evening
     if (this.tickNo % DAY === 135) this.nightly();
@@ -1554,16 +1560,16 @@ export class Sim {
     const recipes = r => ({ id: r.id, era: r.era, desc: r.desc, trade: r.trade, kind: r.kind, custom: !!r.custom, as: r.as, effects: effects(this, r.id), process: r.process, needs: r.needs.map(n => `${n.qty} ${n.any.find(a => this.accessible(a)) || n.any[0]}`), ...(this.discoveries?.[r.id] || {}) });
     const dock = this.peer?.villagers.filter(v => ['barter', 'raid'].includes(v.steps[0]?.do)) || [];
     return {
-      name: this.name, animals: this.animals.filter(a => !a.rider).map(a => [a.id, a.kind, a.x, a.y, a.tame ? 1 : 0, a.owner || 0, a.name || '']), herd: herd(this).reduce((o, a) => (o[a.kind] = (o[a.kind] || 0) + 1, o), {}), port: this.peer ? this.port() : null, boat: this.boat()?.type || null, imports: this.imports,
+      name: this.name, animals: this.animals.filter(a => !a.rider).map(a => [a.id, a.kind, a.x, a.y, a.tame ? 1 : 0, a.owner || 0, a.name || '', a.asleep ? a.outside ?? 0 : null, a.doing || '', a.needs ? needsOf(a).map(k => Math.round(a.needs[k] ?? 70)) : null, a.heart > this.tickNo ? 1 : 0, !a.owner || !a.busy ? 0 : a.errand ? -1 : a.ask !== a.owner ? a.ask || 0 : 0]).concat((this.mice || []).map(m => [m.id, 'mouse', m.x, m.y, 0, 0, '', null, '', null, 0, 0])), herd: herd(this).reduce((o, a) => (o[a.kind] = (o[a.kind] || 0) + 1, o), {}), port: this.peer ? this.port() : null, boat: this.boat()?.type || null, imports: this.imports,
       visitors: dock.map(v => ({ name: v.name, craft: aboard(v), look: v.look, sex: v.sex, age: v.age, trade: v.trade, origin: v.origin })), abroad: abroad(this), voice: heard(this), crimes: this.crimes.slice().reverse().slice(0, 14).map(c => ({ name: c.name, by: c.by, against: c.against, victim: c.victim, text: c.seen || c.status !== 'open' && c.status !== 'unsolved' ? c.text : null, lost: c.kind === 'theft' ? `${c.gear ? 'the' : c.n} ${c.item}` : '', day: c.day, status: c.status, penalty: c.penalty || null, judge: c.judge || null })),
-      seed: this.seed, tick: this.tickNo, day: this.day, hour: this.hour, season: this.season, temp: Math.round(temperature(this)), seasonDay: (this.day - 1) % SEASON_DAYS + 1, seasonDays: SEASON_DAYS, year: this.year, era: ERAS[this.era], eraNo: this.era,
+      seed: this.seed, tick: this.tickNo, day: this.day, hour: this.hour, season: this.season, temp: Math.round(temperature(this)), air: Math.round(temperature(this) * 10) / 10, heat: HEAT, seasonDay: (this.day - 1) % SEASON_DAYS + 1, seasonDays: SEASON_DAYS, year: this.year, era: ERAS[this.era], eraNo: this.era,
       villagers: this.villagers.map(v => ({
         id: v.id, name: v.name, surname: v.surname || '', sex: v.sex, age: Math.floor(v.age), x: v.x, y: v.y, house: v.house ?? null, health: Math.round(v.health), sick: v.sick, conditions: conditions(this, v), pregnant: !!v.pregnant,
         needs: Object.fromEntries(Object.entries(v.needs).map(([k, n]) => [k, Math.round(n)])), skills: Object.fromEntries(Object.entries(v.skills).map(([k, n]) => [k, Math.round(n)])),
         traits: v.traits, trade: v.trade, craft: v.craft || null, inv: { ...v.inv }, bag: { ...v.bag, ...v.load }, load: heft({ ...v.bag, ...v.load }), limit: this.canCarry(v), gear: v.gear, packed: v.packed || null, hand: holding(this, v), life: life(this, v), picked: Object.fromEntries(Object.entries(v.picked || {}).map(([k, p]) => [k, p.by])), doing: v.doing, task: progress(this, v) || null, by: v.steps.length ? needsNow(this, v) : null, queue: (v.plan || []).filter(a => a.text).map(a => ({ text: a.text, by: needs(this, v, a) })), thought: v.thought, goal: v.goal, say: v.say, memories: v.memories, partner: v.partner, parents: v.parents.map(p => ({ id: p, name: this.person(p)?.name })), look: v.look, origin: v.origin, moved: settler(this, v) ? v.moved ?? null : null, voice: heard(this, v), penance: penance(this, v), shunned: shunned(this, v), asleep: v.steps[0]?.do === 'sleep', inside: inside(this, v),
-        away: !!v.away, wading: inRiver(this, v.x, v.y) || inSea(this, v.x, v.y), ride: v.ride || null, pet: petShown(this, v), mount: v.ride === 'horse' ? this.animals.find(a => a.rider === v.id)?.id : undefined, tongue: this.contact ? Math.round(understanding(this, v) * 100) : null, craft: aboard(v), voyage: ['sail', 'cross'].includes(v.steps[0]?.do) ? (v.steps[0].out ? 1 - v.steps[0].t / v.steps[0].total : v.steps[0].t / v.steps[0].total) : null,
+        away: !!v.away, fond: v.heart > this.tickNo || undefined, way: route(v), wading: inRiver(this, v.x, v.y) || inSea(this, v.x, v.y), ride: v.ride || null, pet: petShown(this, v), mount: v.ride === 'horse' ? this.animals.find(a => a.rider === v.id)?.id : undefined, tongue: this.contact ? Math.round(understanding(this, v) * 100) : null, craft: aboard(v), voyage: ['sail', 'cross'].includes(v.steps[0]?.do) ? (v.steps[0].out ? 1 - v.steps[0].t / v.steps[0].total : v.steps[0].t / v.steps[0].total) : null,
       })),
-      rels, structures: this.structures.map(s => ({ ...s, next: next(s), ...flame(this, s), home: room(this, s), called: homeName(this, s), works: this.recipe(s.type).works, store: stores[s.id] })), pile: stores[PILE] || {}, nodes: this.world.nodes.filter(n => !n.gone).map(n => [n.id, n.type, n.x, n.y, n.max ? +(n.amount / n.max).toFixed(2) : 1, n.farm ? 1 : 0, Math.floor(n.amount), n.max, +(n.regrow || 0).toFixed(1)]), resources: this.resources(), boils: this.boils(),
+      rels, structures: this.structures.map(s => ({ ...s, next: next(s), ...flame(this, s), roofed: roofed(this, s), home: room(this, s), called: homeName(this, s), works: this.recipe(s.type).works, store: stores[s.id] })), pile: stores[PILE] || {}, nodes: this.world.nodes.filter(n => !n.gone).map(n => [n.id, n.type, n.x, n.y, n.max ? +(n.amount / n.max).toFixed(2) : 1, n.farm ? 1 : 0, Math.floor(n.amount), n.max, +(n.regrow || 0).toFixed(1)]), resources: this.resources(), boils: this.boils(),
       stock: this.stock, rack: rack(this), slots: SLOTS, larder: Object.entries(this.stock).filter(([i, n]) => n > 0 && this.info(i).food).map(([i, n]) => [i, n, +(n * this.info(i).food / Math.max(1, this.villagers.length * 70)).toFixed(2)]).sort((a, b) => b[2] - a[2]), gifts: gifts(this), goods: catalogue(this), foodDays: this.foodDays || 0, homes: this.homes(), known: this.knownRecipes().map(recipes),
       totals: ERAS.map((name, i) => ({ name, total: Object.values(RECIPES).filter(r => r.era === i).length })),
       led: leader(this) ? { ...this.led, id: leader(this).id, focus: this.focus } : null, laws: this.laws, problems: report(this), pending: this.pending.map(e => ({ id: e.id, by: e.byName, name: e.idea.name, process: e.idea.process, ingredients: e.idea.ingredients, problem: e.problem, busy: !!e.busy })),

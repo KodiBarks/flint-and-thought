@@ -54,4 +54,4 @@ export function hungry(sim) {
 export const URGENT = 10;
 export const fireless = sim => !sim.structures.some(s => steady(s) && lit(sim, s));
 // What the page shows about each fire.
-export const flame = (sim, s) => hearth(sim, s) ? { lit: lit(sim, s), wood: steady(s) ? Math.round((s.fuel ?? START) / 6) : undefined } : {};
+export const flame = (sim, s) => hearth(sim, s) ? { lit: lit(sim, s), reach: reach(s), wood: steady(s) ? Math.round((s.fuel ?? START) / 6) : undefined } : {};

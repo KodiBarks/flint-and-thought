@@ -6,7 +6,7 @@ import { temperature } from './climate.js';
 
 const WADE = 3, RIDE = 2, SEA = 2, WANTED = 3, APART = 4, MOST = 4;   // ticks to wade a tile of river on foot or mounted, and of sea; crossings that earn a bridge; tiles between bridges; bridges per island
 export const bridged = sim => new Set(sim.bridges.flatMap(b => b.tiles.map(([x, y]) => idx(x, y))));
-export const inSea = (sim, x, y) => sim.world.tiles[idx(x, y)] === T.SHALLOW;
+export const inSea = (sim, x, y) => sim.world.tiles[idx(x, y)] === T.SHALLOW && !sim.structures.some(s => s.type === 'dock' && s.x === x && s.y === y);   // a dock keeps feet dry
 export const inRiver = (sim, x, y) => sim.world.tiles[idx(x, y)] === T.RIVER && !sim.bridges.some(b => b.tiles.some(t => t[0] === x && t[1] === y));
 
 // `s` is the walking step. `from` is the last tile before the water.

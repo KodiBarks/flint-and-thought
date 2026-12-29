@@ -1,4 +1,13 @@
 [
+  { "version": "1.0.16", "items": [
+    "Two new map buttons: Temperature colours every square by how warm it is, and Paths shows where each villager is heading and the way they'll take.",
+    "Every animal now needs food, water and sleep, and sees to it by itself. Pets also need warmth and to be social. Point at an animal to see how it is doing.",
+    "A lonely pet asks a villager for attention, and they stop to pet it. A hungry one begs for food. Hearts float up when a pet is petted, and when two people grow closer in love.",
+    "Mice nibble at stored food by night, and hungry cats and dogs hunt them.",
+    "The first boat makes people think of a dock. Boats are kept there, nobody has to wade out to them, and pets wait beside it while their person is at sea.",
+    "Dogs sleep outside their person's door, strays sleep away from people, and animals sound more like the real thing.",
+    "The cursor turns into a finger over anything on the map you can click."
+  ] },
   { "version": "1.0.15", "items": [
     "Click a villager or an animal and it answers. Everyone has a voice of their own, and sleepers snore.",
     "Discovering something leaves a villager inspired, which lifts their mood for a day. Coming close to a discovery lifts it a little.",

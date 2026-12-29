@@ -18,7 +18,7 @@ import { marry, SURNAMES } from '../src/family.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { ease } from '../src/homes.js';
+import { ease, unneeded } from '../src/homes.js';
 import { Sim, DAY, NAMES } from '../src/sim.js';
 import { RECIPES, RAW, TRADES, PROCESSES } from '../src/items.js';
 import { leader, election, setFocus, agenda, guide } from '../src/leader.js';
@@ -27,8 +27,11 @@ import { makeLaw, dropLaw, settleLaws, settleQuarrels, gather } from '../src/law
 import { Mind, cleanIdea, parseAction } from '../src/mind.js';
 import { Sea, land, understanding } from '../src/sea.js';
 import { spoil } from '../src/food.js';
-import { herd, tameTarget } from '../src/animals.js';
+import { herd, tameTarget, roam, refreshPens } from '../src/animals.js';
 import { petOf, strays, approach, befriend, bringStrays, roamPets, mayBefriend } from '../src/pets.js';
+import { tend } from '../src/critters.js';
+import { inSea } from '../src/river.js';
+import { scurry } from '../src/mice.js';
 import { ChatAI, AISettings, extractJSON } from '../src/ai.js';
 
 const idea = (name, process, ingredients, purpose = '') => ({ name, process, ingredients, purpose });
@@ -1550,6 +1553,16 @@ test('people who have not discovered fire never speak of it, only of what they l
   });
 });
 
+test('the page is told how warm each spot is and where people are walking', async () => {
+  const { feels, temperature, HEAT } = await import('../src/climate.js'), { route } = await import('../src/roads.js');
+  const s = new Sim({ seed: 12 }), v = s.villagers.find(v => v.age > 20); s.known.push('campfire'); s.place('campfire'); s.structures.at(-1).fuel = 100; const f = s.structures.at(-1), seen = s.snapshot(), fire = seen.structures.find(x => x.id === f.id);
+  assert.deepEqual([fire.lit, fire.reach, seen.heat], [true, 6, HEAT]); assert.ok(Math.abs(seen.air - temperature(s)) < 0.06);
+  // What is shown for a square is what somebody with no warm clothes, standing still there, feels.
+  v.gear = {}; v.steps = []; v.x = f.x; v.y = f.y; assert.ok(Math.abs(feels(s, v) - (seen.air + HEAT.fire)) < 0.06);
+  assert.equal(route(v), undefined); v.steps = [{ do: 'walk', path: [[f.x + 1, f.y], [f.x + 2, f.y], [f.x + 3, f.y + 1], [f.x + 4, f.y + 2]] }];
+  assert.deepEqual(s.snapshot().villagers.find(x => x.id === v.id).way, [[f.x + 2, f.y], [f.x + 4, f.y + 2]]); v.away = true; assert.equal(route(v), undefined);
+});
+
 test('stray cats and dogs make friends with one person and follow them everywhere', () => {
   const s = new Sim({ seed: 41 }), [v, o, w] = s.villagers; s.aiOn = false;
   assert.ok(strays(s, 'dog').length >= 1 && strays(s, 'cat').length >= 1);
@@ -1563,13 +1576,85 @@ test('stray cats and dogs make friends with one person and follow them everywher
   befriend(s, v, strays(s, 'cat')[0].id); assert.equal(s.animals.filter(a => a.owner === v.id).length, 1);
   assert.equal(herd(s).length, 0); assert.notEqual(tameTarget(s), 'dog');
   for (const [x, y] of [[s.home.x + 3, s.home.y], [s.home.x - 5, s.home.y + 2]]) { v.x = x; v.y = y; s.tickNo += 9; roamPets(s); assert.ok(Math.hypot(dog.x - x, dog.y - y) < 2); }
-  const seen = s.snapshot(); assert.equal(seen.villagers.find(x => x.id === v.id).pet.name, dog.name); assert.deepEqual(seen.animals.find(a => a[0] === dog.id).slice(4), [1, v.id, dog.name]);
+  const seen = s.snapshot(); assert.equal(seen.villagers.find(x => x.id === v.id).pet.name, dog.name); assert.deepEqual(seen.animals.find(a => a[0] === dog.id).slice(4, 7), [1, v.id, dog.name]);
+  // At night a dog sleeps on the ground just outside its person's house, or beside them when they have none.
+  const hut = { id: 9002, type: 'hut', x: s.home.x + 3, y: s.home.y + 1 }, steps = v.steps, there = () => s.snapshot().animals.find(a => a[0] === dog.id)[7]; s.structures.push(hut); v.house = hut.id; v.x = hut.x; v.y = hut.y; v.steps = [{ do: 'sleep', t: 40 }]; roamPets(s);
+  assert.ok(dog.asleep); assert.equal(there(), hut.id); assert.equal(Math.max(Math.abs(dog.x - hut.x), Math.abs(dog.y - hut.y)), 1); assert.ok(!s.structures.some(b => b.x === dog.x && b.y === dog.y));
+  v.house = null; v.x = s.home.x + 5; v.y = s.home.y; roamPets(s); assert.deepEqual([dog.x, dog.y, there()], [v.x, v.y, 0]);
+  v.steps = steps; roamPets(s); assert.ok(!dog.asleep); assert.equal(there(), null); s.structures.pop();
+  // Strays sleep at night too, but not close to people or buildings.
+  const cat = strays(s, 'cat')[0], close = () => Math.min(...[...s.structures, ...s.villagers].map(o => Math.hypot(o.x - cat.x, o.y - cat.y))), was = s.tickNo; Object.assign(cat, { x: s.home.x, y: s.home.y, held: 0 });
+  s.tickNo = Math.ceil(was / 144) * 144; while (!(s.hour >= 21)) s.tickNo++; roamPets(s); assert.ok(!cat.asleep, 'it slips away first'); for (let i = 0; i < 40; i++) roamPets(s);
+  assert.ok(cat.asleep); assert.ok(close() >= 4, `${close()} tiles off`); const { x: cx, y: cy } = cat; roamPets(s); assert.deepEqual([cat.x, cat.y], [cx, cy]); while (s.hour >= 21 || s.hour < 5) s.tickNo++; roamPets(s); assert.ok(!cat.asleep); s.tickNo = was;
   // It lasts through a save, and family takes it in when its person dies.
   const back = Sim.load(JSON.parse(JSON.stringify(s))); assert.equal(petOf(back, back.v(v.id)).name, dog.name);
   v.partner = o.id; o.partner = v.id; s.die(v, 'old age'); roamPets(s); assert.equal(dog.owner, o.id);
   o.partner = null; s.die(o, 'old age'); s.villagers.forEach(x => { x.parents = []; }); roamPets(s); assert.ok(!dog.owner && !dog.name && !dog.tame && w);
   // Islands from before there were any get some.
   const old = JSON.parse(JSON.stringify(s)); old.animals = old.animals.filter(a => !['dog', 'cat'].includes(a.kind)); const now = Sim.load(old); assert.ok(strays(now, 'cat').length && strays(now, 'dog').length);
+});
+
+test('animals see to their own food, water and sleep, and only pets need warmth and to be social', () => {
+  const s = new Sim({ seed: 12 }), [dog] = strays(s, 'dog'), v = s.villagers[0], deer = s.animals.find(a => a.kind === 'deer'), low = {}; s.foodDays = 3; Object.assign(dog, { owner: v.id, name: 'Moss', tame: true });
+  s.place('animal pen'); const pen = s.structures.at(-1), goats = s.animals.filter(a => a.kind === 'goat').slice(0, 3); for (const g of goats) Object.assign(g, { tame: true, pen: pen.id, x: pen.x, y: pen.y });
+  const doing = new Set(); for (let i = 0; i < 144 * 6; i++) { s.tickNo++; v.steps = s.hour >= 22 || s.hour < 6 ? [{ do: 'sleep', t: 9 }] : []; tend(s); roam(s); roamPets(s); for (const a of s.animals) { doing.add(a.doing); if (i > 144) for (const k of ['food', 'water', 'sleep']) low[k] = Math.min(low[k] ?? 100, a.needs[k]); assert.ok(s.walkable(a.x, a.y)); } }
+  for (const [k, n] of Object.entries(low)) assert.ok(n > 4, `${k} fell to ${n}`);
+  for (const d of ['Drinking', 'Grazing', 'Asleep', 'Going to find water', 'Drinking from the trough']) assert.ok(doing.has(d), d);
+  assert.deepEqual(Object.keys(deer.needs).sort(), ['food', 'sleep', 'water']); assert.deepEqual(Object.keys(dog.needs).sort(), ['food', 'sleep', 'social', 'warmth', 'water']);
+  const shown = id => s.snapshot().animals.find(a => a[0] === id)[9].length; assert.deepEqual([shown(dog.id), shown(deer.id), shown(strays(s, 'cat')[0].id)], [5, 3, 3]);
+  dog.owner = 0; tend(s); assert.equal(dog.needs.social, undefined);
+  // A miserable herd gives less.
+  const milk = () => { refreshPens(s); return s.world.nodes.find(n => n.type === 'dairy').max; }, full = milk(); for (const g of goats) for (const k of Object.keys(g.needs)) g.needs[k] = 5; assert.equal(full, 15); assert.equal(milk(), 8);
+});
+
+test('a pet that wants attention asks somebody, who stops to pet it, and hearts show', () => {
+  const s = new Sim({ seed: 12 }), [dog] = strays(s, 'dog'), [v, o] = s.villagers.filter(v => v.age > 18), others = s.villagers.filter(x => x !== v && x !== o); s.tickNo = 70; for (const x of others) x.away = true;
+  Object.assign(dog, { owner: v.id, name: 'Moss', tame: true, x: s.home.x, y: s.home.y, held: 0 }); v.x = s.home.x; v.y = s.home.y; o.x = s.home.x + 1; o.y = s.home.y; const shown = () => s.snapshot().animals.find(a => a[0] === dog.id);
+  tend(s); dog.needs.social = 90; tend(s); assert.match(dog.doing, /^With/); dog.needs.social = 20;
+  const work = { do: 'craft', recipe: 'cordage', t: 9 }; v.steps = [work]; v.doing = 'Making cordage';
+  s.tickNo++; tend(s); assert.equal(dog.doing, `Asking ${v.name} for attention`); assert.equal(v.steps[0], work, 'it asks before anybody answers');
+  s.tickNo++; tend(s); assert.equal(v.steps[0].do, 'pet'); assert.equal(v.doing, 'Petting Moss'); assert.equal(shown()[10], 1); assert.ok(s.snapshot().villagers.find(x => x.id === v.id).fond);
+  // They go straight back to what they were doing, and it has had enough for a while.
+  for (let i = 0; i < 2; i++) { const st = v.steps[0]; if (s.runStep(v, st)) v.steps.shift(); } assert.equal(v.steps[0], work); assert.equal(v.doing, 'Making cordage'); assert.ok(dog.needs.social > 70);
+  s.tickNo += 5; tend(s); assert.match(dog.doing, /^With/); assert.equal(shown()[10], 0);
+  // With its person away over the sea, it goes to somebody else. Somebody asleep is left alone.
+  v.away = true; dog.needs.social = 10; o.steps = []; for (let i = 0; i < 4 && o.steps[0]?.do !== 'pet'; i++) { s.tickNo++; tend(s); roamPets(s); } assert.equal(o.doing, 'Petting Moss'); assert.equal(shown()[11], o.id);
+  s.tickNo += 9; o.steps = [{ do: 'sleep', t: 9 }]; dog.needs.social = 10; dog.needs.sleep = 80; tend(s); assert.match(dog.doing, /^Waiting on the shore for/);
+});
+
+test('a hungry pet begs for food from the stock, and hunts mice when there is none to spare', () => {
+  const s = new Sim({ seed: 12 }), [cat] = strays(s, 'cat'), v = s.villagers.find(v => v.age > 18); s.tickNo = 70; for (const x of s.villagers) if (x !== v) x.away = true;
+  Object.assign(cat, { owner: v.id, name: 'Soot', tame: true, x: s.home.x, y: s.home.y, held: 0 }); v.x = s.home.x; v.y = s.home.y; v.steps = []; s.mice = []; s.add('meat', 6); s.foodDays = 3;
+  tend(s); Object.assign(cat.needs, { food: 20, social: 90 }); s.tickNo++; tend(s); assert.equal(cat.doing, `Begging ${v.name} for food`); s.tickNo++; tend(s); assert.equal(v.doing, 'Feeding Soot'); assert.ok(!(v.heart > s.tickNo), 'hearts are for petting');
+  for (let i = 0; i < 2; i++) if (s.runStep(v, v.steps[0])) v.steps.shift(); assert.equal(s.stock.meat, 5); assert.ok(cat.needs.food > 70);
+  // A village with nothing to spare keeps its food, so the cat goes after a mouse.
+  s.tickNo += 5; s.foodDays = 0.5; cat.needs.food = 20; s.mice = [{ id: -1, x: cat.x + 5, y: cat.y, hx: cat.x + 5, hy: cat.y }]; s.world.tiles.fill(3); s.tickNo++; tend(s); assert.match(cat.doing, /a mouse$/); assert.equal(s.snapshot().animals.find(a => a[0] === cat.id)[11], -1); assert.ok(s.snapshot().animals.some(a => a[1] === 'mouse') || !s.mice.length);
+  for (let i = 0; i < 40 && s.mice.length; i++) { s.tickNo++; tend(s); } assert.equal(s.mice.length, 0); assert.ok(cat.needs.food > 45); assert.equal(s.stock.meat, 5);
+});
+
+test('mice gather round food, stay few, and never take from a hungry village', () => {
+  const run = days => { const s = new Sim({ seed: 12 }); s.add('berries', 400); const n = s.stock.berries; s.foodDays = days; for (let i = 0; i < 144 * 8; i++) { s.tickNo++; scurry(s); } return { s, lost: n - s.stock.berries }; }, rich = run(5), poor = run(0.5);
+  assert.ok(rich.s.mice.length > 2 && rich.s.mice.length <= 10, `${rich.s.mice.length} mice`); assert.ok(rich.lost > 0 && rich.lost < 40, `${rich.lost} eaten`); assert.equal(poor.lost, 0);
+  assert.equal(Sim.load(JSON.parse(JSON.stringify(rich.s))).mice.length, rich.s.mice.length);
+});
+
+test('the first boat makes people think of a dock, which is built where boats land and keeps them', () => {
+  const s = new Sim({ seed: 3 }), port = s.port(), v = s.villagers.find(v => v.age > 18), [dog] = strays(s, 'dog'); s.buildBoard(); assert.ok(!s.knows('dock')); assert.ok(!s.frontier().some(r => r.id === 'dock'));
+  s.stock.log = 30; s.stock.stick = 30; s.discover(v, RECIPES.canoe, { idea: {}, byName: v.name }); assert.ok(s.knows('dock')); assert.equal(s.discoveries.dock.by, v.name); assert.ok(!s.structures.some(x => x.type === 'dock'), 'they still have to build it');
+  s.buildBoard(); const job = s.board.find(j => j.key === 'craft:dock'); assert.match(job.text, /Build a dock/);
+  const canoe = s.structures.find(x => x.type === 'canoe'); assert.notDeepEqual([canoe.x, canoe.y], [port.x, port.y]);
+  s.place('dock'); const dock = s.structures.at(-1); assert.deepEqual([dock.x, dock.y], [port.x, port.y]); assert.deepEqual([canoe.x, canoe.y], [port.x, port.y]); s.place('sailing ship'); assert.deepEqual([s.structures.at(-1).x, s.structures.at(-1).y], [port.x, port.y]);
+  assert.equal(inSea(s, port.x, port.y), false); s.buildBoard(); assert.ok(!s.board.some(j => j.key === 'craft:dock')); assert.ok(!unneeded(s).some(x => x.type === 'dock'));
+  // A pet whose person is over the sea waits beside it.
+  Object.assign(dog, { owner: v.id, name: 'Moss', tame: true, held: 0, x: s.home.x, y: s.home.y }); for (const o of s.villagers) o.away = true; s.mice = []; s.tickNo = 70;
+  for (let i = 0; i < 30; i++) { s.tickNo++; tend(s); roamPets(s); Object.assign(dog.needs, { food: 80, social: 80, sleep: 80 }); } assert.equal(dog.doing, `Waiting by the dock for ${v.name}`); assert.ok(Math.max(Math.abs(dog.x - port.x), Math.abs(dog.y - port.y)) <= 1);
+});
+
+test('hearts float over two people as they grow closer in love, and not over friends', () => {
+  const s = new Sim({ seed: 12 }), [a, b, c] = s.villagers.filter(v => v.age > 18), fond = v => !!s.snapshot().villagers.find(x => x.id === v.id).fond;
+  for (const v of [a, b]) { v.partner = null; v.parents = []; } a.age = b.age = 25; a.sex = 'f'; b.sex = 'm'; a.attracted = ['m']; b.attracted = ['f'];
+  s.bond(a, b).aff = 30; assert.ok(!fond(a)); s.shift(a, b, 5); assert.ok(fond(a) && fond(b) && !fond(c)); s.tickNo += 4; assert.ok(!fond(a));
+  a.attracted = []; s.shift(a, b, 5); assert.ok(!fond(a) && !fond(b));
 });
 
 test('a pet moves to the other island with its person, and a cat keeps food at home from going bad', () => {

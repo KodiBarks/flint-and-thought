@@ -5,11 +5,12 @@ export const room = (sim, s) => sim.recipe(s.type)?.home || 0;
 export const houses = sim => sim.structures.filter(s => room(sim, s));
 // The building somebody is inside, if any. Passing by doesn't count, and yards, stalls and pens have no walls.
 const WALLS = new Set(['workshop', 'cookhouse', 'healing hut', 'school', 'mill', 'power station']);
+export const roofed = (sim, s) => !!room(sim, s) || WALLS.has(s.type);
 export function inside(sim, v) {
   const s = v.steps[0]; if (v.away || !s || s.do === 'walk' || s.do === 'home') return null;
   const at = b => b.x === v.x && b.y === v.y, h = homeOf(sim, v);
   if (h && (at(h) || (s.do === 'sleep' && Math.hypot(h.x - v.x, h.y - v.y) < 1.5))) return h.id;
-  return sim.structures.find(b => at(b) && (room(sim, b) || WALLS.has(b.type)))?.id ?? null;
+  return sim.structures.find(b => at(b) && roofed(sim, b))?.id ?? null;
 }
 export const homeOf = (sim, v) => v.house == null ? undefined : sim.structures.find(s => s.id === v.house && room(sim, s));
 export const residents = (sim, s) => sim.villagers.filter(v => v.house === s.id);

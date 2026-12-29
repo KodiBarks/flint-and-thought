@@ -1,5 +1,6 @@
 // Roads grow where people actually walk. Trips between two places are counted, builders lay a road along
 // the busiest routes, and grass slowly takes back any road nobody uses.
+import { BOATS, dockOf } from './boats.js';
 import { findPath, idx, W } from './world.js';
 import { bridged } from './river.js';
 import { residents, room, homeName } from './homes.js';
@@ -31,7 +32,7 @@ export function countTrip(sim, x0, y0, x1, y1, steps) {
 export const fields = sim => new Set(sim.structures.filter(s => s.type === 'animal pen').flatMap(s => [-1, 0, 1].flatMap(a => [-1, 0, 1].map(b => idx(s.x + a, s.y + b)))));
 const SIDES = [1, -1, W, -W], ROUND = [...SIDES, W + 1, W - 1, 1 - W, -1 - W];
 // A road that runs through a building goes all the way round it instead. One that only leads there stops at the door.
-const buildings = sim => sim.structures.filter(s => !['animal pen', 'garden plot'].includes(s.type));
+const buildings = sim => sim.structures.filter(s => !['animal pen', 'garden plot', 'dock'].includes(s.type) && !(BOATS[s.type] && dockOf(sim)));
 const ring = (sim, s, shut) => ROUND.map(d => idx(s.x, s.y) + d).filter(i => { const x = i % W, y = Math.floor(i / W); return Math.abs(x - s.x) < 2 && !shut.has(i) && sim.dry(x, y) && !sim.world.nodes.some(n => !n.gone && n.type !== 'game' && n.x === x && n.y === y); });
 const CLOCK = [-W, 1 - W, 1, W + 1, W, W - 1, -1, -1 - W];
 function through(sim, s) {
@@ -99,6 +100,11 @@ export function planRoads(sim) {
     if (tiles.length < LONG || tiles.length > 45 || !todo.length) continue;
     sim.roadPlan = { key, tiles, name: `${called(sim, a)} and ${called(sim, b)}` }; return;
   }
+}
+// The rest of somebody's walk, as only the squares where it turns and the one where it ends.
+export function route(v) {
+  const s = v.steps[0], p = s?.do === 'walk' && !v.away ? s.path : []; if (!p.length) return undefined;
+  const all = [[v.x, v.y], ...p]; return all.slice(1).filter(([x, y], i) => { const [a, b] = all[i], n = all[i + 2]; return !n || n[0] - x !== x - a || n[1] - y !== y - b; });
 }
 // Roads that end close to each other but don't meet are joined up by the shortest way between them.
 function link(sim) {
