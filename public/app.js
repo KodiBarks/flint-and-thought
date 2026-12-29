@@ -772,15 +772,29 @@ function bridge([x0, y0], [x1, y1]) {
 function paths(roads) {
   if (!roads.length) return;
   const on = new Set(roads.map(r => r.join())), has = (x, y) => on.has(`${x},${y}`), mid = n => (n + .5) * P;
-  const line = new Path2D(); for (const [x, y] of roads) {
+  // The outer corners of paved ground are rounded off, unless another road or a bridge meets them there.
+  const soft = new Map(), spans = S.spans || [];
+  for (const [x, y] of roads) {
+    const a = has(x + 1, y) - has(x - 1, y), b = has(x, y + 1) - has(x, y - 1);
+    if (a && b && has(x + a, y + b) && !has(x - a, y - b) && !spans.some(([p, q]) => Math.abs(p - x) < 2 && Math.abs(q - y) < 2)) soft.set(`${x},${y}`, [x, y, a, b]);
+  }
+  // Two corners side by side can't both be rounded.
+  const tight = [...soft].filter(([, [x, y, a, b]]) => soft.has(`${x + a},${y}`) || soft.has(`${x},${y + b}`)); for (const [k] of tight) soft.delete(k);
+  const line = new Path2D(), round = new Path2D(), cut = (x, y) => soft.has(`${x},${y}`);
+  for (const [x, y, a, b] of soft.values()) {
+    for (const p of [line, round]) { p.moveTo(mid(x + a), mid(y)); p.quadraticCurveTo(mid(x), mid(y), mid(x), mid(y + b)); }
+    round.lineTo(mid(x + a), mid(y + b)); round.closePath();
+  }
+  for (const [x, y] of roads) {
+    if (cut(x, y)) continue;
     line.moveTo(mid(x), mid(y)); line.lineTo(mid(x) + .01, mid(y));
-    for (const [a, b] of [[1, 0], [0, 1], [1, 1], [-1, 1]]) if (has(x + a, y + b) && !(a && b && (has(x + a, y) || has(x, y + b)))) { line.moveTo(mid(x), mid(y)); line.lineTo(mid(x + a), mid(y + b)); }
+    for (const [a, b] of [[1, 0], [0, 1], [1, 1], [-1, 1]]) if (has(x + a, y + b) && !cut(x + a, y + b) && !(a && b && (has(x + a, y) || has(x, y + b)))) { line.moveTo(mid(x), mid(y)); line.lineTo(mid(x + a), mid(y + b)); }
   }
   // Four together make a paved square, with no gap in the middle.
-  const paved = roads.filter(([x, y]) => has(x + 1, y) && has(x, y + 1) && has(x + 1, y + 1));
+  const paved = roads.filter(([x, y]) => has(x + 1, y) && has(x, y + 1) && has(x + 1, y + 1) && ![[0, 0], [1, 0], [0, 1], [1, 1]].some(([a, b]) => cut(x + a, y + b)));
   ctx.lineCap = ctx.lineJoin = 'round';
-  for (const [c, w] of [['#8f7447', 15], ['#d3b47c', 11.5]]) { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.stroke(line); ctx.fillStyle = c; for (const [x, y] of paved) ctx.fillRect(mid(x), mid(y), P, P); }
-  ctx.fillStyle = '#a98a55'; for (const [x, y] of roads) for (let i = 0; i < 2; i++) ctx.fillRect(mid(x) - 4 + (x * 7 + y * 3 + i * 5) % 8, mid(y) - 3 + (x * 5 + y * 11 + i * 4) % 6, 2, 1.5);
+  for (const [c, w] of [['#8f7447', 15], ['#d3b47c', 11.5]]) { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.stroke(line); ctx.fillStyle = c; ctx.fill(round); for (const [x, y] of paved) ctx.fillRect(mid(x), mid(y), P, P); }
+  ctx.fillStyle = '#a98a55'; for (const [x, y] of roads) if (!cut(x, y)) for (let i = 0; i < 2; i++) ctx.fillRect(mid(x) - 4 + (x * 7 + y * 3 + i * 5) % 8, mid(y) - 3 + (x * 5 + y * 11 + i * 4) % 6, 2, 1.5);
   ctx.lineCap = 'butt'; ctx.lineJoin = 'miter';
 }
 // Something always in the air: petals in spring, falling leaves in autumn, snow in winter.

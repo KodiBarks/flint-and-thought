@@ -92,7 +92,7 @@ Everything is kept somewhere. Food goes into the finder's own larder until it ho
 
 Whatever is affecting a villager, such as being wet, cold, too warm, ill or tired of the same food, is listed on their page with what it does and where it came from. People planning their day know about it too. Warm clothes are uncomfortable in the heat, so people take them home in summer and put them back on when it cools.
 
-Rivers can be waded, and so can the shallow sea, but it is slow, tiring and cold, and a river's current sometimes knocks people over and carries off part of what they hold. People go round when that isn't much further. Hills and mountains are slow to climb without a road. New roads branch off existing ones, and roads that end near each other get joined up. A road goes round a building or a field rather than under it, runs right up to a bridge, and fills in any square it closes. Once somebody works out how to build a bridge, builders put one where people cross most.
+Rivers can be waded, and so can the shallow sea, but it is slow, tiring and cold, and a river's current sometimes knocks people over and carries off part of what they hold. People go round when that isn't much further. Hills and mountains are slow to climb without a road. New roads branch off existing ones, and roads that end near each other get joined up. A road goes round a field, widens into a yard around a building in its way, runs right up to a bridge, and fills in any square it closes. Where two routes run side by side, the spare road is taken up. Once somebody works out how to build a bridge, builders put one where people cross most.
 
 Deposits that never grow back, such as stone, flint and ore, disappear from the map once they are used up.
 

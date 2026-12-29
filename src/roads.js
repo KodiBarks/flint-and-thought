@@ -52,11 +52,24 @@ export function toBridges(sim) {
     if (ways.length) { const end = ways[0].at(-1), n = sim.roads[idx(...end)]; for (const [a, b] of [[x, y], ...ways[0]]) sim.roads[idx(a, b)] ||= n; }
   }
 }
-export function tidyRoads(sim) { clearFields(sim); surround(sim); toBridges(sim); fillIn(sim); }
+export function tidyRoads(sim) { clearFields(sim); surround(sim); toBridges(sim); fillIn(sim); trim(sim); }
+// Two routes a tile apart leave a fat block of road. Its spare corner is taken up, so one road is left.
+// Filled squares, the village centre, the ground round buildings and the way onto a bridge stay as they are.
+export function trim(sim) {
+  const on = i => !!sim.roads[i], sides = i => SIDES.filter(d => on(i + d)).length, ends = new Set(sim.bridges.flatMap(b => b.ends.map(e => idx(...e)))), built = buildings(sim);
+  for (const k of Object.keys(sim.roads)) {
+    const i = +k, x = i % W, y = Math.floor(i / W); if (sides(i) !== 2 || ends.has(i) || near(sim.home, x, y, 2) || built.some(s => near(s, x, y, 1))) continue;
+    const a = [1, -1].find(d => on(i + d)), b = [W, -W].find(d => on(i + d)); if (!a || !b || !on(i + a + b) || sides(i + a + b) === 4) continue;
+    // Any road that met this corner diagonally must still touch what is left.
+    const left = ROUND.map(d => i + d).filter(on), met = [left[0]], touch = (p, q) => Math.abs(p % W - q % W) < 2 && Math.abs(Math.floor(p / W) - Math.floor(q / W)) < 2;
+    for (const p of met) for (const q of left) if (!met.includes(q) && touch(p, q)) met.push(q);
+    if (met.length === left.length) delete sim.roads[i];
+  }
+}
 // Ground with a road on all four sides becomes part of it.
 export function fillIn(sim) {
-  const shut = fields(sim), built = new Set(buildings(sim).map(s => idx(s.x, s.y)));
-  for (const k of Object.keys(sim.roads)) { const i = +k + 1; if (!sim.roads[i] && !shut.has(i) && !built.has(i) && SIDES.every(d => sim.roads[i + d]) && sim.dry(i % W, Math.floor(i / W))) sim.roads[i] = 8; }
+  const shut = fields(sim);
+  for (const k of Object.keys(sim.roads)) { const i = +k + 1; if (!sim.roads[i] && !shut.has(i) && SIDES.every(d => sim.roads[i + d]) && sim.dry(i % W, Math.floor(i / W))) sim.roads[i] = 8; }
 }
 // A road that ran under a field is taken up, and laid round the outside instead.
 export function clearFields(sim) {
@@ -75,7 +88,7 @@ const missing = (sim, tiles, shut = fields(sim)) => tiles.filter(([x, y]) => !is
 export function planRoads(sim) {
   for (const k in sim.trips) if ((sim.trips[k] *= 0.8) < 0.3) delete sim.trips[k];
   for (const k in sim.roads) { sim.roads[k] *= 0.88; if (sim.roads[k] < 0.4) delete sim.roads[k]; }
-  surround(sim, true); fillIn(sim); sim.roadPlan = null;
+  surround(sim, true); fillIn(sim); trim(sim); sim.roadPlan = null;
   const shut = fields(sim), extra = new Set(buildings(sim).filter(s => through(sim, s)).flatMap(s => ring(sim, s, shut))).size;
   if (Object.keys(sim.roads).length - extra > 40 + sim.villagers.length * 5) return;
   if (sim.roadPlan = link(sim)) return;   // a tile or two joins what's already there, so it comes first
@@ -122,4 +135,5 @@ export function lay(sim, v, [x, y]) {
   sim.roadPlan = null; sim.note('build', p.join ? `${v.name} joins two roads together.` : `${v.name} finishes a road between ${p.name}.`, [v.id]); sim.remember(v, p.join ? 'I joined two of our roads together' : `I finished the road between ${p.name}`);
 }
 export const wear = (sim, x, y) => { const k = idx(x, y); if (sim.roads[k]) sim.roads[k] = Math.min(12, sim.roads[k] + 0.5); };
-export const roadList = sim => { const built = new Set(buildings(sim).map(s => idx(s.x, s.y))); return Object.keys(sim.roads).filter(k => !built.has(+k)).map(k => [k % W, Math.floor(k / W)]); };
+// What the map shows: paved right under a building with road round it, and stopping at the door of any other.
+export const roadList = sim => { const built = new Set(buildings(sim).filter(s => !through(sim, s) && SIDES.filter(d => sim.roads[idx(s.x, s.y) + d]).length < 3).map(s => idx(s.x, s.y))); return Object.keys(sim.roads).filter(k => !built.has(+k)).map(k => [k % W, Math.floor(k / W)]); };

@@ -1446,7 +1446,7 @@ test('roads go round fields and buildings, fill in closed squares, and run right
   for (let x = 10; x <= 30; x++) s.roads[idx(x, 10)] = 8;
   s.structures.push({ id: 900, type: 'animal pen', x: 20, y: 10 }); tidyRoads(s); const shut = fields(s);
   assert.ok([...shut].every(i => !s.roads[i])); const way = findPath(t, 10, 10, 30, 10, s.roads, null, shut); assert.ok(way.every(([x, y]) => isRoad(s, x, y)), 'the road carries on round the field');
-  s.structures = [{ id: 901, type: 'hut', x: 14, y: 10 }]; tidyRoads(s); for (const [a, b] of [[-1, -1], [0, -1], [1, 1], [0, 1], [-1, 0]]) assert.ok(isRoad(s, 14 + a, 10 + b)); assert.ok(!roadList(s).some(([x, y]) => x === 14 && y === 10));
+  s.structures = [{ id: 901, type: 'hut', x: 14, y: 10 }]; tidyRoads(s); for (const [a, b] of [[-1, -1], [0, -1], [1, 1], [0, 1], [-1, 0]]) assert.ok(isRoad(s, 14 + a, 10 + b)); assert.ok(roadList(s).some(([x, y]) => x === 14 && y === 10));
   s.structures = []; s.roads = {}; for (const [x, y] of [[5, 4], [5, 6], [4, 5], [6, 5]]) s.roads[idx(x, y)] = 8; tidyRoads(s); assert.ok(isRoad(s, 5, 5));
   s.roads = {}; for (let y = 0; y < 50; y++) t[idx(20, y)] = T.RIVER; s.bridges = [{ id: 1, tiles: [[20, 10]], ends: [[19, 10], [21, 10]] }]; for (let x = 10; x < 18; x++) s.roads[idx(x, 10)] = 8;
   tidyRoads(s); assert.ok(isRoad(s, 18, 10) && isRoad(s, 19, 10)); assert.ok(!isRoad(s, 21, 10));
@@ -1485,4 +1485,16 @@ test('warm clothes go home in the summer heat and come back out when it turns co
   s.known.push('hide clothes'); s.add('hide clothes', 1); s.equip(v); assert.ok(!v.gear.clothing, 'nothing warm goes on in the heat');
   at(10, 15); assert.equal(change(s, v), 'on'); v.x = h.x; v.y = h.y; v.steps = [{ do: 'play', t: 5 }]; v.changed = undefined; v.steps = []; assert.ok(s.changeClothes(v)); for (let i = 0; i < 99 && v.steps.length; i++) { const x = v.steps[0]; if (s.runStep(v, x) && v.steps[0] === x) v.steps.shift(); }
   assert.equal(v.gear.clothing, 'woven clothes'); assert.ok(!v.packed);
+});
+
+test('houses ringed by road stand on it, and fat blocks of road are trimmed to one road', async () => {
+  const { T, idx } = await import('../src/world.js'), { tidyRoads, trim, isRoad, roadList } = await import('../src/roads.js');
+  const s = new Sim({ seed: 9 }), t = s.world.tiles; t.fill(T.GRASS); s.world.nodes = []; s.structures = []; s.bridges = []; s.home = { x: 45, y: 45 };
+  const lay = l => { s.roads = {}; for (const [x, y] of l) s.roads[idx(x, y)] = 8; }, shown = (x, y) => roadList(s).some(r => r[0] === x && r[1] === y), line = (x0, x1, y) => Array.from({ length: x1 - x0 + 1 }, (_, i) => [x0 + i, y]);
+  s.structures = [{ id: 1, type: 'hut', x: 15, y: 10 }]; lay(line(10, 20, 10)); tidyRoads(s); assert.ok(shown(15, 10) && isRoad(s, 15, 9) && isRoad(s, 14, 11), 'no gap under it');
+  lay(line(10, 15, 10)); tidyRoads(s); assert.ok(!shown(15, 10) && shown(14, 10), 'a road that ends there stops at the door');
+  s.structures = []; lay([...line(10, 15, 10), ...line(15, 20, 11), [14, 11]]); trim(s); const all = Object.keys(s.roads).map(Number);
+  assert.ok(!all.some(i => [1, 48, 49].every(d => all.includes(i + (d === 1 ? 1 : d === 48 ? idx(0, 1) : idx(1, 1))))), 'no block left'); assert.ok(isRoad(s, 10, 10) && isRoad(s, 20, 11));
+  const met = [all[0]]; for (const p of met) for (const q of all) if (!met.includes(q) && Math.abs(p % idx(0, 1) - q % idx(0, 1)) < 2 && Math.abs(Math.floor(p / idx(0, 1)) - Math.floor(q / idx(0, 1))) < 2) met.push(q); assert.equal(met.length, all.length, 'still one road');
+  lay([4, 5, 6].flatMap(y => line(4, 6, y))); trim(s); assert.equal(Object.keys(s.roads).length, 9, 'a filled square stays');
 });
