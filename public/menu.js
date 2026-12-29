@@ -27,18 +27,22 @@ window.MenuScene = (() => {
   function soul(x, y, s, { trade, hair, skin, sex = 'm', sit = false, look = 0, hop = 0, id = 0, tool = trade, asleep = false }, now) {
     const breath = Math.sin(now / 900 + id) * .35; g.lineCap = g.lineJoin = 'round';
     oval(x, y, 7.5 * s, 2.6 * s, '#0003');
-    at(x, y - 10 * s - hop * s + (sit ? 4 * s : 0), s, () => {
+    at(x, y - (sit ? 6 : 14.5) * s - hop * s, s, () => {
+      const way = hop ? Math.sign(look) : 0, step = Math.sin(now / 120), swing = way ? step * 2.4 : 0;
+      if (!sit) for (const e of [-1, 1]) limb(g, e * 2.9, 7.5, [e * 2.9, 10, e * 2.9 + e * way * step * 2.6, 14], HOSE[id % HOSE.length], { foot: '#3b2a1e', toe: way ? way * .9 : e * .6 });
       g.strokeStyle = LINE; g.lineWidth = 1;
       const block = (a, b, w, h, r, f) => { g.fillStyle = f; g.beginPath(); g.roundRect(a, b, w, h, r); g.fill(); g.stroke(); };
       block(-6, -4 + breath * .3, 12, sit ? 11 : 14, 5, COAT[trade]); if (sex === 'f') { g.fillStyle = HAIR[hair]; g.beginPath(); g.roundRect(-6.5, -15, 13, 13, 5); g.fill(); }
       if (!sit) wear(g, trade, 'body', 0, 0, 1);
       if (sit) block(-7.5, 1.6, 15, 5, 2.5, '#6b4b35');
-      g.translate(look * .5, breath + (asleep ? 1 : 0)); g.fillStyle = SKIN[skin]; g.beginPath(); g.arc(0, -9, 5.8, 0, 7); g.fill(); g.strokeStyle = LINE; g.lineWidth = 1; g.stroke();
+      const arm = (e, to) => { limb(g, e * 5, -1, [e * 8.4, 1.6, ...to], COAT[trade], {}); hand(g, ...to, SKIN[skin]); };
+      arm(-1, sit ? [-5, 3.4] : [-7.4 + swing * .5, 5.2]); if (!tool) arm(1, sit ? [5, 3.4] : [7.4 + swing * .5, 5.2]);
+      g.lineWidth = 1; g.save(); g.translate(look * .5, breath + (asleep ? 1 : 0)); g.fillStyle = SKIN[skin]; g.beginPath(); g.arc(0, -9, 5.8, 0, 7); g.fill(); g.strokeStyle = LINE; g.lineWidth = 1; g.stroke();
       g.fillStyle = HAIR[hair]; g.beginPath(); g.arc(0, -10.5, 5.9, Math.PI, 0); g.fill();
       const shut = asleep || (now + id * 977) % 4200 < 130; g.strokeStyle = g.fillStyle = '#1d1310'; g.lineWidth = .7;
       for (const e of [-2.1, 2.1]) { g.beginPath(); if (shut) { g.arc(e + look, -8.9, 1, .3, Math.PI - .3); g.stroke(); } else { g.ellipse(e + look, -8.4, .85, 1.05, 0, 0, 7); g.fill(); } }
       g.beginPath(); g.arc(look, -6.7, 1.4, .5, Math.PI - .5); g.stroke(); wear(g, trade, 'hat', 0, 0, 1);
-      if (tool) wear(g, tool, 'tool', 0, 0, 1);
+      g.restore(); if (tool) { limb(g, 5, -1, [8.6, .6, 8, 3], COAT[trade], {}); wear(g, tool, 'tool', 0, 0, 1); hand(g, 8, 3, SKIN[skin]); }
     });
   }
   function palm(x, y, s, lean, now, id) {

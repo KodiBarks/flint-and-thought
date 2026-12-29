@@ -1,5 +1,5 @@
 // Every picture in the game, drawn on a 24 by 24 grid in the same outlined style as the villagers.
-const { pic, leaderHome, seasonal, stamp, outfit, worn, wear, fire } = (() => {
+const { pic, leaderHome, seasonal, stamp, outfit, worn, wear, fire, limb, hand, HOSE, SLEEVES } = (() => {
 const INK = '#10302f';
 const p = (d, f = 'none', x = '') => `<path d="${d}" fill="${f}" ${x}/>`;
 const c = (x, y, r, f) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${f}"/>`;
@@ -339,6 +339,15 @@ function wear(g, trade, part, x, y, size) {
   }
   g.restore();
 }
+// An arm or a leg: a thick line in the colour of what covers it, ending in a hand or a foot. `at` is where the bend and the end are.
+function limb(g, x, y, [bx, by, ex, ey], colour, end, wide = 2.6) {
+  g.lineCap = g.lineJoin = 'round';
+  for (const [c, w] of [[INK, wide + 1.7], [colour, wide]]) { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(bx, by, ex, ey); g.stroke(); }
+  if (end.foot) { g.fillStyle = end.foot; g.strokeStyle = INK; g.lineWidth = .9; g.beginPath(); g.ellipse(ex + (end.toe || 0), ey + .3, 2.5, 1.6, 0, 0, 7); g.fill(); g.stroke(); }
+}
+function hand(g, x, y, skin) { g.fillStyle = skin; g.strokeStyle = INK; g.lineWidth = .8; g.beginPath(); g.arc(x, y, 1.75, 0, 7); g.fill(); g.stroke(); }
+// Trousers go with the trade's coat, only darker. Sleeves are those of whatever is worn over it.
+const HOSE = ['#5f4a37', '#4c5561', '#6b5a3c', '#54483f'], SLEEVES = { 'hide clothes': HIDE, 'woven clothes': '#f3ead2', 'padded coat': '#e7ddc6', 'leather armour': HIDE, 'bronze armour': BRONZE, 'plate armour': STEEL, 'modern armour': '#5d6b4a' };
 // The figure's version of a thing, or of the thing it is drawn as, for what villagers made up themselves.
 const worn = (id, kind) => Object.hasOwn(OUTFITS, id) ? id : artFor(id, kind);
 const outfit = (trade, part) => partsSvg(OUTFITS[trade]?.[part] || []);
@@ -366,7 +375,7 @@ function fire(g, x, y, size, now, seed = 0, open = true) {
   }
   g.restore();
 }
-return { pic, leaderHome, seasonal, stamp, outfit, worn, wear, fire };
+return { pic, leaderHome, seasonal, stamp, outfit, worn, wear, fire, limb, hand, HOSE, SLEEVES };
 })();
 
 // Animals and the canoe, drawn on the map itself so they can move.

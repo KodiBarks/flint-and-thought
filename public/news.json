@@ -1,4 +1,9 @@
 [
+  { "version": "1.0.21", "items": [
+    "Villagers have arms and legs. They step and swing their arms as they walk.",
+    "Tools, weapons and whatever they carry are now in their hands, and the arm with the tool moves as they work.",
+    "Sleeves match what they wear, and riders, sleepers, boat crews and the people on the main menu have changed to match."
+  ] },
   { "version": "1.0.20", "items": [
     "Play with up to six islands. Press Add island at the top at any time, or pick how many in New game.",
     "Every island has something found nowhere else. In new games oil is only on Tide Isle and gold is only on Raven Isle, which is crowded and poor. Broad Isle is by far the biggest.",

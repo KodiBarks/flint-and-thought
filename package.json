@@ -1,6 +1,6 @@
 {
   "name": "flint-and-thought",
-  "version": "1.0.20",
+  "version": "1.0.21",
   "description": "An AI-driven island of villagers, from sticks and stones to radio",
   "type": "module",
   "private": true,

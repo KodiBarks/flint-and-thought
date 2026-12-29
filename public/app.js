@@ -233,7 +233,7 @@ const bar = (label, n, skill) => `<span>${label}</span><div class="bar"><i class
 function face(v, size) {
   const kid = v.age < 14 ? 0.85 : 1, long = v.sex === 'f';
   const hair = v.age > 55 ? '#c9ccc9' : HAIR[v.look.hair], on = part => `<g transform="translate(20 32) scale(1.55)" stroke-linejoin="round" stroke-linecap="round">${layers(v, part).map(l => outfit(l, part)).join('')}</g>`;
-  return `<svg class="face" width="${size}" height="${size}" viewBox="0 0 40 40" aria-hidden="true"><path d="M${v.trade ? '10.7 42V31q0-5 5-5h8.6q5 0 5 5v11z' : '6 40a14 12 0 0 1 28 0z'}" fill="${COAT[v.trade] || '#8fb39f'}"${v.trade ? ' stroke="#10302f" stroke-width="1.4"' : ''}/>${long ? `<rect x="10" y="11" width="20" height="19" rx="8" fill="${hair}"/>` : ''}${on('body')}<circle cx="20" cy="18" r="${9 * kid}" fill="${SKIN[v.look.skin]}"/><path d="M10.5 17a9.5 9.5 0 0 1 19 0c-4-5-13-5-19 0z" fill="${hair}"/><circle cx="16.7" cy="19" r="1.2" fill="#222"/><circle cx="23.3" cy="19" r="1.2" fill="#222"/>${on('hat')}${on('tool')}</svg>`;
+  return `<svg class="face" width="${size}" height="${size}" viewBox="0 0 40 40" aria-hidden="true"><path d="M${v.trade ? '10.7 42V31q0-5 5-5h8.6q5 0 5 5v11z' : '6 40a14 12 0 0 1 28 0z'}" fill="${COAT[v.trade] || '#8fb39f'}"${v.trade ? ' stroke="#10302f" stroke-width="1.4"' : ''}/>${long ? `<rect x="10" y="11" width="20" height="19" rx="8" fill="${hair}"/>` : ''}${on('body')}<circle cx="20" cy="18" r="${9 * kid}" fill="${SKIN[v.look.skin]}"/><path d="M10.5 17a9.5 9.5 0 0 1 19 0c-4-5-13-5-19 0z" fill="${hair}"/><circle cx="16.7" cy="19" r="1.2" fill="#222"/><circle cx="23.3" cy="19" r="1.2" fill="#222"/>${on('hat')}${layers(v, 'tool').length ? `<path d="M28 31Q33.6 33 32.4 37" fill="none" stroke="#10302f" stroke-width="6.4" stroke-linecap="round"/><path d="M28 31Q33.6 33 32.4 37" fill="none" stroke="${sleeve(v)}" stroke-width="4" stroke-linecap="round"/>` : ''}${on('tool')}${layers(v, 'tool').length ? `<circle cx="32.4" cy="36.6" r="2.6" fill="${SKIN[v.look.skin]}" stroke="#10302f" stroke-width="1.1"/>` : ''}</svg>`;
 }
 function homeLine(v) {
   const h = S.structures.find(s => s.id === v.house), live = h ? S.villagers.filter(o => o.house === h.id && o !== v) : [];
@@ -655,7 +655,7 @@ function boat(kind, x, y, left, now, crew = [], rowing = false, isle = S.name) {
   const [stern, top] = MAST[kind]; sway(isle, x + (left ? -stern : stern), y + top, 17, .1, now);   // whose boat it is
   const [mid, wide] = SEATS[kind], gap = Math.min(13, wide / Math.max(1, crew.length - 1));
   part(false);
-  crew.forEach((v, i) => { const px = x + (left ? -1 : 1) * (mid + (crew.length - 1) * gap / 2 - i * gap); person({ ...v, ride: null, wading: false }, { x: px, y: y - 7, tx: px + (left ? -1 : 1), ty: y - 7 }, now); });
+  crew.forEach((v, i) => { const px = x + (left ? -1 : 1) * (mid + (crew.length - 1) * gap / 2 - i * gap); person({ ...v, ride: null, wading: false, seated: true }, { x: px, y: y - 7, tx: px + (left ? -1 : 1), ty: y - 7 }, now); });
   part(true);
 }
 function fish(g, x, y) {
@@ -808,7 +808,7 @@ function draw(now) {
   if (waysOn) wayNames(clear);
   taken.length = 0;
   for (const s of S.structures) { const v = (indoors.get(s.id) || []).find(v => v.say); if (v) bubble(`${v.name}: ${v.say.text}`, view.x + (s.x + .5) * P * view.z, view.y + ((s.y + .5) * P - 36) * view.z, w, clear, v.id); }
-  for (const [v, p] of placed) if (v.say) bubble(v.say.text, view.x + p.x * view.z, view.y + (p.y - 25) * view.z, w, clear, v.id);
+  for (const [v, p] of placed) if (v.say) bubble(v.say.text, view.x + p.x * view.z, view.y + (p.y - 29) * view.z, w, clear, v.id);
 }
 // Where a chimney stands on each kind of home, from its middle, and when each home was last cooked in.
 const STACK = { 'lean-to': [-5, -13], hut: [6.5, -9], 'stone house': [7, -10], 'bamboo house': [6.5, -9] }, cooked = new Map();
@@ -977,11 +977,21 @@ function features(v, p, x, y, s, now) {
   ctx.lineWidth = .7; ctx.beginPath(); if (v.sick) ctx.arc(0, -4.6, 1.3, Math.PI + .5, -.5); else ctx.arc(0, -6.7, 1.4, .5, Math.PI - .5); ctx.stroke();
   ctx.restore();
 }
+// Work that shows in the arms, and how far and how fast: chopping and hammering go hard, stirring goes gently.
+const TOIL = [[/^(Gathering|Building|Upgrading|Repairing|Mending|Making|Taking down|Laying|Training|Joining)/, .55, 170], [/^(Cooking|Preserving|Experimenting|Tending|Bandaging)/, .22, 260], [/^(Fishing|Hunting)/, .14, 520]];
+const LIFT = 4.5;   // how far the body stands off the ground on its legs
+// Legs that step while walking. On a horse only the near one shows, hanging down its side.
+function legs(g, v, step, astride) {
+  const hose = HOSE[v.id % HOSE.length], foot = '#3b2a1e';
+  if (astride) return limb(g, 1, 7, [4.5, 8.5, 3.6, 13.5], hose, { foot, toe: 1 });
+  for (const e of [-1, 1]) { const k = step ? Math.sin(step.at + (e > 0 ? Math.PI : 0)) : 0, up = step ? Math.max(0, Math.cos(step.at + (e > 0 ? Math.PI : 0))) * 2.2 : 0, x = e * 2.9; limb(g, x, 7.5, [x, 10, x + k * 2.6 * (step?.way || 0), 14 - up], hose, { foot, toe: step ? step.way * .9 : e * .6 }); }
+}
+const sleeve = v => SLEEVES[v.gear?.armour && worn(v.gear.armour, 'armour')] || SLEEVES[v.gear?.clothing && worn(v.gear.clothing, 'clothing')] || COAT[v.trade] || '#8fb39f';
 // Sleepers out in the open lie on their side, some facing each way, breathing slowly. Indoors nobody is drawn at all.
 function person(v, p, now) {
-  const s = v.age < 14 ? .55 + v.age / 40 : 1, riding = v.ride && p.moving;
+  const s = v.age < 14 ? .55 + v.age / 40 : 1, riding = v.ride && p.moving, skin = SKIN[v.look.skin];
   if (riding) { if (v.ride === 'car') art('motor car', p.x, p.y + 6, 32); else beast(ctx, 'horse', p.x, p.y + 3, p.tx < p.x, { id: v.mount ?? v.id, now, ridden: true, gait: now / 75 + v.id }); }
-  const bob = riding ? 11 : p.moving ? Math.abs(Math.sin(now / 110 + v.id)) * 2.5 : 0, x = p.x, y = p.y - bob;
+  const bob = riding ? 11 : p.moving ? Math.abs(Math.sin(now / 110 + v.id)) * 2.5 : 0, x = p.x, onLegs = !riding && !v.wading && !v.seated && !(v.asleep && !p.moving), y = p.y - bob - (onLegs ? LIFT * s : 0);
   const lying = v.asleep && !p.moving && !v.wading, side = v.id % 2 ? 1 : -1;
   ctx.fillStyle = '#0003'; ctx.beginPath(); ctx.ellipse(p.x, p.y + 9 * s, (lying ? 14 : 7) * s, (lying ? 4 : 3) * s, 0, 0, 7); ctx.fill();
   if (v.id === selected) { ctx.strokeStyle = '#ffd36b'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.ellipse(p.x, p.y + 9 * s, lying ? 18 * s : 12, lying ? 8 : 6, 0, 0, 7); ctx.stroke(); }
@@ -989,22 +999,34 @@ function person(v, p, now) {
   if (lying) { ctx.translate(p.x, p.y + 4 * s); ctx.rotate(side * Math.PI / 2); ctx.scale(1 + Math.sin(now / 900 + v.id) * .03, 1); ctx.translate(-p.x, -p.y + 2.5 * s); }
   const hair = v.age > 55 ? '#c9ccc9' : HAIR[v.look.hair];
   ctx.strokeStyle = '#10302f'; ctx.lineWidth = 1;
+  const part = draw => { ctx.save(); ctx.translate(x, y); ctx.scale(s, s); draw(ctx); ctx.restore(); }, step = p.moving && !riding ? { at: now / 110 + v.id, way: Math.abs(p.tx - p.x) > .8 ? Math.sign(p.tx - p.x) : 0 } : null;
+  if (onLegs || lying) part(g => legs(g, v, step));
+  ctx.strokeStyle = '#10302f'; ctx.lineWidth = 1;
   ctx.fillStyle = COAT[v.trade] || '#8fb39f'; ctx.beginPath(); ctx.roundRect(x - 6 * s, y - 4 * s, 12 * s, 14 * s, 5 * s); ctx.fill(); ctx.stroke();
+  if (v.ride === 'horse' && riding) part(g => legs(g, v, null, true));
   if (v.sex === 'f') { ctx.fillStyle = hair; ctx.beginPath(); ctx.roundRect(x - 6.5 * s, y - 15 * s, 13 * s, 13 * s, 5 * s); ctx.fill(); }
   for (const l of layers(v, 'body')) wear(ctx, l, 'body', x, y, s);
-  ctx.fillStyle = SKIN[v.look.skin]; ctx.beginPath(); ctx.arc(x, y - 9 * s, 5.8 * s, 0, 7); ctx.fill(); ctx.stroke();
+  // Arms: at their sides, swinging as they walk, or bent towards whatever they hold. The one with the tool is drawn with it, below.
+  const tools = !v.asleep && !v.wading ? layers(v, 'tool') : [], shield = tools.find(l => /shield/.test(l)), tool = tools.find(l => l !== shield), held = !v.asleep && Object.keys({ ...v.bag })[0], cloth = sleeve(v), swing = step ? Math.sin(step.at) * 2.4 : 0;
+  const near = held ? [-8.6, 2, -5.6, 5] : riding ? [-7.6, 2, -4, 4.4] : [-8.4, 1.6, -7.4 + swing * .5, 5.4 - Math.abs(swing) * .4], far = riding && !tool ? [7.6, 2, 4, 4.4] : [8.4, 1.6, 7.4 + swing * .5, 5.4 - Math.abs(swing) * .4];
+  if (!v.wading) part(g => { limb(g, -5, -1, near, cloth, {}); if (!held) hand(g, near[2], near[3], skin); if (!tool) { limb(g, 5, -1, far, cloth, {}); hand(g, far[2], far[3], skin); } });
+  ctx.strokeStyle = '#10302f'; ctx.lineWidth = 1;
+  ctx.fillStyle = skin; ctx.beginPath(); ctx.arc(x, y - 9 * s, 5.8 * s, 0, 7); ctx.fill(); ctx.stroke();
   ctx.fillStyle = hair; ctx.beginPath(); ctx.arc(x, y - 10.5 * s, 5.9 * s, Math.PI, 0); ctx.fill();
   features(v, p, x, y, s, now);
   if (!lying) for (const l of layers(v, 'hat')) wear(ctx, l, 'hat', x, y, s);
   ctx.restore();
-  if (!v.asleep && !v.wading) for (const l of layers(v, 'tool')) wear(ctx, l, 'tool', x, y, s);
+  // The tool and the hand on it move together, from the shoulder.
+  const toil = !p.moving && !still.matches && TOIL.find(([r]) => r.test(v.doing || ''));
+  if (tool) part(g => { if (toil) { const k = Math.sin(now / toil[2] + v.id); g.translate(5, -1); g.rotate((k > 0 ? k : k * .35) * toil[1]); g.translate(-5, 1); } else if (step) { g.translate(0, swing * .25); } limb(g, 5, -1, [8.6, .6, 8, 3], cloth, {}); wear(g, tool, 'tool', 0, 0, 1); hand(g, 8, 3, skin); });
+  if (shield) wear(ctx, shield, 'tool', x, y, s);
   // Waist deep, with ripples spreading out.
   if (v.wading) {
     ctx.fillStyle = '#4b9fc4'; ctx.beginPath(); ctx.ellipse(p.x, p.y + 8 * s, 11 * s, 7 * s, 0, 0, 7); ctx.fill();
     ctx.strokeStyle = '#ffffffb0'; ctx.lineWidth = 1.2; const w = (now / 900 + v.id * .3) % 1; ctx.globalAlpha = 1 - w; ctx.beginPath(); ctx.ellipse(p.x, p.y + 7 * s, (8 + w * 7) * s, (3 + w * 3) * s, 0, 0, 7); ctx.stroke(); ctx.globalAlpha = 1;
   }
   // Whatever they're carrying goes in front of them.
-  const held = !v.asleep && Object.keys({ ...v.bag })[0]; if (held) art(held, x - 6 * s, y + 4 * s, 13 * s);
+  if (held) { art(held, x - 6 * s, y + 4 * s, 13 * s); if (!v.wading) part(g => hand(g, -9.4, 6.6, skin)); }
   if (v.origin && v.origin !== S.name && !lying) art(v.origin, x - 11 * s, y - 13 * s, 11);   // settlers and visitors fly their own island's flag
   const mark = /^Going to have it out/.test(v.doing) ? 'strife' : v.asleep ? 'sleep' : v.sick ? 'ill' : v.conditions?.some(c => c.key === 'wet') && !v.wading ? 'wet' : /^Experiment/.test(v.doing) ? 'test' : /^Ponder/.test(v.doing) ? 'think' : v.conditions?.some(c => c.strong) ? 'inspired' : '';
   if (v.fond) moodMark('love', x, y - 22 * s, now);
@@ -1090,7 +1112,7 @@ function describe(x, y) {
   for (const s of S.structures) if (!moored(s)) near((s.x + .5) * P, (s.y + .5) * P, { place: s });
   if (Object.keys(S.pile).length) near((world.home.x + .5) * P, (world.home.y + .5) * P, { pile: true });
   // Someone standing here is what you're pointing at, not the ground under them.
-  for (const v of S.villagers) { const p = seen.get(v.id); if (p && !v.away && v.inside == null) near(p.x, p.y - 4, { person: true }); }
+  for (const v of S.villagers) { const p = seen.get(v.id); if (p && !v.away && v.inside == null) near(p.x, p.y - 6, { person: true }); }
   const far = farIsles().find(f => Math.hypot(f.x - x, f.y - y) < 30); if (far) return `<h4>${far.met ? `${pic(far.name)}${esc(far.name)}` : 'Something across the sea'}</h4><p>${far.met ? 'Where our neighbours live' : 'Nobody has been there yet. It would take a boat'}</p>`;
   if (!best) return onGround(x, y);
   if (best.person) return '';
@@ -1158,7 +1180,7 @@ function clickable(cx, cy) {
   if (!S || !world) return null;
   const words = said.find(([l, t, w, h]) => cx >= l && cx <= l + w && cy >= t && cy <= t + h); if (words) return { person: words[4] };
   const x = (cx - view.x) / view.z, y = (cy - view.y) / view.z; let best = null, bd = Math.max(16, 20 / view.z);
-  for (const v of S.villagers) { const p = seen.get(v.id); if (p && v.inside == null) { const d = Math.hypot(p.x - x, p.y - 4 - y); if (d < bd) { bd = d; best = { person: v.id }; } } }
+  for (const v of S.villagers) { const p = seen.get(v.id); if (p && v.inside == null) { const d = Math.hypot(p.x - x, p.y - 6 - y); if (d < bd) { bd = d; best = { person: v.id }; } } }
   // An animal nearer than any person answers for itself.
   for (const a of S.animals) { const p = beasts.get(a[0]); if (p) { const d = Math.hypot(p.x - x, p.y - y); if (d < bd) { bd = d; best = { animal: a }; } } }
   if (best) return best;
