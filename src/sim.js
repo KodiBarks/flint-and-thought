@@ -10,7 +10,8 @@ import { catchIllness, drain, passes, badMeal, treat, wounded, RAW_RISK } from '
 import { RAW, RECIPES, TRADES, PROCESSES, ERAS } from './items.js';
 import { variant, rotten, choices, worthDoing, yields, inHand, spoil, relabel, rottenGoods, waste, burnLoad } from './food.js';
 import { catalogue } from './goods.js';
-import { HEARTH, CLEANS, cleaner, amountsTo, outdone, homely, vents, unvented, fitVents, bedOf, bedless, fitBeds, houseBeds, sortOriginals, effects } from './originals.js';
+import { forgetFire } from './unlit.js';
+import { KINDS, HEARTH, CLEANS, cleaner, amountsTo, outdone, homely, vents, unvented, fitVents, bedOf, bedless, fitBeds, houseBeds, sortOriginals, effects } from './originals.js';
 import { useful, goal, plenty, idle } from './supply.js';
 import { notice, wanted, report, affects, jot, aimOf } from './problems.js';
 import { law, gather } from './laws.js';
@@ -852,7 +853,7 @@ export class Sim {
     if (hit && this.knows(hit.r.id)) return near && near.s > hit.a ? { ...almost(near), original: false } : { known: hit.r.id };
     if (hit) {
       const r = hit.r;
-      if (r.heat > this.maxHeat()) return { near: `the materials for ${idea.name} seem right, but our fire is nowhere near hot enough`, like: r.id, meant: true, lacks: 'heat' };
+      if (r.heat > this.maxHeat()) return { near: `the materials for ${idea.name} seem right, but ${this.maxHeat() ? 'our fire is nowhere near hot enough' : 'they need far more heat than the sun gives'}`, like: r.id, meant: true, lacks: 'heat' };
       if (r.station && !this.has(r.station)) return { near: `${idea.name} seems possible, but we first need a ${this.knows(r.station) ? r.station : 'better place to make it'}`, like: r.id, meant: true, lacks: 'place' };
       if (r.cap && !this.capAround(r.cap)) return { near: `${idea.name} seems possible, but we lack a tool that can ${r.cap}`, like: r.id, meant: true, lacks: 'tool' };
       return { recipe: r };
@@ -882,7 +883,13 @@ export class Sim {
   original(out, idea) { return (!out.near || out.original) && !out.known && !out.recipe && this.aiOn && !idea.blind; }
   rule(v, e, out) {
     if (out.works === true) this.discoverCustom(v, e, out);
-    else this.failExperiment(v, e, [out.reason, e.clue].filter(Boolean).join('; ') || 'nothing useful happened', 'judge');
+    else {
+      // It may be no good for what they wanted and still be good for something else.
+      const o = out.instead, idea = o && { ...e.idea, name: o.name, purpose: o.description }, other = o && this.appraise({ ...e, idea }, o), a = n => /^(an?|some|the) /i.test(n) || /s$/.test(n) ? n : `${/^[aeiou]/i.test(n) ? 'an' : 'a'} ${n}`;
+      const but = other && (other.r ? `it won't do for that, but it works as ${a(o.name)}` : `it could be ${a(o.name)}, but ${other.no.replace(/^it (works|holds together), but/, 'that')}`);
+      this.failExperiment(v, e, [out.reason, e.clue, but].filter(Boolean).join('; ') || 'nothing useful happened', 'judge');
+      if (other?.r) this.discoverCustom(v, { ...e, idea, problem: `It was meant to be ${a(e.idea.name)}, which failed.`, puzzle: 'free' }, o);
+    }
   }
   // Thinking it over, they see it would do nothing new, so they drop it before gathering anything and turn to something else.
   dropIdea(v, idea, puzzle, why) {
@@ -961,11 +968,10 @@ export class Sim {
   appraise(e, verdict) {
     const id = e.idea.name.toLowerCase().slice(0, 40);
     if (this.recipe(id) || RAW[id]) return { no: 'we already have that' };
-    const kinds = ['tool', 'food', 'fun', 'clothing', 'bed', 'carry', 'medicine', 'lore', 'home'];
     // The same thing by another name is that thing. They learn it if it's new to them, and otherwise it's nothing new.
-    const as = amountsTo(this, e.idea, verdict.same);
+    const as = amountsTo(this, e.idea, verdict.kind === 'container' ? '' : verdict.same);   // a coconut cup does a waterskin's job, but it is no waterskin
     if (as && this.knows(as)) return { no: `that only does what ${as} does, which we already know` };
-    let kind = kinds.includes(verdict.kind) ? verdict.kind : homely(e.idea.name) ? 'home' : verdict.kind === 'material' ? null : 'fun';
+    let kind = KINDS.includes(verdict.kind) ? verdict.kind : homely(e.idea.name) ? 'home' : verdict.kind === 'material' ? null : 'fun';
     if (!as && !kind) return { no: 'it holds together, but meets no need of ours' };
     const val = clamp(Number(verdict.value) || 30), best = k => Math.max(0, ...this.knownRecipes().filter(r => r.kind === k).map(r => r.value || 0));
     const r = { id, custom: true, era: this.era, process: e.idea.process, needs: Object.entries(e.idea.ingredients).map(([i, n]) => ({ any: [i], qty: n })), qty: 1, heat: PROCESSES[e.idea.process] === 'heat' ? Math.min(1, this.maxHeat()) : 0, desc: String(verdict.description || e.idea.purpose).slice(0, 140), words: '', why: '' };
@@ -986,12 +992,13 @@ export class Sim {
     if (kind === 'bed') r.value = Math.round(10 + val * 0.3);
     if (kind === 'clothing' || kind === 'carry') r.value = Math.max(1, Math.min(4, best(kind) + (val > 70 ? 1 : 0)));
     if (kind === 'lore') r.value = 1;
+    if (kind === 'container') Object.assign(r, { value: 1, caps: { hold: 1 } });
     if (kind === 'home') r.value = Math.round(8 + val * 0.2);
     r.kind = kind;
     // Another way to do what they can do already is only worth having if it's a good deal better.
     const rival = outdone(this, r);
     if (rival) return { no: `it works, but is hardly better than ${rival}` };
-    r.trade = { tool: 'toolmaker', food: 'cook', fun: 'storyteller', clothing: 'crafter', bed: 'crafter', carry: 'crafter', medicine: 'healer', lore: 'thinker', home: 'crafter' }[kind];
+    r.trade = { tool: 'toolmaker', food: 'cook', fun: 'storyteller', clothing: 'crafter', bed: 'crafter', carry: 'crafter', container: 'crafter', medicine: 'healer', lore: 'thinker', home: 'crafter' }[kind];
     return { r };
   }
 
@@ -1578,6 +1585,7 @@ export class Sim {
     s.bridges ||= []; s.fords ||= {}; s.bridgePlan ||= null;
     s.roads ||= {}; s.trips ||= {}; s.roadPlan ||= null; tidyRoads(s); firstViews(s);
     if (!s.stores) tidy(s);
+    forgetFire(s);
     // Some ideas used to be turned down unfairly: first tools of their kind, things for carrying, and carving called shaping. Forget those lessons, so people try again.
     const unfair = n => /does nothing our other tools cannot$/.test(n.text) || (/no use for any work we do$/.test(n.text) && CARRIES.test(n.text)) || (/^shape .*wrong way of working them$/.test(n.text) && PROCESSES[RECIPES[n.puzzle]?.process] === 'work');
     for (const n of s.notes.filter(unfair)) { s.fails[n.puzzle] = Math.max(0, (s.fails[n.puzzle] || 0) - 1); s.notes = s.notes.filter(x => x !== n); }

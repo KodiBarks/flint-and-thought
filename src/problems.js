@@ -14,8 +14,8 @@ const about = (l, text) => l.length ? [text(some(l), l), l] : null;
 const TROUBLES = [
   { key: 'shelter', title: 'Nowhere to shelter', cure: r => !!r.home,
     now: s => about(s.villagers.filter(v => v.house == null), (n, l) => `${n} ${l.length > 1 ? 'have' : 'has'} to sleep in the open.`) },
-  { key: 'fire', title: 'We have no fire', cure: r => !!r.heat_out,
-    now: s => about(s.villagers.filter(v => v.needs.warmth < CHILLY), n => `${n} got badly cold.`) || (!s.knownRecipes().some(r => r.heat_out) && ['We have no fire to keep warm, cook or see by.', s.villagers]) },
+  { key: 'fire', title: 'We have no way of keeping warm', cure: r => !!r.heat_out,
+    now: s => about(s.villagers.filter(v => v.needs.warmth < CHILLY), n => `${n} got badly cold.`) || (!s.knownRecipes().some(r => r.heat_out) && ['Nights are cold and dark, and nothing we have keeps us warm.', s.villagers]) },
   { key: 'clothes', title: 'Cold away from the fire', cure: r => r.kind === 'clothing',
     now: s => s.knownRecipes().some(r => r.heat_out) && about(s.villagers.filter(v => v.needs.warmth < CHILLY), n => `${n} got badly cold even though we have fire.`) },
   { key: 'raw', title: 'Raw food makes people ill', cure: r => r.makes === 'cooked',

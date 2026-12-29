@@ -6,6 +6,8 @@ import { RAW_RISK } from './illness.js';
 import { BURNS } from './fire.js';
 import { about } from './boats.js';
 
+// What an original can be.
+export const KINDS = ['tool', 'food', 'fun', 'clothing', 'bed', 'carry', 'container', 'medicine', 'lore', 'home'];
 export const HEARTH = /\b(cook\w*|grills?|ovens?|roast\w*|stoves?|barbecues?)\b/i;   // things nobody would make without meaning to cook on them
 export const CLEANS = /\bboil\w*\b.*\bwater|\bwater\b.*\b(boil|purif|steril)\w*|\bpurif\w*\b.*\bwater/i;   // makes water safe by boiling it
 // Just another way to clean water: said by its name, or by what it's for. A jar that keeps clean water is something else.
@@ -31,7 +33,7 @@ const BETTER = 1.25;
 export function outdone(sim, r) {
   if (vents(r) && !sim.knownRecipes().some(vents)) return null;   // the first way to cook indoors
   const known = sim.knownRecipes().filter(k => !k.as && k.id !== r.id), cap = Object.keys(r.caps || {})[0];
-  const worth = k => r.kind === 'tool' ? k.caps?.[cap] || 0 : r.kind === 'food' ? (k.makes ? Math.max(...k.needs[0].any.map(b => variant(`${b} (${k.makes})`)?.food || 0)) : k.food || 0) : k.kind === r.kind ? k.value || 0 : 0;
+  const worth = k => r.kind === 'tool' ? k.caps?.[cap] || 0 : r.kind === 'food' ? (k.makes ? Math.max(...k.needs[0].any.map(b => variant(`${b} (${k.makes})`)?.food || 0)) : k.food || 0) : k.kind === r.kind ? k.value || (r.kind === 'container' ? 1 : 0) : 0;
   const best = known.map(k => [worth(k), k.id]).sort((a, b) => b[0] - a[0])[0];
   return best && best[0] > 0 && worth(r) < best[0] * BETTER ? best[1] : null;
 }

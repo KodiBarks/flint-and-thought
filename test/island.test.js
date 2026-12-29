@@ -1,4 +1,5 @@
 import { fitBeds, bedless } from '../src/originals.js';
+import { spoken } from '../src/unlit.js';
 import { holding, defences, rack } from '../src/gear.js';
 import { treat, drain, passes } from '../src/illness.js';
 import { might, through, shoot } from '../src/arms.js';
@@ -58,7 +59,7 @@ test('ideas are judged by how the world works', () => {
   for (const k of ['sharp flake', 'cordage']) s.known.push(k);
   assert.match(s.judge(idea('stone axe', 'bind', { stick: 1, stone: 1 }), 'stone axe').near, /tying/);
   assert.equal(s.judge(idea('stone axe', 'bind', { stick: 1, 'sharp flake': 1, cordage: 1 }), 'stone axe').recipe.id, 'stone axe');
-  assert.match(s.judge(idea('iron bar', 'heat', { 'iron ore': 2, charcoal: 1 }), 'iron bar').near, /hot enough/);
+  assert.match(s.judge(idea('iron bar', 'heat', { 'iron ore': 2, charcoal: 1 }), 'iron bar').near, /far more heat than the sun gives/);
   assert.equal(s.judge(idea('woven fish trap', 'weave', { 'plant fibre': 3 }), 'fishing spear').near, undefined);
   assert.deepEqual(s.judge(idea('moon ladder', 'mix', { berries: 1 }), 'free'), {});
 });
@@ -1497,4 +1498,40 @@ test('houses ringed by road stand on it, and fat blocks of road are trimmed to o
   assert.ok(!all.some(i => [1, 48, 49].every(d => all.includes(i + (d === 1 ? 1 : d === 48 ? idx(0, 1) : idx(1, 1))))), 'no block left'); assert.ok(isRoad(s, 10, 10) && isRoad(s, 20, 11));
   const met = [all[0]]; for (const p of met) for (const q of all) if (!met.includes(q) && Math.abs(p % idx(0, 1) - q % idx(0, 1)) < 2 && Math.abs(Math.floor(p / idx(0, 1)) - Math.floor(q / idx(0, 1))) < 2) met.push(q); assert.equal(met.length, all.length, 'still one road');
   lay([4, 5, 6].flatMap(y => line(4, 6, y))); trim(s); assert.equal(Object.keys(s.roads).length, 9, 'a filled square stays');
+});
+
+test('an idea that fails can turn out to be good for something else', async () => {
+  let verdict = {}, asked = '';
+  await fakeNvidia(b => { const t = b.messages[0].content; if (t.includes('laws of nature')) { asked = t; return answer(verdict); } return answer({ thought: 'Hm', name: 'coconut-fish trap', purpose: 'traps fish', process: 'carve', ingredients: { coconut: 1 } }); }, async base => {
+    const s = new Sim({ seed: 33 }), m = new Mind(rig(base), s), v = s.villagers.find(v => v.age >= 18), puzzle = { id: 'fishing spear', text: 'Fish slip through our hands.' }; s.aiOn = true;
+    const cup = { name: 'Coconut Cup', kind: 'container', same: 'waterskin', cap: 'none', value: 70, description: 'holds water to drink' };
+    const attempt = async o => { verdict = { works: false, reason: 'Coconuts cannot trap slippery fish effectively.', ...o }; s.finish(v); v.job = 'invent'; v.puzzle = puzzle; v.steps = [{ do: 'ponder', t: 1e6 }]; v.idea = null; await m.invent({ vid: v.id, puzzle }); assert.ok(v.idea); s.propose(v, v.idea, puzzle); s.runExperiment(v, s.pending[0]); return s.notes.at(-1).text; };
+    assert.match(await attempt({ instead: cup }), /slippery fish effectively; it won't do for that, but it works as a coconut cup/); assert.match(asked, /"instead"/);
+    assert.ok(s.knows('coconut cup') && !s.knows('fishing spear') && !s.knows('waterskin')); assert.equal(s.fails['fishing spear'], 1);
+    const r = s.recipe('coconut cup'); assert.deepEqual([r.kind, r.caps, r.needs[0].any], ['container', { hold: 1 }, ['coconut']]); assert.match(s.discoveries['coconut cup'].problem, /coconut-fish trap/); assert.ok(s.accessible('water'), 'they can fetch water in it');
+    s.add('coconut cup', 1); v.gear = {}; v.picked = {}; s.equip(v); assert.equal(v.gear.container, 'coconut cup');
+    // Nothing is learned from a use they already have covered, one that isn't clear, or none at all.
+    assert.match(await attempt({ instead: { ...cup, name: 'coconut bowl' } }), /it could be a coconut bowl, but that is hardly better than coconut cup/); assert.ok(!s.knows('coconut bowl'));
+    for (const instead of [null, 'a pot', { name: 'none', kind: 'none' }, { ...cup, name: 'orb', kind: 'magic' }, { ...cup, name: 'reed shield' }, { ...cup, name: 'shell rattle', kind: 'fun', value: 20 }]) assert.match(await attempt({ instead }), /slippery fish effectively$/);
+    const n = s.known.length; Sim.load(JSON.parse(JSON.stringify(s))); assert.equal(s.known.length, n);
+  });
+});
+
+test('people who have not discovered fire never speak of it, only of what they lack', async () => {
+  const FIRE = /fire|flame|burn|cook|roast|boil|smok/i, sent = [];
+  await fakeNvidia(b => {
+    sent.push(b.messages); const t = b.messages[0].content;
+    if (t.includes('conversations between people')) return answer({ talks: [{ n: 1, lines: [{ who: 'A', text: 'We need a warm fire tonight.' }, { who: 'B', text: 'Yes, and cooked meat by the fire!' }], feeling: 2, memory: 'talked about building a campfire' }] });
+    return answer({ do: 'REST, PLAY', thought: 'If only we had fire.', goal: 'Build a big fire' });
+  }, async base => {
+    const s = new Sim({ seed: 35 }), m = new Mind(rig(base), s), [a, b] = s.villagers.filter(v => v.age >= 18); s.aiOn = true; s.remember(a, 'shivered without a fire'); s.board || s.buildBoard();
+    await m.talk({ pairs: [{ a: a.id, b: b.id }] }); await m.plan({ who: [a.id] });
+    const said = () => [a.thought, a.goal, a.say?.text, b.say?.text, a.memories.at(-1).text, s.log.at(-1).text].join(' | ');
+    assert.ok(!FIRE.test(said()), said()); assert.match(said(), /way of keeping warm/); assert.equal(a.thought, 'If only we had a way of keeping warm.');
+    for (const [sys, user] of sent) { assert.match(sys.content, /never seen|ever seen or heard of fire/); assert.ok(!/\bfires?\b/i.test(user.content), 'the AI is not shown the word'); }
+    for (const [x, y] of [['We have no fire', 'We have no way of keeping warm'], ['I sat by the fire.', 'I sat somewhere warm.'], ['Fire would help', 'A way of keeping warm would help'], ['Cook the fish', 'Prepare the fish'], ['Boiled water is good', 'Safer water is good'], ['Ember Isle is home', 'Ember Isle is home']]) assert.equal(spoken(s, x), y);
+    // An older save forgets the word too, and once fire is known people talk about it freely.
+    a.goal = 'light a fire'; const old = Sim.load(JSON.parse(JSON.stringify(s))); assert.ok(!FIRE.test(old.v(a.id).goal));
+    s.known.push('campfire'); a.goal = ''; a.plan = []; await m.plan({ who: [a.id] }); assert.equal(a.goal, 'Build a big fire'); assert.ok(!/ever seen or heard of fire/.test(sent.at(-1)[0].content));
+  });
 });
