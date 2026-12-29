@@ -20,7 +20,7 @@ export function temperature(sim) {
 }
 
 export const HEAT = { fire: 11, indoors: 9 };   // degrees that a fire close by, and walls and a roof, add to the air
-const WORK = new Set(['gather', 'craft', 'road', 'dismantle', 'burn', 'feed', 'light', 'test', 'tame', 'befriend', 'walk']);
+const WORK = new Set(['gather', 'craft', 'road', 'dismantle', 'burn', 'feed', 'fodder', 'light', 'test', 'tame', 'befriend', 'walk']);
 // How warm it feels to somebody: the air, plus what they wear, what they're doing and where they are.
 export function feels(sim, v, air = temperature(sim), hot = fires(sim)) {
   const step = v.steps[0]?.do, at = inside(sim, v), indoors = at != null, bed = step === 'sleep' && indoors && sim.structures.find(s => s.id === at)?.bed ? 3 : 0;

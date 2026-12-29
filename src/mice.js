@@ -1,4 +1,4 @@
-// Mice live round the food stores and the grain. They nibble what is kept, mostly at night, and are what cats and strays hunt.
+// Mice live round the food stores and the grain. They nibble what is kept, mostly at night, and are what hungry pets hunt.
 import { onLand, dice, night, catHomes } from './pets.js';
 import { rotten } from './food.js';
 import { spotOf } from './stores.js';

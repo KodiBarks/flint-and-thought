@@ -1594,17 +1594,35 @@ test('stray cats and dogs make friends with one person and follow them everywher
   const old = JSON.parse(JSON.stringify(s)); old.animals = old.animals.filter(a => !['dog', 'cat'].includes(a.kind)); const now = Sim.load(old); assert.ok(strays(now, 'cat').length && strays(now, 'dog').length);
 });
 
-test('animals see to their own food, water and sleep, and only pets need warmth and to be social', () => {
-  const s = new Sim({ seed: 12 }), [dog] = strays(s, 'dog'), v = s.villagers[0], deer = s.animals.find(a => a.kind === 'deer'), low = {}; s.foodDays = 3; Object.assign(dog, { owner: v.id, name: 'Moss', tame: true });
-  s.place('animal pen'); const pen = s.structures.at(-1), goats = s.animals.filter(a => a.kind === 'goat').slice(0, 3); for (const g of goats) Object.assign(g, { tame: true, pen: pen.id, x: pen.x, y: pen.y });
-  const doing = new Set(); for (let i = 0; i < 144 * 6; i++) { s.tickNo++; v.steps = s.hour >= 22 || s.hour < 6 ? [{ do: 'sleep', t: 9 }] : []; tend(s); roam(s); roamPets(s); for (const a of s.animals) { doing.add(a.doing); if (i > 144) for (const k of ['food', 'water', 'sleep']) low[k] = Math.min(low[k] ?? 100, a.needs[k]); assert.ok(s.walkable(a.x, a.y)); } }
-  for (const [k, n] of Object.entries(low)) assert.ok(n > 4, `${k} fell to ${n}`);
-  for (const d of ['Drinking', 'Grazing', 'Asleep', 'Going to find water', 'Drinking from the trough']) assert.ok(doing.has(d), d);
-  assert.deepEqual(Object.keys(deer.needs).sort(), ['food', 'sleep', 'water']); assert.deepEqual(Object.keys(dog.needs).sort(), ['food', 'sleep', 'social', 'warmth', 'water']);
-  const shown = id => s.snapshot().animals.find(a => a[0] === id)[9].length; assert.deepEqual([shown(dog.id), shown(deer.id), shown(strays(s, 'cat')[0].id)], [5, 3, 3]);
-  dog.owner = 0; tend(s); assert.equal(dog.needs.social, undefined);
-  // A miserable herd gives less.
-  const milk = () => { refreshPens(s); return s.world.nodes.find(n => n.type === 'dairy').max; }, full = milk(); for (const g of goats) for (const k of Object.keys(g.needs)) g.needs[k] = 5; assert.equal(full, 15); assert.equal(milk(), 8);
+test('tame animals need food, water and sleep, pets need warmth and to be social too, and wild ones need nothing', () => {
+  const s = new Sim({ seed: 12 }), [dog] = strays(s, 'dog'), v = s.villagers[0], deer = s.animals.find(a => a.kind === 'deer'); s.foodDays = 3; Object.assign(dog, { owner: v.id, name: 'Moss', tame: true });
+  s.place('animal pen'); const pen = s.structures.at(-1), goats = s.animals.filter(a => a.kind === 'goat').slice(0, 3), low = {}, doing = new Set(); for (const g of goats) Object.assign(g, { tame: true, pen: pen.id, x: pen.x, y: pen.y });
+  for (let i = 0; i < 144 * 6; i++) { s.tickNo++; pen.feed = 24; v.steps = s.hour >= 22 || s.hour < 6 ? [{ do: 'sleep', t: 9 }] : []; tend(s); roam(s); roamPets(s); for (const a of [dog, ...goats]) { doing.add(a.doing); if (i > 144) for (const k of ['food', 'water', 'sleep']) low[k] = Math.min(low[k] ?? 100, a.needs[k]); } }
+  for (const [k, n] of Object.entries(low)) assert.ok(n > 4, `${k} fell to ${n}`); for (const d of ['Drinking from the trough', 'Eating', 'Asleep']) assert.ok(doing.has(d), d);
+  const shown = id => s.snapshot().animals.find(a => a[0] === id)[9]; assert.equal(shown(dog.id).length, 5); assert.equal(shown(goats[0].id).length, 3); assert.equal(shown(deer.id), null); assert.equal(shown(strays(s, 'cat')[0].id), null); assert.ok(!deer.needs);
+  dog.owner = 0; dog.tame = false; tend(s); assert.equal(dog.needs, undefined);
+});
+
+test('wild animals drawn to the river by an older version go back to the hunting grounds', () => {
+  const s = new Sim({ seed: 3 }), wild = s.animals.filter(a => !['dog', 'cat'].includes(a.kind)), at = s.dryNear(s.home.x, s.home.y); for (const a of wild) Object.assign(a, { x: at.x, y: at.y, needs: { food: 50, water: 20, sleep: 50 }, want: 'water' });
+  tend(s); assert.ok(wild.every(a => !a.needs && !a.want && !a.busy)); assert.ok(new Set(wild.map(a => `${a.x},${a.y}`)).size > 5);
+  const was = wild.map(a => [a.x, a.y]); tend(s); assert.deepEqual(wild.map(a => [a.x, a.y]), was, 'only the once');
+});
+
+test('a pen has water but only the food people bring, and a hungry herd gives less', () => {
+  const s = new Sim({ seed: 12 }), v = s.villagers.find(v => v.age > 18); s.place('animal pen'); const pen = s.structures.at(-1), goats = s.animals.filter(a => a.kind === 'goat').slice(0, 3); for (const g of goats) Object.assign(g, { tame: true, pen: pen.id, x: pen.x, y: pen.y });
+  const milk = () => { refreshPens(s); return s.world.nodes.find(n => n.type === 'dairy').max; }; tend(s); assert.equal(milk(), 15); pen.feed = 3;
+  for (let i = 0; i < 144 * 5; i++) { s.tickNo++; tend(s); } assert.equal(pen.feed, 0); assert.ok(goats.every(g => g.needs.food < 15 && g.needs.water > 10)); assert.equal(milk(), 8); assert.ok(goats.some(g => /no food left/.test(g.doing) || g.doing === 'Asleep'));
+  s.foodDays = 0.5; s.add('berries', 20); s.stock['plant fibre'] = 0; const berries = s.stock.berries, work = () => { for (let i = 0; i < 400 && v.steps.length; i++) if (s.runStep(v, v.steps[0])) v.steps.shift(); assert.equal(v.steps.length, 0, 'they get it done'); };
+  // With nothing in store to spare, somebody cuts reeds and takes them straight there. A hungry village keeps its berries.
+  s.buildBoard(); assert.ok(s.startJob(v, s.board.find(j => j.key === 'fodder'))); assert.match(v.doing, /^Gathering plant fibre for the animals/); work(); assert.ok(pen.feed >= 3, `${pen.feed}`); assert.equal(s.stock.berries, berries); assert.equal(s.stock['plant fibre'] || 0, 0); assert.ok(Math.hypot(v.x - pen.x, v.y - pen.y) < 3);
+  pen.feed = 0;
+  s.add('plant fibre', 30); s.buildBoard(); const job = s.board.find(j => j.key === 'fodder'); assert.equal(job.text, 'Bring food to the animal pen'); const had = s.stock['plant fibre'];
+  assert.ok(s.startJob(v, job)); assert.equal(v.doing, 'Feeding the animals'); const took = had - s.stock['plant fibre']; assert.ok(took > 0);
+  work(); assert.equal(pen.feed, took); assert.equal(s.snapshot().structures.find(x => x.id === pen.id).feed, took);
+  for (let i = 0; i < 144; i++) { s.tickNo++; pen.feed = 20; tend(s); } assert.equal(milk(), 15);
+  // Put down half way, it goes back into store.
+  pen.feed = 0; s.add('plant fibre', 30); s.buildBoard(); const before = s.stock['plant fibre']; assert.ok(s.startJob(v, s.board.find(j => j.key === 'fodder'))); s.cancel(v); assert.equal(s.stock['plant fibre'], before);
 });
 
 test('a pet that wants attention asks somebody, who stops to pet it, and hearts show', () => {

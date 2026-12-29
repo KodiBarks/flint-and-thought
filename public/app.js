@@ -638,7 +638,7 @@ function draw(now) {
   if (fading) { const k = 1 - (now - fading.from) / 2500; if (k <= 0) fading = null; else { ctx.globalAlpha = Math.min(1, k); ctx.drawImage(fading.old, 0, 0); ctx.globalAlpha = 1; } }
   ripples(now, -view.x / view.z - P, -view.y / view.z - P, (w - view.x) / view.z + P, (h - view.y) / view.z + P);
   paths(S.roads);
-  const pens = S.structures.filter(s => s.type === 'animal pen'), fence = near => { for (const s of pens) { ctx.save(); ctx.translate((s.x + .5) * P, (s.y + .5) * P); beasties.field(ctx, near, S.season); ctx.restore(); } };
+  const pens = S.structures.filter(s => s.type === 'animal pen'), fence = near => { for (const s of pens) { ctx.save(); ctx.translate((s.x + .5) * P, (s.y + .5) * P); beasties.field(ctx, near, S.season, s.feed / s.feedMost); ctx.restore(); } };
   if (effortOn) effortMap(); else if (heatOn) heatMap(w, h);
   fence(false);
   for (const b of S.bridges || []) bridge(...b);
@@ -989,12 +989,14 @@ function amountLine(n, max, regrow) {
 const leadersHouse = () => S.led ? S.villagers.find(v => v.id === S.led.id)?.house ?? null : null;
 // A home lists its places and who has claimed them, family by family.
 const boatsKept = () => { const l = S.structures.filter(moored); return `<p><b>Boats kept here:</b> ${l.length ? l.map(b => `${pic(b.type)}${cap(b.type)}${S.villagers.some(v => v.away && v.craft === b.type) ? ' (out at sea)' : ''}`).join(', ') : 'none yet'}</p>`; };
+// What the animals in a pen have to eat and drink.
+const penKept = s => `<p><b>${s.herd}</b> ${s.herd === 1 ? 'animal lives' : 'animals live'} here</p><p>Food: <b>${s.feed}</b> of ${s.feedMost} portions</p><div class="left"><i class="${s.feed < s.feedMost * .25 ? 'low' : ''}" style="width:${s.feed / s.feedMost * 100}%"></i></div>${s.feed ? '' : '<p class="new">Empty. Somebody has to bring plant fibre, grain or fruit</p>'}<p>Water: the trough is always full</p>`;
 function aboutPlace(s) {
   const people = S.villagers.filter(v => v.inside === s.id), now = people.length ? `<p><b>Inside now:</b> ${people.map(v => linkTo(v.id, v.name)).join(', ')}</p>` : '';
   const chiefs = s.id === leadersHouse(), title = `<h4>${pic(chiefs ? leaderHome(s.type) : s.type, 'structure')}${s.called ? esc(s.called) : cap(esc(s.type))}</h4>${s.called ? `<p>${cap(esc(s.type))}</p>` : ''}${chiefs ? '<p>The leader\'s home</p>' : ''}`;
   const kept = s.store ? `<p><b>${s.home ? 'Kept at home' : 'Kept here'}</b></p>${items(s.store)}` : s.works ? '<p>Nothing stored here yet</p>' : '';
   const burning = s.lit === undefined || s.home ? '' : s.wood === undefined ? `<p>${s.lit ? 'The fire is lit' : 'The fire is out until somebody needs it'}</p>` : s.lit ? `<p>Burning, with about <b>${s.wood < 1 ? 'less than an hour' : `${s.wood} hour${s.wood === 1 ? '' : 's'}`}</b> of wood left</p>` : '<p class="new">Gone out. It needs wood, and lighting again</p>';
-  if (!s.home) { const k = S.known.find(k => k.id === s.type); return `${title}${k?.desc ? `<p>${cap(esc(k.desc))}</p>` : ''}${s.type === 'dock' ? boatsKept() : ''}${burning}${s.works ? `<p><b>Used by:</b> ${s.works.map(t => world.trades[t].label.toLowerCase()).join(', ')}</p>` : ''}${now}${kept}`; }
+  if (!s.home) { const k = S.known.find(k => k.id === s.type); return `${title}${k?.desc ? `<p>${cap(esc(k.desc))}</p>` : ''}${s.type === 'dock' ? boatsKept() : ''}${s.feedMost ? penKept(s) : ''}${burning}${s.works ? `<p><b>Used by:</b> ${s.works.map(t => world.trades[t].label.toLowerCase()).join(', ')}</p>` : ''}${now}${kept}`; }
   const live = S.villagers.filter(v => v.house === s.id), left = [...live], families = [];
   while (left.length) {
     const g = [left.shift()];

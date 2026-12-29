@@ -12,14 +12,14 @@ test('versions are compared as numbers', () => {
 });
 
 test('a newer release is found, and trouble reaching GitHub changes nothing', async () => {
-  let code = 200, body = '{"tag_name":"v1.2.0","html_url":"https://evil.example"}', asked = 0;
-  const s = http.createServer((req, res) => { asked++; assert.equal(req.url, '/repos/a/b/releases/latest'); res.writeHead(code).end(body); });
+  let code = 302, to = 'https://evil.example/a/b/releases/tag/v1.2.0', asked = 0;
+  const s = http.createServer((req, res) => { asked++; assert.equal(req.url, '/a/b/releases/latest'); res.writeHead(code, to ? { location: to } : {}).end(); });
   await new Promise(r => s.listen(0, '127.0.0.1', r));
-  const make = o => new Updates({ repo: 'a/b', version: '1.0.0', env: {}, api: `http://127.0.0.1:${s.address().port}`, ...o }), u = make();
+  const make = o => new Updates({ repo: 'a/b', version: '1.0.0', env: {}, site: `http://127.0.0.1:${s.address().port}`, ...o }), u = make();
   await u.check(); assert.deepEqual(u.found, { version: '1.2.0', url: 'https://github.com/a/b/releases/tag/v1.2.0' });
-  code = 403; await u.check(); assert.equal(u.found.version, '1.2.0');
-  code = 200; body = 'not json'; await u.check(); assert.equal(u.found.version, '1.2.0');
-  body = '{"tag_name":"v1.0.0"}'; await u.check(); assert.equal(u.found, null);
+  code = 429; to = ''; assert.equal(await u.check(), false); assert.equal(u.found.version, '1.2.0');
+  code = 302; to = 'https://github.com/a/b/releases'; assert.equal(await u.check(), false); assert.equal(u.found.version, '1.2.0');
+  to = 'https://github.com/a/b/releases/tag/v1.0.0'; assert.equal(await u.check(), true); assert.equal(u.found, null);
   const before = asked; await make({ env: { UPDATE_CHECK: '0' } }).check(); await make({ repo: '' }).check(); assert.equal(asked, before);
   s.closeAllConnections(); s.close();
 });

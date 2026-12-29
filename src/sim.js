@@ -8,6 +8,7 @@ import { chooseCargo, land, canBuy, understanding } from './sea.js';
 import { SPECIES, spawnHerds, wild, herd, pens, nearest, roam, tameTarget, refreshPens, breed, assignRides, pace, haul } from './animals.js';
 import { scurry } from './mice.js';
 import { tend, needsOf, petting, HEARTS } from './critters.js';
+import { unfed, fodder, ration, fill, feedLeft, penShown, FEED_FULL } from './fodder.js';
 import { NOSE, petOf, petShown, bringStrays, moreStrays, befriendable, mayBefriend, approach, befriend, roamPets } from './pets.js';
 import { catchIllness, drain, passes, badMeal, treat, wounded, RAW_RISK } from './illness.js';
 import { RAW, RECIPES, TRADES, PROCESSES, ERAS } from './items.js';
@@ -363,6 +364,12 @@ export class Sim {
     for (const s of unneeded(this).slice(0, 2)) post(`dismantle:${s.id}`, { kind: 'dismantle', place: s.id, trade: 'builder', text: `Take down an unneeded ${s.type}` }, 2);
     // Strays need no pen or lasso, only somebody with a bit of food to share.
     for (const k of befriendable(this)) post(`befriend:${k}`, { kind: 'befriend', species: k, trade: 'forager', text: `Make friends with a stray ${k}` }, 1.3);
+    // Animals in a pen only have what people bring them.
+    const bare = unfed(this);
+    if (bare) {
+      const prio = feedLeft(bare) < FEED_FULL / 4 ? 3.4 : 2.4;
+      if (fodder(this).length || this.local('plant fibre')) post('fodder', { kind: 'fodder', trade: 'herder', text: 'Bring food to the animal pen' }, prio + 0.3);
+    }
     // Herding.
     if (this.has('animal pen') && this.capAround('tame')) {
       const k = tameTarget(this);
@@ -695,6 +702,18 @@ export class Sim {
       const bring = this.collect(v, hold, this.beside(v, fire)), t = 1 + lighting(this, fire);
       this.start(v, lit(this, fire) ? 'Bringing wood to the fire' : 'Lighting the fire', job.key); bring();
       v.steps.push({ do: 'light', place: fire.id, hold, t }); return true;
+    }
+    if (job.kind === 'fodder') {
+      const pen = unfed(this), hold = pen ? ration(this, pen, this.canCarry(v)) : {};
+      if (!pen || this.villagers.some(o => o !== v && o.job === job.key)) return false;
+      if (!Object.keys(hold).length) {   // nothing to spare in store, so they cut reeds and take them straight there
+        const node = this.nearestNode(v, ['reeds']); if (!node) return false;
+        const blade = this.takeTool(v, 'cut'), n = Math.min(Math.ceil(this.canCarry(v) / (blade ? 1 : 2)), Math.ceil(FEED_FULL - feedLeft(pen)));   // without one they pull up what they can by hand
+        this.start(v, 'Gathering plant fibre for the animals', job.key); this.goTo(v, node.x, node.y);
+        v.steps.push({ do: 'gather', node: node.id, item: 'plant fibre', n, pen: pen.id, t: 2 + n / this.speed(v, 'herder') }); this.goTo(v, pen.x, pen.y); v.steps.push({ do: 'fodder', place: pen.id, hold: {}, t: 1 }); return true;
+      }
+      const bring = this.collect(v, hold, pen); this.start(v, 'Feeding the animals', job.key); bring();
+      v.steps.push({ do: 'fodder', place: pen.id, hold, t: 1 }); return true;
     }
     if (job.kind === 'burn') {
       const fire = fires(this).sort((a, b) => Math.hypot(a.x - v.x, a.y - v.y) - Math.hypot(b.x - v.x, b.y - v.y))[0], hold = fire ? burnLoad(this, this.canCarry(v)) : {};
@@ -1078,6 +1097,7 @@ export class Sim {
       const n = s.animal ? (prey ? s.n : 0) : Math.floor(Math.min(s.n, node.amount));
       if (prey) this.animals = this.animals.filter(a => a !== prey); else if (node) { node.amount -= n; if (node.amount < 1) this._local = null; } v.bag = { ...(v.bag || {}) };
       if (n) v.bag[s.item] = (v.bag[s.item] || 0) + n;
+      if (s.pen) { const next = v.steps.find(x => x.do === 'fodder'); if (next) { next.hold = v.bag; v.bag = {}; } if (this.holdsCap(v, 'cut')) this.useTool(v, 'cut', 2); this.practise(v, 'herder'); return true; }   // straight to the pen, not into store
       // Hunting yields the whole animal.
       if (raw.node === 'game' && n) { for (const i of ['meat', 'hide', 'bone']) if (i !== s.item && (this.stock[i] || 0) < (useful(this, i) ? 30 : 12)) v.bag[i] = (v.bag[i] || 0) + Math.ceil(n / 2); }   // no point hauling home yet more of what they have plenty of
       this.deliver(v, v.bag, 4);
@@ -1106,6 +1126,7 @@ export class Sim {
     if (s.do === 'load') { v.bag = { ...s.hold }; s.hold = null; }
     if (s.do === 'road') { lay(this, v, s.tile); this.practise(v, 'builder', 0.15); }
     if (s.do === 'light') { const p = this.structures.find(b => b.id === s.place), hold = s.hold; s.hold = null; if (p) { if (!lit(this, p)) this.remember(v, `I lit the ${p.type === 'campfire' ? 'campfire' : 'hearth'}`); stoke(this, p, hold); } }
+    if (s.do === 'fodder') { const p = this.structures.find(b => b.id === s.place), hold = s.hold; s.hold = null; if (p) { fill(p, hold); this.practise(v, 'herder', 0.3); } }
     if (s.do === 'burn') { const n = Object.values(s.hold).reduce((a, b) => a + b, 0); s.hold = null; this.stats.burned += n; this.remember(v, `I burned ${n} portions of rotten food`); }
     if (s.do === 'dismantle') { const b = this.structures.find(b => b.id === s.place); if (b) { this.dismantle(v, b); this.practise(v, 'builder', 0.6); } }
     if (s.do === 'unload') this.deliver(v, v.bag || {});
@@ -1114,7 +1135,7 @@ export class Sim {
     if (s.do === 'meal') { this.eat(v, s.at); this.shop(v, s.at); }
     if (s.do === 'swap') {
       for (const [i, n] of Object.entries(v.bag || {})) this.add(i, n, s.at);
-      const n = Math.min(s.n, goodsAt(this, s.at)[s.get] || 0), got = n ? s.get : s.give, k = n || s.n;
+        const n = Math.min(s.n, goodsAt(this, s.at)[s.get] || 0), got = n ? s.get : s.give, k = n || s.n;
       this.add(got, -k, s.at, v); v.bag = { [got]: k };
       if (n) { v.needs.fun = clamp(v.needs.fun + 10); v.needs.social = clamp(v.needs.social + 10); this.practise(v, 'trader', 0.6); this.remember(v, `I swapped ${s.n} ${s.give} for ${n} ${s.get} at the market`); }
       const h = spotOf(this, s.home); this.goTo(v, h.x, h.y); v.steps.push({ do: 'store', at: s.home });
@@ -1569,7 +1590,7 @@ export class Sim {
         traits: v.traits, trade: v.trade, craft: v.craft || null, inv: { ...v.inv }, bag: { ...v.bag, ...v.load }, load: heft({ ...v.bag, ...v.load }), limit: this.canCarry(v), gear: v.gear, packed: v.packed || null, hand: holding(this, v), life: life(this, v), picked: Object.fromEntries(Object.entries(v.picked || {}).map(([k, p]) => [k, p.by])), doing: v.doing, task: progress(this, v) || null, by: v.steps.length ? needsNow(this, v) : null, queue: (v.plan || []).filter(a => a.text).map(a => ({ text: a.text, by: needs(this, v, a) })), thought: v.thought, goal: v.goal, say: v.say, memories: v.memories, partner: v.partner, parents: v.parents.map(p => ({ id: p, name: this.person(p)?.name })), look: v.look, origin: v.origin, moved: settler(this, v) ? v.moved ?? null : null, voice: heard(this, v), penance: penance(this, v), shunned: shunned(this, v), asleep: v.steps[0]?.do === 'sleep', inside: inside(this, v),
         away: !!v.away, fond: v.heart > this.tickNo || undefined, way: route(v), wading: inRiver(this, v.x, v.y) || inSea(this, v.x, v.y), ride: v.ride || null, pet: petShown(this, v), mount: v.ride === 'horse' ? this.animals.find(a => a.rider === v.id)?.id : undefined, tongue: this.contact ? Math.round(understanding(this, v) * 100) : null, craft: aboard(v), voyage: ['sail', 'cross'].includes(v.steps[0]?.do) ? (v.steps[0].out ? 1 - v.steps[0].t / v.steps[0].total : v.steps[0].t / v.steps[0].total) : null,
       })),
-      rels, structures: this.structures.map(s => ({ ...s, next: next(s), ...flame(this, s), roofed: roofed(this, s), home: room(this, s), called: homeName(this, s), works: this.recipe(s.type).works, store: stores[s.id] })), pile: stores[PILE] || {}, nodes: this.world.nodes.filter(n => !n.gone).map(n => [n.id, n.type, n.x, n.y, n.max ? +(n.amount / n.max).toFixed(2) : 1, n.farm ? 1 : 0, Math.floor(n.amount), n.max, +(n.regrow || 0).toFixed(1)]), resources: this.resources(), boils: this.boils(),
+      rels, structures: this.structures.map(s => ({ ...s, next: next(s), ...flame(this, s), ...penShown(this, s), roofed: roofed(this, s), home: room(this, s), called: homeName(this, s), works: this.recipe(s.type).works, store: stores[s.id] })), pile: stores[PILE] || {}, nodes: this.world.nodes.filter(n => !n.gone).map(n => [n.id, n.type, n.x, n.y, n.max ? +(n.amount / n.max).toFixed(2) : 1, n.farm ? 1 : 0, Math.floor(n.amount), n.max, +(n.regrow || 0).toFixed(1)]), resources: this.resources(), boils: this.boils(),
       stock: this.stock, rack: rack(this), slots: SLOTS, larder: Object.entries(this.stock).filter(([i, n]) => n > 0 && this.info(i).food).map(([i, n]) => [i, n, +(n * this.info(i).food / Math.max(1, this.villagers.length * 70)).toFixed(2)]).sort((a, b) => b[2] - a[2]), gifts: gifts(this), goods: catalogue(this), foodDays: this.foodDays || 0, homes: this.homes(), known: this.knownRecipes().map(recipes),
       totals: ERAS.map((name, i) => ({ name, total: Object.values(RECIPES).filter(r => r.era === i).length })),
       led: leader(this) ? { ...this.led, id: leader(this).id, focus: this.focus } : null, laws: this.laws, problems: report(this), pending: this.pending.map(e => ({ id: e.id, by: e.byName, name: e.idea.name, process: e.idea.process, ingredients: e.idea.ingredients, problem: e.problem, busy: !!e.busy })),

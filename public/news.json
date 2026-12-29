@@ -1,4 +1,10 @@
 [
+  { "version": "1.0.17", "items": [
+    "Wild animals no longer crowd the river. They have no needs now and simply roam, and any that had gathered there return to their hunting grounds.",
+    "Animal pens have a trough that is always full of water, but villagers have to bring the food. Point at a pen to see how much is left. A hungry herd gives half as much milk, wool and eggs, and has no young.",
+    "Cats meow more softly.",
+    "Checking for updates no longer says it can't reach GitHub when it can."
+  ] },
   { "version": "1.0.16", "items": [
     "Two new map buttons: Temperature colours every square by how warm it is, and Paths shows where each villager is heading and the way they'll take.",
     "Every animal now needs food, water and sleep, and sees to it by itself. Pets also need warmth and to be social. Point at an animal to see how it is doing.",

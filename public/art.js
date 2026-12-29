@@ -560,7 +560,7 @@ const beasties = (() => {
   const TURF = { Spring: ['#9cc163', '#7fa84c'], Summer: ['#a3bd5c', '#86a047'], Autumn: ['#bba655', '#9b873f'], Winter: ['#e4ebe8', '#c3d0cd'] };
   const rail = (g, pts) => { rod(g, INK, 4.2, pts); rod(g, '#c08a55', 2.2, pts); };
   const post = (g, x, y) => { rod(g, INK, 6, [x, y - 8, x, y + 2]); rod(g, '#8d5f34', 3.6, [x, y - 8, x, y + 2]); rod(g, '#c9965f', 1.4, [x - .6, y - 8, x - .6, y - 7]); };
-  function field(g, near, season = 'Summer') {
+  function field(g, near, season = 'Summer', feed = 1) {
     g.lineCap = g.lineJoin = 'round'; const across = y => { for (const d of [-5.6, -1.6]) rail(g, [LEFT, y + d, RIGHT, y + d]); for (const x of [-33, -11, 11, 33]) post(g, x, y); };
     if (near) {
       for (const d of [-5.6, -1.6]) { rail(g, [LEFT, FOOT + d, -10, FOOT + d]); rail(g, [10, FOOT + d, RIGHT, FOOT + d]); }
@@ -575,7 +575,10 @@ const beasties = (() => {
     for (const [x, y] of [[-24, 8], [-12, 17], [6, 4], [19, 14], [24, -4], [8, -12], [-6, -4], [25, 22], [-26, 22]]) rod(g, blade, 1.1, [x - 1.8, y - 2.6, x, y, x + .2, y - 3.6, x + .2, y, x + 2, y - 2.4]);
     if (season === 'Spring') for (const [x, y] of [[-16, 9], [14, -3], [20, 21]]) { dot(g, x, y, 1.3, '#fff'); dot(g, x, y, .5, '#e8b23c'); }
     across(TOP + 3); for (const x of [LEFT, RIGHT]) { for (const d of [-5.6, -1.6]) rail(g, [x, TOP + 3 + d, x, FOOT + d]); for (const y of [-10, 9]) post(g, x, y); }
-    const hay = P('M14-14C13-20 17-23.4 21-23.4C26-23.4 29-19 28.4-14Z'); inked(g, [hay]); tint(g, hay, '#e6c25c'); rod(g, '#b8923a', .9, [17.4, -15.6, 19, -20]); rod(g, '#b8923a', .9, [22, -15.6, 22.6, -21]); rod(g, '#b8923a', .9, [26, -15.4, 24.8, -19]);
+    // The hay goes down as it is eaten.
+    g.fillStyle = '#b8935e88'; g.beginPath(); g.ellipse(21, -14, 8.5, 2.6, 0, 0, 7); g.fill();
+    const full = feed > 0 ? .45 + .55 * Math.min(1, feed) : 0; g.save(); g.translate(21, -14); g.scale(full, full); g.translate(-21, 14);
+    if (full) { const hay = P('M14-14C13-20 17-23.4 21-23.4C26-23.4 29-19 28.4-14Z'); inked(g, [hay]); tint(g, hay, '#e6c25c'); rod(g, '#b8923a', .9, [17.4, -15.6, 19, -20]); rod(g, '#b8923a', .9, [22, -15.6, 22.6, -21]); rod(g, '#b8923a', .9, [26, -15.4, 24.8, -19]); } g.restore();
     const trough = P('M-28-17H-10L-11.6-10.6H-26.4Z'); inked(g, [trough]); tint(g, trough, '#8d5f34'); g.fillStyle = season === 'Winter' ? '#d6eef2' : '#6fb7cf'; g.beginPath(); g.ellipse(-19, -16.6, 8, 1.7, 0, 0, 7); g.fill();
   }
   return { horse, fowl, mouse, canoe, field, 'sailing ship': sail, motorboat: motor, ...Object.fromEntries(Object.entries(KINDS).map(([n, k]) => [n, (g, how) => quad(g, k, how)])) };

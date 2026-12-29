@@ -50,7 +50,7 @@ const Sound = (() => {
     // Woof: the mouth snaps open and shut on a short harsh burst.
     dog: (p, z) => { const l = [], n = some([1, 2, 2, 3]); let at = 0; for (let i = 0; i < n; i++) { const long = rnd(0.15, 0.19), f = p * rnd(0.94, 1.06); l.push({ at, long, f: [[0, 260 * f], [0.28, 520 * f], [1, 210 * f]], a: [[0, 0], [0.12, 1], [0.45, 0.8], [1, 0]], mouth: [[[[0, 420 * z], [0.35, 950 * z], [1, 480 * z]], 220, 1], [[[0, 1000 * z], [0.35, 1750 * z], [1, 1000 * z]], 320, 0.75], [2900 * z, 600, 0.3]], breath: [[0, 0.5], [0.3, 0.22], [1, 0.5]], rough: 0.55, dull: 2600 }); at += long + rnd(0.13, 0.24); } return l; },
     // Mi-a-ow: closed, wide open, then rounding off.
-    cat: (p, z) => [{ long: rnd(0.65, 0.95), f: [[0, 480 * p], [0.35, 720 * p], [0.6, 680 * p], [1, 400 * p]], a: [[0, 0], [0.12, 0.35], [0.4, 1], [0.7, 0.7], [1, 0]], mouth: [[[[0, 380 * z], [0.2, 550 * z], [0.45, 1150 * z], [1, 560 * z]], 160, 1], [[[0, 2500 * z], [0.2, 2600 * z], [0.5, 1900 * z], [1, 1000 * z]], 220, 0.8], [3700 * z, 420, 0.35]], breath: 0.06, shake: [6, 0.05, 0.012], rough: 0.06, dull: 3500 }],
+    cat: (p, z) => [{ long: rnd(0.68, 0.92), f: [[0, 470 * p], [0.4, 610 * p], [0.65, 580 * p], [1, 400 * p]], a: [[0, 0], [0.2, 0.25], [0.45, 1], [0.7, 0.65], [1, 0]], mouth: [[[[0, 380 * z], [0.25, 500 * z], [0.5, 850 * z], [1, 480 * z]], 200, 1], [[[0, 2100 * z], [0.5, 1650 * z], [1, 1000 * z]], 320, 0.35], [3400 * z, 600, 0.08]], breath: 0.1, shake: [5, 0.03, 0.006], rough: 0, dull: 1700 }],
     // Baa: a low, nasal voice that shakes.
     sheep: (p, z) => [{ long: rnd(0.8, 1.15), f: [[0, 150 * p], [0.2, 185 * p], [0.7, 170 * p], [1, 135 * p]], a: [[0, 0], [0.1, 0.45], [0.22, 1], [0.75, 0.8], [1, 0]], mouth: [[[[0, 300 * z], [0.18, 720 * z], [1, 640 * z]], 130, 1], [[[0, 1200 * z], [0.18, 1750 * z], [1, 1600 * z]], 180, 0.8], [2700 * z, 260, 0.5]], breath: 0.12, shake: [rnd(8, 10), 0.6, 0.05], rough: 0.3, dull: 2600 }],
     // Meh-eh-eh: higher and sharper than a sheep, with a quicker shake.
@@ -68,13 +68,14 @@ const Sound = (() => {
     // A short nasal bleat.
     deer: (p, z) => [{ long: rnd(0.35, 0.5), f: [[0, 430 * p], [0.25, 560 * p], [1, 370 * p]], a: [[0, 0], [0.15, 1], [0.6, 0.7], [1, 0]], mouth: [[[[0, 550 * z], [0.3, 950 * z], [1, 700 * z]], 150, 1], [[[0, 1500 * z], [0.3, 2150 * z], [1, 1700 * z]], 220, 0.7], [3300 * z, 380, 0.3]], breath: 0.12, shake: [9, 0.12, 0.02], rough: 0.2, dull: 2800 }],
   };
+  const GENTLE = { cat: 0.55 };   // a meow is quieter than the rest
   // One animal's call as samples. The same animal always has the same voice, though it never says quite the same thing twice.
   function call(kind, rate, id = Math.floor(rnd(0, 99))) {
     const l = THROATS[kind](0.88 + (id * 37 % 25) / 100, 0.93 + (id * 53 % 15) / 100), out = new Float32Array(Math.ceil((Math.max(...l.map(s => (s.at || 0) + s.long)) + 0.02) * rate));
     for (const s of l) syllable(out, rate, s);
-    // Every kind comes out as loud as the next: by how loud its loudest twentieth of a second is, without ever clipping.
+    // Every kind comes out as loud as the next, but for the gentle ones: by how loud its loudest twentieth of a second is, without ever clipping.
     const w = Math.floor(rate / 20); let peak = 0, most = 0; for (let i = 0; i < out.length; i += w) { let e = 0, m = 0; for (let j = i; j < i + w && j < out.length; j++) { e += out[j] * out[j]; m = Math.max(m, Math.abs(out[j])); } most = Math.max(most, Math.sqrt(e / w)); peak = Math.max(peak, m); }
-    const k = Math.min(0.24 / most, 0.85 / peak); for (let i = 0; i < out.length; i++) out[i] *= k; return out;
+    const k = Math.min(0.24 / most, 0.85 / peak) * (GENTLE[kind] || 1); for (let i = 0; i < out.length; i++) out[i] *= k; return out;
   }
   function cry(c, out, t, kind, who) { const d = call(kind, c.sampleRate, who?.id), b = c.createBuffer(1, d.length, c.sampleRate), s = c.createBufferSource(); b.getChannelData(0).set(d); s.buffer = b; s.connect(out); s.start(t); }
 

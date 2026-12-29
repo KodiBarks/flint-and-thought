@@ -13,17 +13,17 @@ export function newer(a, b) {
 }
 
 export class Updates {
-  constructor({ repo, version, env = process.env, api = 'https://api.github.com' }) {
+  constructor({ repo, version, env = process.env, site = 'https://github.com' }) {
     this.repo = /^[\w-]+\/[\w.-]+$/.test(repo || '') && env.UPDATE_CHECK !== '0' ? repo : '';
-    Object.assign(this, { version, api, found: null, window: null });
+    Object.assign(this, { version, site, found: null, window: null });
   }
-  // True if GitHub answered.
+  // True if GitHub answered. The address of the newest release's page leads on to one with its version in it. GitHub's API would say too,
+  // but only 60 times an hour for everybody sharing a connection.
   async check() {
     if (!this.repo) return false;
     try {
-      const res = await fetch(`${this.api}/repos/${this.repo}/releases/latest`, { headers: { accept: 'application/vnd.github+json', 'user-agent': 'flint-and-thought' }, signal: AbortSignal.timeout(10000) });
-      if (!res.ok) return false;
-      const tag = (await res.json()).tag_name;
+      const res = await fetch(`${this.site}/${this.repo}/releases/latest`, { method: 'HEAD', redirect: 'manual', headers: { 'user-agent': 'flint-and-thought' }, signal: AbortSignal.timeout(10000) });
+      const tag = decodeURIComponent(/\/releases\/tag\/([^/?#]+)$/.exec(res.headers.get('location') || '')?.[1] || ''); if (!tag) return false;
       this.found = newer(tag, this.version) ? { version: parts(tag).join('.'), url: `https://github.com/${this.repo}/releases/tag/${encodeURIComponent(tag.trim())}` } : null;
       return true;
     } catch { return false; /* offline or GitHub is busy: try again tomorrow */ }

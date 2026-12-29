@@ -72,7 +72,7 @@ export function breed(sim) {
     let more = Math.round(w.length * 0.6 * (1 - w.length / s.cap) + sim.r() * 0.6);
     if (w.length < 2) more = 2 - w.length;   // stragglers drift in from the far hills
     for (let i = 0; i < more; i++) addWild(sim, kind, sim.pick(grounds));
-    const t = herd(sim, kind).filter(a => content(a) >= 35), all = herd(sim, kind).length;   // miserable animals have no young
+    const t = herd(sim, kind).filter(a => content(a) >= 35 && (a.needs?.food ?? 70) >= 20), all = herd(sim, kind).length;   // miserable or hungry animals have no young
     // Herders only let a herd grow while there is use for it.
     const limit = kind === 'horse' ? Math.ceil(sim.villagers.length / 4) : 8;
     for (let i = 0, births = Math.min(Math.floor(t.length / 2), limit - all); i < births; i++) if (sim.r() < 0.35) sim.animals.push({ id: sim.nextId++, kind, x: t[0].x, y: t[0].y, tame: true, pen: t[0].pen });

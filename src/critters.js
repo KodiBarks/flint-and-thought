@@ -1,5 +1,6 @@
-// What animals need: food, water and sleep, and for somebody's pet, warmth and being social too. They see to it by themselves, with no thinking and no cost to anybody's AI.
-import { T, W, H, idx } from './world.js';
+// What tame animals need: food, water and sleep, and for somebody's pet, warmth and being social too. It's all simple logic, with no cost to anybody's AI.
+// Wild animals and strays have no needs. They just wander, see animals.js and pets.js.
+import { W, H, idx } from './world.js';
 import { SPECIES } from './animals.js';
 import { comfort, temperature, HEAT } from './climate.js';
 import { fires, reach } from './fire.js';
@@ -7,36 +8,36 @@ import { inside } from './homes.js';
 import { onLand, dice, night, scrap } from './pets.js';
 import { pounce } from './mice.js';
 import { dockOf } from './boats.js';
+import { FEED_FULL, PORTION } from './fodder.js';
 
 export const NEEDS = ['food', 'water', 'sleep'], PET_NEEDS = [...NEEDS, 'warmth', 'social'];
 export const needsOf = a => a.owner ? PET_NEEDS : NEEDS;
 const HOUR = 6;
 // What each loses in an hour awake, and gains in an hour of seeing to it.
 const LOSS = { food: 4, water: 6, sleep: 4.5, social: 4 }, GAIN = { food: 40, water: 90, sleep: 12 };
-// Below this they go and do something about it. When they do, they carry on until they've had plenty.
+// Below this they eat or drink. When they do, they carry on until they've had plenty.
 const WANT = { water: 45, food: 45 }, PLENTY = { water: 92, food: 88 };
 // How many degrees a pet's own coat is worth.
 const COAT = { dog: 13, cat: 12 };
-const GIVE_UP = 60, REST = 30;
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 const add = (a, k, n) => { a.needs[k] = Math.max(0, Math.min(100, a.needs[k] + n / HOUR)); };
 export const content = a => a.needs ? needsOf(a).reduce((n, k) => n + (a.needs[k] ?? 70), 0) / needsOf(a).length : 70;
-// A herd that is looked after gives all it can, and a miserable one half of that.
-export const yields = a => Math.max(0.5, Math.min(1, content(a) / 50));
+// A herd that is looked after gives all it can, and a miserable or hungry one half of that.
+export const yields = a => Math.max(0.5, Math.min(1, content(a) / 50, (a.needs?.food ?? 70) / 30));
 
-// How far every spot is from water, and from something to graze on, worked out once for an island. Land joined together shares a number.
+// How far every spot is from where boats land, worked out once for an island. Land joined together shares a number.
 const maps = new WeakMap();
 function lie(sim) {
-  const springs = sim.world.nodes.filter(n => n.type === 'spring' && !n.gone), had = maps.get(sim.world); if (had?.n === springs.length) return had;
-  const t = sim.world.tiles, land = Array.from({ length: W * H }, (_, i) => onLand(sim, i % W, Math.floor(i / W)));
+  const had = maps.get(sim.world); if (had) return had;
+  const land = Array.from({ length: W * H }, (_, i) => onLand(sim, i % W, Math.floor(i / W)));
   const flow = from => {
     const d = new Int16Array(W * H).fill(-1); let edge = from; for (const i of edge) d[i] = 0;
     while (edge.length) { const next = []; for (const i of edge) for (const [a, b] of DIRS) { const x = i % W + a, y = Math.floor(i / W) + b, j = idx(x, y); if (onLand(sim, x, y) && d[j] < 0) { d[j] = d[i] + 1; next.push(j); } } edge = next; }
     return d;
   };
-  const all = land.flatMap((ok, i) => ok ? [i] : []), wet = i => { const x = i % W, y = Math.floor(i / W); return DIRS.some(([a, b]) => x + a >= 0 && y + b >= 0 && x + a < W && y + b < H && t[idx(x + a, y + b)] === T.RIVER) || springs.some(s => Math.max(Math.abs(s.x - x), Math.abs(s.y - y)) <= 1); };
+  const all = land.flatMap((ok, i) => ok ? [i] : []);
   const sea = sim.port(), part = new Int16Array(W * H).fill(-1); let k = 0; for (const i of all) if (part[i] < 0) { flow([i]).forEach((d, j) => { if (d >= 0) part[j] = k; }); k++; }
-  const made = { n: springs.length, part, shore: flow(sea ? all.filter(i => Math.max(Math.abs(i % W - sea.x), Math.abs(Math.floor(i / W) - sea.y)) <= 1) : []), water: flow(all.filter(wet)), food: flow(all.filter(i => t[i] === T.GRASS || t[i] === T.FOREST)) }; maps.set(sim.world, made); return made;
+  const made = { part, shore: flow(sea ? all.filter(i => Math.max(Math.abs(i % W - sea.x), Math.abs(Math.floor(i / W) - sea.y)) <= 1) : []) }; maps.set(sim.world, made); return made;
 }
 
 const fresh = (sim, a) => Object.fromEntries(PET_NEEDS.map((k, i) => [k, 55 + Math.round(dice(sim, a, 20 + i) * 40)]));
@@ -46,9 +47,10 @@ function follow(sim, a, map) { const at = map[idx(a.x, a.y)]; if (at <= 0) retur
 export function tend(sim) {
   const air = temperature(sim), hot = fires(sim), dark = night(sim), map = lie(sim);
   for (const a of sim.animals) {
+    if (!a.tame) { if (a.needs) letGo(sim, a); a.doing = ''; a.busy = a.errand = false; continue; }
     a.needs = { ...fresh(sim, a), ...a.needs }; for (const k of ['fun', 'company', ...(a.owner ? [] : ['warmth', 'social'])]) delete a.needs[k]; a.busy = a.errand = false; a.doing = '';
     const n = a.needs, pet = !!SPECIES[a.kind].pet, v = a.owner ? sim.v(a.owner) : a.rider ? sim.v(a.rider) : null, pen = a.tame && !v && sim.structures.find(s => s.id === a.pen);
-    if (!v && !pet && !a.follow && !(a.held > sim.tickNo)) a.asleep = a.asleep ? n.water > 12 && (dark ? n.sleep < 100 : n.sleep < 70) : n.water > 25 && (dark ? n.sleep < 90 : n.sleep < 12);
+    if (!v) a.asleep = a.asleep ? n.water > 12 && (dark ? n.sleep < 100 : n.sleep < 70) : n.water > 25 && (dark ? n.sleep < 90 : n.sleep < 12);
     // With its person over the sea, a pet sleeps by itself.
     a.nap = !!(a.owner && v?.away) && (a.nap ? n.sleep < 95 && dark || n.sleep < 60 : dark && n.sleep < 90 || n.sleep < 12);
     const asleep = a.rider ? v?.steps[0]?.do === 'sleep' : a.asleep || pet && v && (v.away ? a.nap : v.steps[0]?.do === 'sleep'), by = v && !v.away, home = by && inside(sim, v) != null;
@@ -67,25 +69,23 @@ export function tend(sim) {
       if (!a.owner && n.food < 95) add(a, 'food', GAIN.food / 4); if (n.water < 95) add(a, 'water', GAIN.water / 4);
       if (!asking) a.doing = `With ${v.name}`; continue;
     }
-    if (a.follow || a.held > sim.tickNo) continue;
-    choose(sim, a); if (a.want) act(sim, a, map, pen);
+    dine(sim, a, pen);
   }
 }
-// What matters most to it now. Something much more pressing can cut in.
-function choose(sim, a) {
-  const n = a.needs;
-  if (a.want && (n[a.want] >= PLENTY[a.want] || sim.tickNo - a.since > GIVE_UP)) { if (n[a.want] < PLENTY[a.want]) a.rest = sim.tickNo + REST; a.want = null; }
-  if (a.rest > sim.tickNo && Math.min(n.food, n.water) > 20) return;
-  const next = Object.keys(WANT).filter(k => n[k] < WANT[k]).sort((x, y) => n[x] - n[y])[0];
-  if (next && next !== a.want && (!a.want || n[next] < n[a.want] - 20)) { a.want = next; a.since = sim.tickNo; }
+// In 1.0.16 wild animals had needs too, which drew them all to the river. Any that still do lose them, and go back to the hunting grounds.
+function letGo(sim, a) {
+  for (const k of ['needs', 'want', 'since', 'rest', 'den', 'homing']) delete a[k]; if (SPECIES[a.kind].pet) return;
+  a.asleep = false; const l = a.follow || a.held > sim.tickNo ? [] : sim.world.nodes.filter(n => n.type === 'game'), n = l[Math.floor(dice(sim, a, 40) * l.length)]; if (n) { a.x = n.x; a.y = n.y; }
 }
-function act(sim, a, map, pen) {
-  const k = a.want, here = pen ? 0 : map[k][idx(a.x, a.y)]; a.busy = true;
-  if (k === 'food' && SPECIES[a.kind].pet) return hunt(sim, a, map);
-  if (here > 0) { follow(sim, a, map[k]); a.doing = k === 'water' ? 'Going to find water' : 'Looking for food'; return; }
-  // A pen has a trough and grass. Where neither can be walked to, there are puddles and roots.
-  add(a, k, GAIN[k] / (here < 0 ? 3 : 1)); if (k === 'food') a.busy = false;
-  a.doing = k === 'water' ? pen ? 'Drinking from the trough' : here ? 'Drinking from a puddle' : 'Drinking' : a.kind === 'boar' ? 'Rooting for food' : a.kind === 'fowl' ? 'Pecking for seeds' : 'Grazing';
+// A pen has a trough of water, but only what food people bring. A tame animal without a pen grazes where it is.
+function dine(sim, a, pen) {
+  const n = a.needs, feed = pen ? pen.feed ??= FEED_FULL / 2 : 1;
+  if (a.want && n[a.want] >= PLENTY[a.want]) a.want = null;
+  if (a.want !== 'water' && n.water < WANT.water) a.want = 'water'; else if (!a.want && n.food < WANT.food) a.want = 'food';
+  if (!a.want) return;
+  if (a.want === 'food' && feed <= 0) { a.want = null; a.doing = 'Hungry, with no food left in the pen'; return; }
+  add(a, a.want, GAIN[a.want]); a.doing = a.want === 'water' ? pen ? 'Drinking from the trough' : 'Drinking' : pen ? 'Eating' : 'Grazing';
+  if (pen && a.want === 'food') pen.feed = Math.max(0, feed - GAIN.food / HOUR / PORTION);
 }
 
 // After a mouse. With none about there are only scraps to be found.
