@@ -1430,3 +1430,59 @@ test('families hear about a better kind of home, and choose for themselves to up
   assert.equal(one.type, 'hut'); assert.equal(s.structures.length, 3); assert.equal(one.bed, 'reed bed'); assert.ok(a.house === one.id && b.house === one.id); assert.equal(sticks(), before + 8, 'the old materials come back'); assert.equal(s.stock.cordage, 3); assert.equal(one.made.log, 5); assert.equal(one.upgraded.from, 'lean-to');
   assert.equal(two.type, 'lean-to'); assert.equal(upgradeFor(s, a), null); s.foodDays = 0.3; assert.equal(upgradeFor(s, c), null, 'not while food is short'); s.foodDays = 3; b.house = null; assert.equal(upgradeFor(s, c), null, 'nor while somebody has no roof');
 });
+
+test('two people can see each other differently, and old islands get views of their own', async () => {
+  const { opinion, feel, firstViews } = await import('../src/feelings.js');
+  const s = new Sim({ seed: 4 }), [a, b] = s.villagers; s.rel = {}; s.bond(a, b).aff = 10;
+  assert.equal(opinion(s, a, b), 10); feel(s, a, b, -30); assert.ok(Math.abs(opinion(s, a, b) + 20) < 1e-9); assert.ok(opinion(s, b, a) > -5, 'only a little comes back');
+  assert.equal(s.relLabel(a, b), 'rival'); assert.equal(s.relLabel(b, a), 'acquaintance');
+  s.bond(a, b).met = 1; const [r] = s.snapshot().rels; assert.deepEqual([r.ab, r.ba].sort((x, y) => x - y), [-20, 1]);
+  s.rel = { [s.key(a, b)]: { aff: 30, rom: 0, met: 9, spark: 1 } }; firstViews(s); assert.ok(Object.keys(s.bond(a, b).lean).length === 2 && Math.abs(opinion(s, a, b) - 30) <= 12);
+  for (let i = 0; i < 60; i++) feel(s, a, b, -50); assert.ok(opinion(s, a, b) >= -100 && opinion(s, b, a) >= -100);
+});
+test('roads go round fields and buildings, fill in closed squares, and run right up to a bridge', async () => {
+  const { T, idx, findPath } = await import('../src/world.js'), { tidyRoads, fields, isRoad, roadList } = await import('../src/roads.js');
+  const s = new Sim({ seed: 9 }), t = s.world.tiles; t.fill(T.GRASS); s.world.nodes = []; s.structures = []; s.roads = {}; s.bridges = [];
+  for (let x = 10; x <= 30; x++) s.roads[idx(x, 10)] = 8;
+  s.structures.push({ id: 900, type: 'animal pen', x: 20, y: 10 }); tidyRoads(s); const shut = fields(s);
+  assert.ok([...shut].every(i => !s.roads[i])); const way = findPath(t, 10, 10, 30, 10, s.roads, null, shut); assert.ok(way.every(([x, y]) => isRoad(s, x, y)), 'the road carries on round the field');
+  s.structures = [{ id: 901, type: 'hut', x: 14, y: 10 }]; tidyRoads(s); for (const [a, b] of [[-1, -1], [0, -1], [1, 1], [0, 1], [-1, 0]]) assert.ok(isRoad(s, 14 + a, 10 + b)); assert.ok(!roadList(s).some(([x, y]) => x === 14 && y === 10));
+  s.structures = []; s.roads = {}; for (const [x, y] of [[5, 4], [5, 6], [4, 5], [6, 5]]) s.roads[idx(x, y)] = 8; tidyRoads(s); assert.ok(isRoad(s, 5, 5));
+  s.roads = {}; for (let y = 0; y < 50; y++) t[idx(20, y)] = T.RIVER; s.bridges = [{ id: 1, tiles: [[20, 10]], ends: [[19, 10], [21, 10]] }]; for (let x = 10; x < 18; x++) s.roads[idx(x, 10)] = 8;
+  tidyRoads(s); assert.ok(isRoad(s, 18, 10) && isRoad(s, 19, 10)); assert.ok(!isRoad(s, 21, 10));
+});
+test('the best boat goes out, and a motorboat needs petrol', async () => {
+  const { bestBoat, setOff, about } = await import('../src/boats.js');
+  const s = new Sim({ seed: 3 }); s.stock.petrol = 0; assert.equal(s.boat(), null); for (const b of ['canoe', 'sailing ship', 'motorboat']) s.place(b);
+  assert.equal(s.boat().type, 'sailing ship'); s.add('petrol', 1); assert.equal(s.boat().type, 'motorboat'); assert.equal(setOff(s, bestBoat(s)), 'motorboat'); assert.equal(s.boat().type, 'sailing ship');
+  assert.match(about('canoe')[0], /16 goods/); assert.equal(about('hut').length, 0);
+});
+
+test('eggs are cooked when there are plenty of them', () => {
+  const s = new Sim({ seed: 5 }), v = s.villagers.find(v => v.age >= 18), r = s.recipe('grilled food'); s.known.push('campfire', 'grilled food'); s.place('campfire'); s.structures.at(-1).fuel = 200; s.stock = {}; s.stores = {};
+  s.add('eggs', 20); s.add('fish', 3); v.steps = []; v.job = null; v.x = s.home.x; v.y = s.home.y;
+  assert.ok(s.startJob(v, { kind: 'craft', recipe: r.id, key: 'c', text: 'Make grilled food' })); assert.equal(v.doing, 'Cooking eggs'); assert.equal(s.info('eggs (cooked)').food, 40);
+});
+
+test('conditions say what they do and why, and the same food again and again makes people look for something else', async () => {
+  const { conditions, tiredOf, soak, affect, troubles } = await import('../src/conditions.js');
+  const s = new Sim({ seed: 6 }), v = s.villagers.find(v => v.age > 20), eat = () => { v.needs.food = 60; s.eat(v); }; s.stock = {}; s.stores = {}; v.meals = []; v.needs.comfort = 60;
+  assert.deepEqual(conditions(s, v), []); s.add('coconut', 40); for (let i = 0; i < 4; i++) eat();
+  assert.equal(tiredOf(v), 'coconut'); const [c] = conditions(s, v); assert.match(c.from, /eating coconut 4 meals running/); assert.equal(c.effects.Fun, -1); assert.match(v.memories.at(-1).text, /tired of eating coconut/); assert.match(troubles(s, v), /other than coconut/);
+  const fun = v.needs.fun = 50; for (let i = 0; i < 6; i++) affect(s, v, []); assert.ok(Math.abs(fun - 1 - v.needs.fun) < 1e-9, 'one an hour, as it says');
+  s.add('berries', 20); eat(); assert.equal(v.meals.at(-1), 'berries', 'the filling food is passed over for a change'); assert.equal(tiredOf(v), null);
+  soak(v, 'crossing the river', true); assert.equal(conditions(s, v)[0].from, 'crossing the river'); for (let i = 0; i < 12; i++) affect(s, v, []); assert.ok(!v.wet);
+  v.sick = { kind: 'stomach', name: 'food poisoning', cause: 'eating raw eggs', day: 1 }; assert.deepEqual([conditions(s, v)[0].effects.Health, conditions(s, v)[0].from], [-0.6, 'eating raw eggs']);
+});
+
+test('warm clothes go home in the summer heat and come back out when it turns cold', async () => {
+  const { sweating, peak, change } = await import('../src/wardrobe.js'), { conditions } = await import('../src/conditions.js');
+  const s = new Sim({ seed: 8 }), v = s.villagers.find(v => v.age > 20); s.place('hut'); const h = s.structures.at(-1); v.house = h.id; v.steps = []; v.gear = { clothing: 'woven clothes' }; v.picked = {};
+  const at = (day, hour) => { s.tickNo = day * DAY + hour * 6; }; at(4, 15); assert.ok(peak(s) > 20, 'midsummer'); v.x = h.x + 9; v.y = h.y;
+  assert.match(sweating(s, v), /woven clothes/); const hot = conditions(s, v).find(c => c.key === 'hot'); assert.ok(hot.effects.Comfort < 0 && /in this heat/.test(hot.from));
+  assert.equal(change(s, v), 'off'); assert.ok(s.changeClothes(v)); assert.equal(v.doing, 'Taking warm clothes home'); for (let i = 0; i < 99 && v.steps.length; i++) { const x = v.steps[0]; if (s.runStep(v, x) && v.steps[0] === x) v.steps.shift(); }
+  assert.equal(v.packed, 'woven clothes'); assert.ok(!v.gear.clothing && !s.stock['woven clothes']); assert.equal(sweating(s, v), null);
+  s.known.push('hide clothes'); s.add('hide clothes', 1); s.equip(v); assert.ok(!v.gear.clothing, 'nothing warm goes on in the heat');
+  at(10, 15); assert.equal(change(s, v), 'on'); v.x = h.x; v.y = h.y; v.steps = [{ do: 'play', t: 5 }]; v.changed = undefined; v.steps = []; assert.ok(s.changeClothes(v)); for (let i = 0; i < 99 && v.steps.length; i++) { const x = v.steps[0]; if (s.runStep(v, x) && v.steps[0] === x) v.steps.shift(); }
+  assert.equal(v.gear.clothing, 'woven clothes'); assert.ok(!v.packed);
+});

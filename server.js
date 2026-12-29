@@ -202,7 +202,7 @@ const server = http.createServer(async (req, res) => {
       if (typeof b.on === 'boolean') heart.choose(b.on, b.stories);
       return reply(res, 200, heart.shown());
     }
-    if (req.method === 'POST' && url.pathname === '/api/fault') { const b = await body(req); heart.error('page', { name: b.name, stack: b.stack }); return reply(res, 200, { ok: true }); }
+    if (req.method === 'POST' && url.pathname === '/api/fault') { const b = await body(req); heart.error('page', { name: b.name, message: b.message, stack: b.stack }); return reply(res, 200, { ok: true }); }
     reply(res, 404, { error: 'Not found' });
   } catch (e) { if (!e.status && !(e instanceof SyntaxError)) heart.error('request', e); if (!res.headersSent) reply(res, e.status || (e instanceof SyntaxError ? 400 : 500), { error: e.message }); else res.end(); }
 });

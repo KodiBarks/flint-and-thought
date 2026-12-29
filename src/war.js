@@ -1,5 +1,6 @@
 // Anger between the islands, and what it can lead to: raids, a war, gifts and peace. Leaders decide; fighters go when they are called.
 import { chooseCargo } from './sea.js';
+import { setOff } from './boats.js';
 import { RAW } from './items.js';
 import { variant } from './food.js';
 import { settler } from './moving.js';
@@ -89,8 +90,8 @@ export function muster(sim) {
   const people = sim.villagers.filter(v => fit(v) && !['healer', 'guard'].includes(v.trade) && !settler(sim, v) && (v.trade === 'soldier' || !v.traits.some(t => ['gentle', 'shy', 'cautious'].includes(t)))), keen = v => prowess(v) + (v.trade === 'soldier' ? 60 : 0) + (v.traits.includes('brave') ? 30 : 0) + (v.traits.includes('hot-headed') ? 15 : 0) + v.health / 5 - (v.trade === 'leader' ? 20 : 0);
   const n = Math.min(5, Math.max(2, Math.floor(sim.boat()?.cargo / 5) || 0), Math.floor(grown(sim).length / 3)), go = people.sort((a, b) => keen(b) - keen(a)).slice(0, n), port = sim.port();
   if (go.length < 2 || !port || !canFight(sim)) { sim.raid = null; sim.note('war', 'Too few answer the call, so there is no raid.'); return; }
-  r.members = go.map(v => v.id); sim.tie.war.last[me(sim)] = sim.day; const t = sim.boat().time;
-  for (const v of go) { sim.cancel(v); arm(sim, v, true); sim.start(v, `Gathering for a raid on ${sim.peer.name}`); sim.goTo(v, port.x, port.y); v.steps.push({ do: 'muster', t: 40 }, { do: 'cross', out: true, t, total: t }, { do: 'raid', t: 4 }, { do: 'cross', t, total: t }, { do: 'unload' }); }
+  r.members = go.map(v => v.id); sim.tie.war.last[me(sim)] = sim.day; const { time: t } = sim.boat(), boat = setOff(sim, sim.boat());
+  for (const v of go) { sim.cancel(v); arm(sim, v, true); sim.start(v, `Gathering for a raid on ${sim.peer.name}`); sim.goTo(v, port.x, port.y); v.steps.push({ do: 'muster', t: 40 }, { do: 'cross', out: true, t, total: t, boat }, { do: 'raid', t: 4, boat }, { do: 'cross', t, total: t, boat }, { do: 'unload' }); }
   sim.note('war', `${go.map(v => v.name).join(', ')} take${go.length > 1 ? '' : 's'} up arms to raid ${sim.peer.name}.`, r.members);
 }
 // On the shore they wait for each other. False while waiting.

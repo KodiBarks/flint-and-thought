@@ -1,6 +1,7 @@
+import { lowest } from './feelings.js';
 // Laws the leader has made. Some change how everybody lives; one in the leader's own words is kept in mind when people plan.
 const MOST = 5, OWN = 2, SETTLED = 6;   // laws at once, how many may be in the leader's own words, and days before an unneeded one is dropped
-const quarrels = sim => Object.entries(sim.rel).filter(([k, x]) => x.aff < -12 && k.split('-').every(i => sim.v(+i)));
+const quarrels = sim => Object.entries(sim.rel).filter(([k, x]) => lowest(k, x) < -12 && k.split('-').every(i => sim.v(+i)));
 export const LAWS = [
   { key: 'raw', text: 'Nobody eats raw meat or fish unless they are starving', need: s => !!s.rawLesson && (s.foodDays || 0) > 0.8 },
   { key: 'ill', text: 'The ill rest until they are well, and keep away from others', need: s => s.villagers.filter(v => v.sick).length >= 2 },

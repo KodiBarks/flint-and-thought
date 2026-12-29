@@ -1,9 +1,10 @@
 // Island originals: things the villagers thought up themselves. Each one either amounts to a real thing under another name,
 // which the village then knows how to do, or it meets a need of its own.
 import { RECIPES, RAW } from './items.js';
-import { variant, label, rotten } from './food.js';
+import { variant, label, rotten, others } from './food.js';
 import { RAW_RISK } from './illness.js';
 import { BURNS } from './fire.js';
+import { about } from './boats.js';
 
 export const HEARTH = /\b(cook\w*|grills?|ovens?|roast\w*|stoves?|barbecues?)\b/i;   // things nobody would make without meaning to cook on them
 export const CLEANS = /\bboil\w*\b.*\bwater|\bwater\b.*\b(boil|purif|steril)\w*|\bpurif\w*\b.*\bwater/i;   // makes water safe by boiling it
@@ -89,7 +90,7 @@ export function effects(sim, id) {
   const r = RAW[id] ? null : sim.recipe(id), info = sim.info(id), out = [];
   if (r?.as) return [swap(sim, RECIPES[r.as]), ...effects(sim, r.as).slice(1)];
   if (r) out.push(swap(sim, r));
-  if (r?.makes) { const b = r.needs[0].any[0], f = variant(`${b} (${r.makes})`)?.food; if (f) out.push(`+${f} Food for each ${b}, up from +${RAW[b].food} raw`); return out; }
+  if (r?.makes) { const b = r.needs[0].any[0], f = variant(`${b} (${r.makes})`)?.food; if (f) out.push(`+${f} Food for each ${b}, up from +${RAW[b].food} raw`); for (const [i, n] of others(r)) if (i !== b && sim.accessible(i)) out.push(`${Name(i)}: +${n} Food, up from +${RAW[i].food}`); return out; }
   if (info.food) out.push(`+${info.food} Food`);
   if (rotten(id)) out.push(`+${info.scrap} Food`);
   if (RAW_RISK[id] || rotten(id)) out.push('- Health if it makes them ill');
@@ -111,6 +112,7 @@ export function effects(sim, id) {
   if (r?.kind === 'lore') out.push(`${per(1.2 * v)}% better chance of good ideas`);
   if (r?.home) out.push(`${warmth(9)} indoors, for ${r.home} people`);
   if (r?.heat_out) out.push(`${warmth(11)} to everyone close by, while it burns`);
+  out.push(...about(id));
   if (BURNS[id]) out.push(`Keeps a fire burning for ${BURNS[id] / 6} hours`);
   return out;
 }
@@ -141,6 +143,7 @@ function replace(sim, old, now) {
   for (const v of sim.villagers) {
     for (const bag of [v.inv, v.bag, v.load]) if (bag?.[old]) { n += +bag[old] || 1; delete bag[old]; }
     for (const k of Object.keys(v.gear)) if (v.gear[k] === old) { n++; delete v.gear[k]; }
+    if (v.packed === old) { n++; v.packed = null; }
   }
   for (const s of sim.structures) if (s.bed === old && sim.recipe(now)?.kind !== 'bed') { n++; delete s.bed; } else if (s.bed === old) s.bed = now;
   if (old !== now && sim.stock[old]) { n += sim.stock[old]; sim.add(old, -sim.stock[old]); }

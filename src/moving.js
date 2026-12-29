@@ -1,5 +1,6 @@
 // Where people come from, and what it takes to start again on the other island: a vacant trade, somebody they love, or being sent away.
 import { RECIPES } from './items.js';
+import { setOff } from './boats.js';
 import { SURNAMES, fullName } from './family.js';
 
 const FEWEST = 8, SPARE_ROOM = 6, SETTLED = 10;   // people an island keeps, newcomers it takes beyond its own limit, and days before anybody moves again
@@ -77,10 +78,10 @@ export function setOut(sim, v, why) {
 export function board(sim, v, why) {
   const group = why.why === 'exile' ? [v] : household(sim, v);
   if (why.why !== 'exile' ? !canMove(sim, v, group) : sim.tie.war) { sim.finish(v); return false; }
-  const t = (sim.boat() || sim.peer.boat()).time;
+  const lender = sim.boat() ? sim : sim.peer, t = lender.boat().time, boat = setOff(lender, lender.boat());
   for (const o of group) {
     if (o !== v) { sim.cancel(o); sim.start(o, `Leaving to live on ${sim.peer.name}`); o.plan = []; o.task = null; o.x = v.x; o.y = v.y; }
-    o.steps = [{ do: 'cross', out: true, settle: v.id, why, t, total: t }]; o.away = true;
+    o.steps = [{ do: 'cross', out: true, settle: v.id, why, t, total: t, boat }]; o.away = true;
   }
   return true;
 }
@@ -107,7 +108,7 @@ export function migrate(from, to, group, why) {
     const at = i => i == null ? null : ids.get(i) ?? localId(from, to, i);
     v.parents = v.known?.length ? v.known : parents.map(at).filter(Boolean); delete v.known;
     v.partner = partner && ids.get(partner) || null; v.father = father && at(father);
-    for (const [k, x] of Object.entries(from.rel)) { const [a, b] = k.split('-').map(Number), o = a === old ? b : b === old ? a : 0; if (ids.has(o) && old < o) to.rel[[v.id, ids.get(o)].sort((m, n) => m - n).join('-')] = { ...x }; }
+    for (const [k, x] of Object.entries(from.rel)) { const [a, b] = k.split('-').map(Number), o = a === old ? b : b === old ? a : 0; if (ids.has(o) && old < o) to.rel[[v.id, ids.get(o)].sort((m, n) => m - n).join('-')] = { ...x, ...(x.lean ? { lean: { [v.id]: x.lean[old] || 0, [ids.get(o)]: x.lean[o] || 0 } } : {}) }; }
     for (const [i, n] of Object.entries(v.bag || {})) to.add(i, n);
     Object.assign(v, { x: port.x, y: port.y, bag: {}, steps: [], plan: [], routine: [], task: null, job: null, incoming: null, load: null, errand: null, house: null, ride: null, away: false, asking: false, vacancy: null, craft: null, moved: to.day, doing: `Settling in on ${to.name}` });
     if (v.trade && !to.tradeOpen(v.trade)) v.trade = null;

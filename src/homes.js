@@ -1,3 +1,4 @@
+import { opinion } from './feelings.js';
 import { cosy, bedOf } from './originals.js';
 // Who lives where. Couples and their children stay together, and people would rather not share a roof with strangers.
 export const room = (sim, s) => sim.recipe(s.type)?.home || 0;
@@ -28,7 +29,7 @@ export function households(sim) {
     if (v.age >= 18) { add(key(v), v); continue; }
     const parent = v.parents.map(p => sim.v(p)).find(Boolean);
     // An orphan goes to a grown brother or sister, or else to the adult who likes them best.
-    const carer = parent || sim.villagers.filter(o => o.age >= 18).sort((a, b) => kin(sim, v, b) - kin(sim, v, a) || (sim.rel[sim.key(v, b)]?.aff || 0) - (sim.rel[sim.key(v, a)]?.aff || 0))[0];
+    const carer = parent || sim.villagers.filter(o => o.age >= 18).sort((a, b) => kin(sim, v, b) - kin(sim, v, a) || opinion(sim, v, b) - opinion(sim, v, a))[0];
     add(carer ? key(carer) : v.id, v);
   }
   return [...groups.values()].sort((a, b) => b.length - a.length || a[0].id - b[0].id);
@@ -98,7 +99,7 @@ export function ease(sim, v, asleep) {
   const h = inside(sim, v) != null && homeOf(sim, v), bed = bedOf(sim, h), n = v.needs;
   let d = asleep ? (h ? 0.3 + room(sim, h) / 20 + bed / 60 : -0.5) : h ? 0.3 : -0.08;
   if (h) d += cosy(sim, h) / 100;
-  if (n.warmth < 30 || sim.tickNo - (v.soaked ?? -1e6) < 6) d -= 0.25;
+  if (n.warmth < 30) d -= 0.25;
   n.comfort = Math.max(0, Math.min(100, (n.comfort ?? 60) + d));
 }
 export const mood = sim => sim.villagers.reduce((s, v) => s + (v.needs.comfort ?? 60), 0) / Math.max(1, sim.villagers.length);

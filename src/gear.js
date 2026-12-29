@@ -1,3 +1,4 @@
+import { tooHotFor } from './wardrobe.js';
 // What everybody wears, holds and keeps by them. People see to this themselves from the village stores. The player, or somebody's own fear, can settle a slot differently, and that choice is then left alone.
 export const SLOTS = [
   { key: 'hand', name: 'In hand', age: 6 }, { key: 'weapon', name: 'Weapon', age: 14 }, { key: 'shield', name: 'Shield', age: 14 }, { key: 'armour', name: 'Armour', age: 14 }, { key: 'clothing', name: 'Clothes', age: 3 },
@@ -46,9 +47,9 @@ export function wield(sim, v, slot, item, by = 'you') {
 // Everyday belongings: the best the stores hold, unless the slot has been settled otherwise.
 export function dress(sim, v) {
   for (const slot of PERSONAL) {
-    if (chosen(sim, v, slot) || v.age < 3) continue;
+    if (chosen(sim, v, slot) || v.age < 3 || slot === 'clothing' && !v.gear.clothing && v.packed) continue;
     const now = v.gear[slot] ? sim.recipe(v.gear[slot]).value || 1 : 0;
-    const best = sim.knownRecipes().filter(r => r.kind === slot && sim.stock[r.id] && (r.value || 1) > now).sort((a, b) => (b.value || 1) - (a.value || 1))[0];
+    const best = sim.knownRecipes().filter(r => r.kind === slot && sim.stock[r.id] && (r.value || 1) > now && !(slot === 'clothing' && tooHotFor(sim, r.id))).sort((a, b) => (b.value || 1) - (a.value || 1))[0];
     if (best) { sim.add(best.id, -1); putBack(sim, v, slot); v.gear[slot] = best.id; }
   }
 }

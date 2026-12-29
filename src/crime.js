@@ -1,4 +1,5 @@
 // Theft, fights, and what the village does about them. Nobody dies in a village fight.
+import { opinion, feel } from './feelings.js';
 import { spotOf, at as goodsAt, meals } from './stores.js';
 import { homeOf, homeName } from './homes.js';
 import { law } from './laws.js';
@@ -27,11 +28,11 @@ export function loot(sim, v, free = false) {
     const item = full?.m > (free ? 20 : 120) && Object.entries(goodsAt(sim, full.s.id)).filter(([i]) => sim.info(i).food).sort((a, b) => b[1] - a[1])[0], owner = item && sim.villagers.find(o => o.house === full.s.id && o.age >= 16);
     if (owner) return { from: full.s.id, item: item[0], n: Math.min(4, item[1]), owner: owner.id, text: `steal ${Math.min(4, item[1])} ${item[0]} from the ${homeName(sim, full.s) || `${full.s.type} where ${owner.name} lives`}` };
   }
-  if (!free && (honest || !greedy && !sim.villagers.some(o => (sim.rel[sim.key(v, o)]?.aff || 0) < -20))) return null;
+  if (!free && (honest || !greedy && !sim.villagers.some(o => opinion(sim, v, o) < -20))) return null;
   // Something somebody else has and they don't. A rival's things tempt them most.
   for (const kind of WANTED) {
     if (v.gear[kind] || kind === 'clothing' && sim.season === 'Winter' && !free) continue;
-    const o = sim.villagers.filter(o => o !== v && o.age >= 14 && !o.away && o.gear[kind] && sim.recipe(o.gear[kind]) && o.partner !== v.id && !sim.isKin(o, v)).sort((a, b) => (sim.rel[sim.key(v, a)]?.aff || 0) - (sim.rel[sim.key(v, b)]?.aff || 0))[0];
+    const o = sim.villagers.filter(o => o !== v && o.age >= 14 && !o.away && o.gear[kind] && sim.recipe(o.gear[kind]) && o.partner !== v.id && !sim.isKin(o, v)).sort((a, b) => opinion(sim, v, a) - opinion(sim, v, b))[0];
     if (o) return { gear: kind, item: o.gear[kind], n: 1, owner: o.id, text: `steal the ${o.gear[kind]} that belongs to ${o.name}` };
   }
   return null;
@@ -41,7 +42,7 @@ export function foe(sim, v) {
   // Being wronged with nothing done about it rankles for a few days.
   const wrong = sim.crimes.filter(c => c.against === v.id && c.seen && sim.day - c.day <= 4 && (!c.penalty || c.penalty === 'pardon')).map(c => c.by), sore = v.traits.some(t => ['hot-headed', 'proud', 'brave', 'stubborn'].includes(t));
   const hot = v.traits.includes('hot-headed'), limit = (hot ? -5 : -12) - (law(sim, 'blows') || law(sim, 'peace') ? 10 : 0);
-  return sim.villagers.filter(o => o !== v && able(o) && o.health >= 50 && awake(o) && o.partner !== v.id && (sim.rel[sim.key(v, o)]?.aff || 0) < (sore && wrong.includes(o.id) ? 12 : limit)).sort((a, b) => (sim.rel[sim.key(v, a)]?.aff || 0) - (sim.rel[sim.key(v, b)]?.aff || 0))[0] || null;
+  return sim.villagers.filter(o => o !== v && able(o) && o.health >= 50 && awake(o) && o.partner !== v.id && opinion(sim, v, o) < (sore && wrong.includes(o.id) ? 12 : limit)).sort((a, b) => opinion(sim, v, a) - opinion(sim, v, b))[0] || null;
 }
 // What somebody could do today that isn't work or company. The AI is offered these; without one, people now and then give in.
 export function deeds(sim, v) {
@@ -64,7 +65,7 @@ export function doDeed(sim, v, a) {
     const p = l.from ? spotOf(sim, l.from) : sim.v(l.owner);
     sim.start(v, 'Creeping about where they have no business'); sim.goTo(v, p.x, p.y); v.steps.push({ do: 'steal', t: 2, loot: l }); return true;
   }
-  const o = sim.v(a.who); if (!o || o === v || !able(o) || !able(v) || !awake(o) || !(told || foe(sim, v) && (sim.rel[sim.key(v, o)]?.aff || 0) < 12)) return false;
+  const o = sim.v(a.who); if (!o || o === v || !able(o) || !able(v) || !awake(o) || !(told || foe(sim, v) && opinion(sim, v, o) < 12)) return false;
   const at = sim.beside(v, o); sim.start(v, `Going to have it out with ${o.name}`); sim.goTo(v, at.x, at.y); v.steps.push({ do: 'brawl', who: o.id, t: 2 }); return true;
 }
 
@@ -88,7 +89,7 @@ export function steal(sim, v, l) {
   // Food goes to their own larder.
   if (l.from) { const h = homeOf(sim, v); if (h) { sim.goTo(v, h.x, h.y); v.steps.push({ do: 'store', at: h.id }); } else sim.deliver(v, v.bag); }
 }
-const blame = (sim, a, b, n) => { const x = sim.bond(a, b); x.aff = Math.max(-100, Math.min(100, x.aff + n)); };
+const blame = feel;
 
 const might = (sim, v) => v.health / 100 * (0.7 + v.skills.hunter / 150) * (v.traits.includes('brave') ? 1.15 : 1) * (v.age > 50 ? 0.75 : 1) * sim.rand(0.6, 1.4);
 export const BRUISE = { kind: 'bruise', name: 'a bad bruise' };

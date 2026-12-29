@@ -50,7 +50,7 @@ On the island you are viewing, each villager gets their own call, which plans th
 
 ## Two islands
 
-Ember Isle has no tin, sulphur or lodestone. Tide Isle has no copper, saltpetre or latex. Bronze needs copper and tin, so somebody must build a canoe and find the other people. Until then, flint knives and axes are the best blades there are. Latex can only be tapped with a bronze knife.
+Ember Isle has no tin, sulphur or lodestone. Tide Isle has no copper, saltpetre or latex. Bronze needs copper and tin, so somebody must build a canoe and find the other people. Until then, flint knives and axes are the best blades there are. A sailing ship is quicker than a canoe and carries more, and a motorboat is quicker still but burns petrol on every trip. Latex can only be tapped with a bronze knife.
 
 - **Language.** Each island speaks its own. Early deals get misunderstood and ideas are hard to explain. Every voyage agrees a word or two, until the islands settle on a common tongue.
 - **Money.** Trade begins as barter. When uneven swaps leave enough debts, people start looking for something better, and coins can be invented. If barter stays fair, money never appears.
@@ -68,7 +68,7 @@ Fires need wood. A campfire burns day and night, built from sticks or logs. One 
 
 Water is labelled too: the sea is salt water, rivers and springs are unboiled and can cause water fever, and a village that knows how to boil it, with a fire and a clay pot, drinks boiled water.
 
-Raw fish and meat fill people a little but can cause food poisoning; raw eggs and milk carry a smaller risk. Cooked and preserved food is always safe. Food is kept as raw, cooked, preserved or rotten. Raw fish and meat last about two days, cooked food about five and preserved food far longer, and cold weather slows the rot. Only the starving eat rotten food, and it often makes them ill; the rest is used as bait, which brings home more fish and game, or burned on a fire. Anything left slowly breaks down and feeds the garden plots. A sharp flake is enough to hunt with, but a spear is quicker and brings home more. With a fire and a clay pot a village can discover boiling water, which ends water fever. Once somebody falls ill from raw food the village avoids raw flesh unless starving, and its inventors look for a way to make it safe.
+Raw fish and meat fill people a little but can cause food poisoning; raw eggs and milk carry a smaller risk. Cooked and preserved food is always safe, and cooks take whatever there is most to gain from, eggs included. Food is kept as raw, cooked, preserved or rotten. Raw fish and meat last about two days, cooked food about five and preserved food far longer, and cold weather slows the rot. Eating the same thing at four meals running makes people unhappy, and they look for something different. Only the starving eat rotten food, and it often makes them ill; the rest is used as bait, which brings home more fish and game, or burned on a fire. Anything left slowly breaks down and feeds the garden plots. A sharp flake is enough to hunt with, but a spear is quicker and brings home more. With a fire and a clay pot a village can discover boiling water, which ends water fever. Once somebody falls ill from raw food the village avoids raw flesh unless starving, and its inventors look for a way to make it safe.
 
 Point at any resource or animal on the map to see what it is, its known uses and how much is left. Trees, plants, fish and herds grow back, but anything mined is gone for good. When every deposit of something is empty, only stores and trade are left.
 
@@ -86,9 +86,13 @@ With a fire, and a cookhouse, grill or oven to go with it, a village starts cook
 
 A family can cook inside its own home only once a chimney, smoke pipe or something like it has been fitted. Until then they cook at the nearest fire and bring the meal home.
 
+Every pair shares a bond, and each of the two has their own view of it, so one can care more than the other. The Bonds tab shows them all in a grid: a row for what each person thinks, a column for what others think of them.
+
 Everything is kept somewhere. Food goes into the finder's own larder until it holds about two days' worth, and the rest goes to the market. Tools and materials stay with the trade that uses them, at its place of work or, before one is built, at that person's home. Villages can invent a work yard, workshop, cookhouse, healing hut and market. People walk to fetch what a job needs and are limited in what they can carry (a grown adult 8, heavy things count double, baskets, horses and carts add more). Builders lay roads along the routes people walk most, which doubles the pace, and unused roads grow over. Families cook at home, and swap spare food at the market. Neighbours share with anyone going hungry.
 
-Rivers can be waded, and so can the shallow sea, but it is slow, tiring and cold, and a river's current sometimes knocks people over and carries off part of what they hold. People go round when that isn't much further. Hills and mountains are slow to climb without a road. New roads branch off existing ones, and roads that end near each other get joined up. Once somebody works out how to build a bridge, builders put one where people cross most.
+Whatever is affecting a villager, such as being wet, cold, too warm, ill or tired of the same food, is listed on their page with what it does and where it came from. People planning their day know about it too. Warm clothes are uncomfortable in the heat, so people take them home in summer and put them back on when it cools.
+
+Rivers can be waded, and so can the shallow sea, but it is slow, tiring and cold, and a river's current sometimes knocks people over and carries off part of what they hold. People go round when that isn't much further. Hills and mountains are slow to climb without a road. New roads branch off existing ones, and roads that end near each other get joined up. A road goes round a building or a field rather than under it, runs right up to a bridge, and fills in any square it closes. Once somebody works out how to build a bridge, builders put one where people cross most.
 
 Deposits that never grow back, such as stone, flint and ore, disappear from the map once they are used up.
 
@@ -106,7 +110,7 @@ People can move between the islands for love or for work nobody over there can d
 
 The Movement cost button colours the map by how hard each spot is to cross. Villagers stop collecting what they have plenty of, keep only a small sample of anything they have no use for, and turn unused piles into puzzles for the thinkers. Point at any item in a list to see what it is and what the villagers have found it's good for. Once there are seven adults who have had three days to get to know each other, the villagers choose a leader, whoever they like and trust most, and vote again each year. The leader keeps their old trade, goes round cheering people up and settling quarrels, and each night decides what the village should put first, which thinkers and workers then lean towards. A leader can also make laws, such as nobody eating raw meat or the ill resting until they are well, and end them again; one or two can be in the leader's own words, which villagers keep in mind as they plan. The Discoveries tab lists problems the villagers have run into, how pressing each one is (Critical, High, Normal or Low, from the harm it can do and how many it affects, with those too advanced to solve yet kept at the bottom), who is working on it, and what solved the earlier ones. The Stats tab has averages for the whole village. Click any name, on the map or in the panel, to open that person. Click a building to keep its label open.
 
-Herds roam, breed and are hunted. With a lasso and a pen, people tame goats, sheep, fowl and boar for milk, wool, eggs and meat. A bridle allows horses, which carry riders faster and pull carts. Cars come last and need steel, rubber, a combustion engine and petrol.
+Herds roam, breed and are hunted. With a lasso and a pen, people tame goats, sheep, fowl and boar for milk, wool, eggs and meat. A bridle allows horses, which carry riders faster and pull carts. Cars come last and need steel, rubber, a combustion engine and petrol. Each animal pen is a fenced field, and people walk round it rather than through.
 
 ## Settings
 
@@ -124,17 +128,19 @@ To put out a new version, raise `version` in both `package.json` and `desktop/pa
 
 ## Anonymous stats
 
-If the build has a reporting address, the game asks once whether you want to share anonymous stats. Nothing is sent unless you say yes, and you can change your mind at the bottom of the Stats tab. Saying no also forgets the random number that stood for your install. `DO_NOT_TRACK=1` in `.env` rules it out altogether.
+If the build has a reporting address, the game asks once whether you want to share anonymous stats, and asks again if a new version would send more than you agreed to. Nothing is sent unless you say yes, and you can change your mind at the bottom of the Stats tab. Saying no also forgets the random number that stood for your install. `DO_NOT_TRACK=1` in `.env` rules it out altogether.
 
 While sharing is on, the game reports when it starts, every five minutes and when it closes:
 
 - how long it has run, its version, and whether it crashed
 - operating system, processor, memory and, for NVIDIA cards, the graphics card
 - AI service and model names, how many calls were made, answered and failed, tokens and average reply time. Services it doesn't recognise are sent as "other", with their models as "custom", as are names that look like file paths
-- births, deaths and their causes, discoveries, experiments, eras and how many of each kind of Chronicle entry there were
-- errors: the kind, how often, and the line of the game's code, never the message
+- births, deaths and their causes, experiments, eras and how many of each kind of Chronicle entry there were
+- which of the game's built-in discoveries each island made, and on which day. Island originals are only counted, because the AI named them
+- experiments that failed: the ingredients, how they were worked, the problem they were for, the closest real recipe and why they were turned down. Ingredients the villagers made up aren't named
+- errors: the kind, how often, the line of the game's code and what the error said. Keys, addresses, file paths, quoted text, villagers' names and your account and computer names are taken out of that text first, wherever the game can recognise them
 
-A separate tick box, off to begin with, also shares the text of new Chronicle entries, which name villagers and include words the AI wrote. API keys, prompts and service addresses are never sent. Like any web request, a report shows your network address to the server it reaches; the receiver here doesn't store it, though a hosting company may log it.
+A separate tick box, off to begin with, also shares the text of new Chronicle entries and the names and reasons the AI gave for failed experiments. These name villagers and include words the AI wrote. API keys, prompts and service addresses are never sent. Like any web request, a report shows your network address to the server it reaches; the receiver here doesn't store it, though a hosting company may log it.
 
 ### Collecting them
 
@@ -144,7 +150,7 @@ A separate tick box, off to begin with, also shares the text of new Chronicle en
 STATS_PASSWORD=choose-one PORT=4700 DB_FILE=heartbeat.db node heartbeat/receiver.js
 ```
 
-`heartbeat/setup.sh` installs it on an Ubuntu server that already runs Apache and certbot, as the one at aisland.kodis.quest does. Copy it and `receiver.js` into one folder there and run it with sudo. Run it again to update the receiver.
+`heartbeat/setup.sh` installs it on an Ubuntu server that already runs Apache and certbot, as the one at aisland.kodis.quest does. Copy the `heartbeat` folder's files into one folder there and run it with sudo. Run it again to update the receiver.
 
 The game reports to the address in `"heartbeat"` in `package.json`, which ends in `/beat`. Change it there if you collect your own. While that is blank, players are never asked and nothing is sent.
 
@@ -157,6 +163,10 @@ The game reports to the address in `"heartbeat"` in `package.json`, which ends i
 | `src/tasks.js` | Seeing a job through: setting materials aside and fetching what's missing |
 | `src/climate.js` | Temperature and warmth |
 | `src/roads.js` | Counting trips and laying roads |
+| `src/conditions.js` | Being wet, cold, ill or tired of a food: what it does and why |
+| `src/wardrobe.js` | Putting warm clothes away in the heat and fetching them again |
+| `src/boats.js` | What each boat carries, how fast it is and what it burns |
+| `src/feelings.js` | What each person thinks of the others |
 | `src/river.js` | Wading and bridges |
 | `src/stores.js` | Where goods are kept, carrying, larders and the market |
 | `src/family.js` | Surnames and family trades |
@@ -184,7 +194,9 @@ The game reports to the address in `"heartbeat"` in `package.json`, which ends i
 | `src/hardware.js` | What the computer has, and which models suit it |
 | `src/updates.js` | Looks for a newer release on GitHub |
 | `src/heartbeat.js` | Anonymous stats, sent only if the player agrees |
-| `heartbeat/receiver.js` | Collects those stats and shows the totals |
+| `heartbeat/receiver.js` | Collects those stats and adds them up |
+| `heartbeat/tech.js` | Every built-in discovery, to show which ones nobody has made |
+| `heartbeat/pages.js` | The stats, failed tries, stories and run pages |
 | `public/app.js` | The web UI, map and animals |
 | `public/art.js` | Every drawn icon |
 

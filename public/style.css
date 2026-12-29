@@ -81,7 +81,13 @@ details { background: var(--card); border: 1px solid var(--line); border-radius:
 .log { list-style: none; margin: 0; padding: 0; } .log li { display: grid; grid-template-columns: 24px 1fr; gap: 8px; padding: 7px 0; border-bottom: 1px solid var(--line); } .log small { color: var(--soft); }
 .log .big { font-weight: 600; }
 .filters { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; } .filters button { padding: 5px 11px; border-radius: 7px; border: 1px solid var(--line); background: var(--card); } .filters button[aria-pressed=true] { background: var(--ink); color: #fff; border-color: var(--ink); }
-.web { width: 100%; display: block; } .web text { font: 600 11px var(--body); fill: var(--ink); } .web g { cursor: pointer; }
+.grid { overflow: auto; max-height: 520px; margin: 8px 0; border: 1px solid var(--line); border-radius: 8px; background: var(--card); }
+.grid table { border-collapse: separate; border-spacing: 2px; font-size: 11px; font-variant-numeric: tabular-nums; }
+.grid th { position: sticky; background: var(--card); font-weight: 600; padding: 0; z-index: 1; } .grid thead th { top: 0; height: 74px; vertical-align: bottom; } .grid tbody th { left: 0; text-align: right; } .grid .corner { left: 0; z-index: 2; font-weight: 500; font-size: 10px; line-height: 1.3; color: var(--soft); padding-right: 4px; text-align: right; }
+.grid th button { font-size: 11px; font-weight: 600; padding: 0 4px; max-width: 78px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: 4px; line-height: var(--c); } .grid thead button { writing-mode: vertical-rl; transform: rotate(180deg); padding: 4px 0; max-width: none; max-height: 74px; } .grid th button[aria-pressed=true] { background: var(--ink); color: #fff; } .grid th button:hover { text-decoration: underline; }
+.grid td { width: var(--c); min-width: var(--c); height: var(--c); padding: 0; border-radius: 3px; text-align: center; cursor: default; font-size: 10px; font-weight: 600; } .grid .deep { color: #fff; } .grid .self { background: repeating-linear-gradient(135deg, #d3dfd6 0 2px, transparent 2px 5px); }
+.grid .none, .key .none { box-shadow: inset 0 0 0 1px var(--line); } .grid .pairs, .key .pairs { box-shadow: inset 0 0 0 2px var(--berry); } .grid .blood, .key .blood { box-shadow: inset 0 0 0 2px var(--ink); } .grid .hot { outline: 1px solid var(--soft); } .grid .read { outline: 2px solid var(--ink); }
+#pairline { min-height: 63px; margin: 6px 0; } .key .box { width: 14px; height: 14px; border-radius: 3px; }
 .key { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; } .key i { display: inline-block; width: 18px; height: 4px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
 dialog { border: 0; border-radius: 14px; padding: 24px; max-width: 460px; color: var(--ink); background: var(--panel); } dialog::backdrop { background: #0b2f38b0; }
 dialog code { background: #dfe9e1; padding: 2px 5px; border-radius: 4px; } dialog ol { padding-left: 20px; }
@@ -158,6 +164,7 @@ dialog .tick { display: flex; gap: 10px; align-items: flex-start; margin: 12px 0
 .best { padding: 1px 8px; border-radius: 99px; background: var(--moss); color: #fff; font-size: 12px; font-weight: 700; } .small { flex: none; padding: 6px 12px; border-radius: 7px; background: var(--moss); color: #fff; font-size: 13px; font-weight: 700; white-space: nowrap; } .small:disabled { opacity: .6; } .setup [data-stop] { margin-top: 8px; background: var(--soft); }
 .flag .pic { width: 17px; height: 17px; margin: 0; vertical-align: -3px; }
 .field textarea { font: inherit; font-weight: 400; font-size: 14px; display: block; width: 100%; box-sizing: border-box; margin-top: 4px; padding: 8px 10px; border-radius: 8px; border: 1px solid #b9cbc0; background: #fff; color: inherit; resize: vertical; }
+.conds { list-style: none; margin: 8px 0 0; padding: 0; } .conds li { display: grid; grid-template-columns: 26px 1fr; gap: 8px; padding: 6px 9px; margin: 4px 0; background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--sun); border-radius: 8px; } .conds small { display: block; color: var(--soft); } .conds .cut { font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; margin-left: 6px; color: #a83232; white-space: nowrap; } .hourly { font-size: 12px; margin: 2px 0 8px; }
 .heard { border-left: 3px solid var(--sun); padding-left: 10px; }
 
 /* main menu */

@@ -1,4 +1,6 @@
 // The villagers' minds: turns island state into prompts, and model replies into safe actions.
+import { troubles } from './conditions.js';
+import { opinion } from './feelings.js';
 import { uneasy } from './arms.js';
 import { outfit, defences } from './gear.js';
 import { temperature } from './climate.js';
@@ -169,10 +171,11 @@ export class Mind {
     for (const j of own.values()) add(j);
     const trades = Object.fromEntries(s.tradeNeed().map(o => [o.trade, o])), choices = {};
     const line = v => {
-      const n = v.needs, pals = s.villagers.filter(o => o !== v && !o.away).map(o => ({ o, l: s.relLabel(v, o), a: s.rel[s.key(v, o)]?.aff || 0 })).sort((a, b) => b.a - a.a);
+      const n = v.needs, pals = s.villagers.filter(o => o !== v && !o.away).map(o => ({ o, l: s.relLabel(v, o), a: opinion(s, v, o) })).sort((a, b) => b.a - a.a);
       const near = [...pals.slice(0, 2), ...(pals.length > 2 ? [s.pick(pals.slice(2)), s.pick(pals.slice(2))] : [])].filter((p, i, a) => a.indexOf(p) === i).map(p => `${called(s, p.o)} (${p.l})`).join(', ');
       const best = Object.entries(v.skills).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([k]) => TRADES[k].skill).join(', ');
       let t = whole ? `${called(s, v)}: ${v.trade ? TRADES[v.trade].label : v.age < 14 ? 'child' : 'no trade'}, age ${Math.floor(v.age)}, ${needs(v, 12)}, likes ${pals.slice(0, 2).map(p => called(s, p.o)).join(' and ') || 'nobody yet'}.` : `${called(s, v)}: age ${Math.floor(v.age)}, ${v.traits.join(' and ')}, ${v.trade === 'leader' ? `the village leader${v.craft ? `, and still a ${TRADES[v.craft].label.toLowerCase()}` : ', who also does other work'}` : v.trade ? `${TRADES[v.trade].label} by trade` : v.age < 14 ? 'a child' : 'no trade yet'}, best at ${best}. Now: ${needs(v, s.hour)}. Could TALK to: ${near || 'nobody'}. Lately: ${v.memories.slice(-2).map(m => m.text).join('; ') || 'just arrived'}.`;
+      t += troubles(s, v);
       if (v.age < 6) t += ' Too small to work: only REST, PLAY, LEARN or TALK.';
       else if (v.age < 14) t += ' A child: may LEARN and only do simple gathering jobs, no tools or building.';
       if (v.plan?.length && !whole) t += ` Already going to: ${v.plan.map(a => a.text).join(', ')}.`;
@@ -250,7 +253,7 @@ Reply with only a JSON object: {"do": ${slow ? `"<${ahead} codes separated by co
   }
   persona(v) {
     const s = this.sim, best = Object.entries(v.skills).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, n]) => `${TRADES[k].skill} ${Math.round(n)}`);
-    const people = s.villagers.filter(o => o !== v).map(o => ({ o, l: s.relLabel(v, o), a: s.rel[s.key(v, o)]?.aff || 0 })).filter(x => x.l !== 'stranger').sort((a, b) => Math.abs(b.a) - Math.abs(a.a)).slice(0, 5);
+    const people = s.villagers.filter(o => o !== v).map(o => ({ o, l: s.relLabel(v, o), a: opinion(s, v, o) })).filter(x => x.l !== 'stranger').sort((a, b) => Math.abs(b.a) - Math.abs(a.a)).slice(0, 5);
     return `You are ${fullName(v)}, age ${Math.floor(v.age)}, ${v.traits.join(' and ')}. Trade: ${v.trade ? TRADES[v.trade].label : 'none yet'}${v.craft ? `, and still a ${TRADES[v.craft].label.toLowerCase()}` : ''}. Best skills (0-100): ${best.join(', ')}.
 Feeling: food ${word(v.needs.food)}, water ${word(v.needs.water)}, energy ${word(v.needs.energy)}, warmth ${word(v.needs.warmth)}, comfort ${word(v.needs.comfort)}${v.house == null ? ' (sleeping in the open)' : ''}, company ${word(v.needs.social)}, fun ${word(v.needs.fun)}, health ${word(v.health)}${penance(s, v) ? ', working off a punishment' : ''}${shunned(s, v) ? ', shunned by the village' : ''}${v.sick ? `, ill with ${v.sick.name}` : ''}.
 Home: ${this.home(v)}.

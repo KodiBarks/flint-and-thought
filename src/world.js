@@ -157,17 +157,18 @@ export function flood(tiles, x, y) {
 // Wading a tile of river or sea is as bad as walking several.
 const PLAIN = 2, RIVER_COST = 12, SEA_COST = 18;
 // Climbing is hard going too, unless there's a road.
+const FIELD_COST = 16;   // climbing two fences and minding the animals, so only those with business there go in
 const HILL_COST = 4, MOUNTAIN_COST = 6;
 export const climb = t => t === T.MOUNTAIN ? 1 : t === T.HILL ? 0.5 : 0;   // extra time on each tile
-const toll = (tiles, i, bridges, roads) => roads?.[i] ? 1 : tiles[i] === T.MOUNTAIN ? MOUNTAIN_COST : tiles[i] === T.HILL ? HILL_COST : tiles[i] === T.SHALLOW ? SEA_COST : tiles[i] === T.RIVER && !bridges?.has(i) ? RIVER_COST : PLAIN;
+const toll = (tiles, i, bridges, roads, fields) => fields?.has(i) ? FIELD_COST : roads?.[i] ? 1 : tiles[i] === T.MOUNTAIN ? MOUNTAIN_COST : tiles[i] === T.HILL ? HILL_COST : tiles[i] === T.SHALLOW ? SEA_COST : tiles[i] === T.RIVER && !bridges?.has(i) ? RIVER_COST : PLAIN;
 // The same numbers for the map's movement layer, with open ground as 1.
 export const EFFORT = { road: 1 / PLAIN, plain: 1, hill: HILL_COST / PLAIN, mountain: MOUNTAIN_COST / PLAIN, river: RIVER_COST / PLAIN, sea: SEA_COST / PLAIN };
-export function costs(tiles, x, y, bridges, roads) {
+export function costs(tiles, x, y, bridges, roads, fields) {
   const d = new Array(W * H).fill(-1), done = new Uint8Array(W * H), rows = [[idx(x, y)]];
   d[idx(x, y)] = 0;
   for (let c = 0; c < rows.length; c++) for (const i of rows[c] || []) {
     if (done[i]) continue; done[i] = 1;
-    const a = i % W, b = Math.floor(i / W), next = c + toll(tiles, i, bridges, roads);
+    const a = i % W, b = Math.floor(i / W), next = c + toll(tiles, i, bridges, roads, fields);
     for (const [p, s] of DIRS) if (inside(a + p, b + s)) {
       const j = idx(a + p, b + s);
       if (walkable(tiles[j]) && !done[j] && (d[j] < 0 || next < d[j])) { d[j] = next; (rows[next] ||= []).push(j); }
@@ -177,9 +178,9 @@ export function costs(tiles, x, y, bridges, roads) {
 }
 
 // People take the quickest way, so they follow roads where that helps. They go round a river, or to a bridge, unless that is much further.
-export function findPath(tiles, x0, y0, x1, y1, roads, bridges) {
+export function findPath(tiles, x0, y0, x1, y1, roads, bridges, fields) {
   if (x0 === x1 && y0 === y1) return [];
-  const d = costs(tiles, x1, y1, bridges, roads);
+  const d = costs(tiles, x1, y1, bridges, roads, fields);
   if (d[idx(x0, y0)] < 0) return null;
   const path = [], wet = i => tiles[i] === T.RIVER && !bridges?.has(i);
   let x = x0, y = y0;
@@ -188,7 +189,7 @@ export function findPath(tiles, x0, y0, x1, y1, roads, bridges) {
     for (const [a, b] of DIRS) if (inside(x + a, y + b)) {
       const i = idx(x + a, y + b), v = d[i];
       if (v < 0) continue;
-      const score = v + toll(tiles, i, bridges, roads) + (a && b ? 0.1 : 0) + Math.hypot(x + a - x1, y + b - y1) * 0.001;
+      const score = v + toll(tiles, i, bridges, roads, fields) + (a && b ? 0.1 : 0) + Math.hypot(x + a - x1, y + b - y1) * 0.001;
       if (score < bv) { bv = score; best = [x + a, y + b]; }
     }
     [x, y] = best; path.push(best);

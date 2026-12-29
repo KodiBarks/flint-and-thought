@@ -1,4 +1,5 @@
 // What people fall ill with, and why. Every cause is something that is really true of that person's life.
+import { opinion } from './feelings.js';
 import { law } from './laws.js';
 import { rotten, variant } from './food.js';
 // The chance that one raw portion makes somebody ill. Anything cooked or preserved is always safe.
@@ -22,7 +23,7 @@ export const ILLNESSES = {
 export function catchIllness(sim, v) {
   const clean = sim.knownRecipes().some(r => r.hygiene), risks = [], add = (kind, weight, cause) => risks.push({ kind, weight, cause });
   const ill = law(sim, 'ill') ? [] : sim.villagers.filter(o => o !== v && !o.away && ILLNESSES[o.sick?.kind]?.spreads);
-  const near = ill.sort((a, b) => (sim.rel[sim.key(v, b)]?.aff || 0) - (sim.rel[sim.key(v, a)]?.aff || 0))[0];
+  const near = ill.sort((a, b) => opinion(sim, v, b) - opinion(sim, v, a))[0];
   if (sim.boils()) add('cold', 0.4, 'a change in the weather');
   else add('water', clean ? 0.3 : 0.8, 'drinking unboiled water');
   if (near) add('cold', 2.5, `caught from ${near.name}`);

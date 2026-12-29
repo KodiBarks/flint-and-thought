@@ -38,6 +38,9 @@ export const label = id => RAW[id]?.food ? `${id} (raw)` : id;
 // What a cooking or preserving recipe can be used on: what it was discovered with, and other foods like it.
 export const choices = (r, n) => r.makes && RAW[n.any[0]]?.food ? Object.keys(FILLING[r.makes]) : n.any;
 export const gain = (r, i) => FILLING[r.makes][i] - RAW[i].food;
+// Cooks start with whatever does the most good: how much better it gets, and how much of it is waiting.
+export const worthDoing = (sim, r, i) => gain(r, i) * Math.min(sim.stock[i] || 0, 20);
+export const others = r => r.makes ? Object.entries(FILLING[r.makes]) : [];
 // What comes out of a recipe, given what went in.
 export function yields(r, used) {
   if (!r.makes) return { [r.id]: r.qty };

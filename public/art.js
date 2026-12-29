@@ -34,8 +34,9 @@ const flame = p('M12 2Q18 8 17 14Q16 19 12 19Q7 19 7 14Q7 10 10 8Q10 10 11 10Q13
 const bolt = p('M13 2 5 13H11L9 22 19 10H13L16 2Z', GOLD);
 const bulb = p('M12 2Q19 3 18 10Q17 13 15 15V17H9V15Q7 13 6 10Q5 3 12 2Z', '#ffe995') + b(9, 17, 6, 4, IRON, 1) + thin('M10 10 11 13H13L14 10', '#b5762a');
 const gear = (x, y, r, f) => [0, 45, 90, 135].map(t => `<rect x="${x - r * 1.25}" y="${y - r * .28}" width="${r * 2.5}" height="${r * .56}" fill="${f}" transform="rotate(${t} ${x} ${y})"/>`).join('') + c(x, y, r, f) + c(x, y, r * .35, INK);
-const canoe = p('M1 11Q12 16 23 11Q21 19 12 19Q3 19 1 11Z', WOOD) + thin('M4 14Q12 18 20 14', '#0003') + bar('M9 4 15 20', DARK, 1.2);
-const ship = p('M3 15H21Q19 21 15 21H8Q5 21 3 15Z', WOOD) + bar('M12 3V15', DARK, 1.2) + p('M13 3Q20 7 19 13H13Z', CREAM) + p('M11 5Q6 9 5 13H11Z', CREAM);
+const canoe = p('M2.4 10.4Q12 12.6 21.6 10.4Q18 14.4 12 14.4 6 14.4 2.4 10.4Z', '#4a2c19') + bar('M6 3.4 16.5 20.6', '#d2a067', 1.3) + p('M15.2 18.6 17.2 17.4 19.6 21.4Q19 23 17.4 22.6Z', '#b8793f') + p('M.6 6.4Q3 11.4 7.4 12.2 12 12.9 16.6 12.2 21 11.4 23.4 6.4 24.8 14.8 18 17.8 12 18.8 6 17.8-.8 14.8 .6 6.4Z', '#9a643a') + thin('M2.4 10.4Q4.8 13.4 8 13.9 12 14.5 16 13.9 19.2 13.4 21.6 10.4', '#d8a870', 1.3) + thin('M2 13.4 3.8 13.2 4 15.2 5.8 15.2M22 13.4 20.2 13.2 20 15.2 18.2 15.2', CREAM, 1);
+const ship = bar('M11.4 1.4V16', DARK, 1.3) + p('M12.8 2Q20.6 6.4 20.2 14H12.8Z', CREAM) + flat('M13.4 5.4H17.6Q18.6 6.8 19 7.8H13.4ZM13.4 10.4H19.6L19.7 12.6H13.4Z', '#b8433a') + p('M10 3.6Q5 8 2.6 14H10Z', '#efe2c4') + p('M.8 14.6Q8 17 14 16.6 20 16.2 23.6 13.2 23 21.6 17 22.4H7Q1.4 22 .8 14.6Z', '#a06a3e') + thin('M2.4 18.2Q12 20.4 21.8 17.6', '#7a4b2a', 1);
+const speedboat = b(.2, 8.4, 4, 5.4, '#39434a', 1) + p('M13.6 11.6 16.4 6.4 18.6 7 19.4 11.2Z', '#a9dcea') + p('M2.4 11.6Q13 13.4 23.8 9.6 22.4 18.6 16.4 19.2H5Q2.6 18.6 2.4 11.6Z', '#f4f1e8') + p('M2.8 14.8Q13 15.6 22.8 12.8 21 18.6 16.4 19.2H5Q3.2 18.6 2.8 14.8Z', '#cf3f35') + thin('M1.4 22Q4 20.6 6.6 22T12 22T17.4 22T22.6 22', '#7cc3d6', 1.3);
 const basket = p('M4 10H20L18 20H6Z', STRAW) + thin('M5 14H19M6 17H18M9 10V20M15 10V20', '#9a7630') + thin('M6 10Q12 0 18 10', INK, 3.4) + thin('M6 10Q12 0 18 10', STRAW, 1.6);
 const speech = p('M3 4H21V15H12L7 20V15H3Z', '#fff') + [8, 12, 16].map(x => dot(x, 9.5, 1.2, INK)).join('');
 const thought = p('M7 14Q2 13 4 9Q3 5 8 5Q11 1 15 4Q21 4 20 9Q22 14 16 14Q12 17 7 14Z', '#fff') + c(7, 18, 1.8, '#fff') + c(4, 21, 1.1, '#fff');
@@ -94,7 +95,7 @@ const ART = {
   forge: p('M3 8H17Q21 8 22 6V10Q19 13 15 13V16H18V20H6V16H9V13Q4 13 3 8Z', IRON) + flat('M10 8Q9 4 12 2Q14 5 14 8Z', FIRE), 'iron pick': pick(IRON), 'iron axe': axe(IRON), 'iron saw': p('M2 9 17 6V13L15 11.5 13 14 11 12 9 14.5 7 12.5 5 15 2 13Z', STEEL) + p('M16 5H22V15H16Z', WOOD) + flat('M18 8H20V12H18Z', INK), plank: `<g transform="rotate(-12 12 12)">${b(2, 6, 20, 5, '#cf9b60', .8)}${b(2, 13, 20, 5, WOOD, .8)}${thin('M5 8.5H15M8 15.5H18', '#0003')}</g>`, gears: cog, glass: p('M7 3H17L16 14Q15 17 13 17V20H16V21.5H8V20H11V17Q9 17 8 14Z', SKY) + thin('M9.5 6 10 12', '#fff', 1.6), soap: b(3, 9, 18, 10, '#e7b8cf', 4) + c(8, 6, 2.4, '#fff') + c(14, 5, 1.8, '#fff') + c(18, 7, 1.3, '#fff') + thin('M8 14H16', '#b67f9b', 1.5),
   paper: p('M5 3H15L19 7V21H5Z', '#fff') + thin('M15 3V7H19') + thin('M8 11H16M8 14H16M8 17H13', '#a9b5b0'), ink: p('M5 12H15L17 15V21H3V15Z', '#2d4358') + bar('M11 12 20 2', CREAM, 1.8), book: bookArt(RED), 'printing press': b(4, 17, 16, 4, WOOD, 1) + bar('M6 17V4M18 17V4M5 4H19', DARK, 1.6) + bar('M12 4V10', IRON, 1.8) + b(8, 10, 8, 3, IRON, 1) + b(8, 14.5, 8, 2.5, '#fff', 0), school: house('#d98d5f', '#5b86b8') + bar('M12 4V1', DARK, 1) + p('M12 1H17V4H12Z', RED), lens, telescope: bar('M8 14 5 22M9 14 14 22', DARK, 1.4) + p('M2 12 17 4 20 9 5 16Z', BRONZE) + p('M16 4 20 2 23 8 20 10Z', SKY), compass: c(12, 12, 9, CREAM) + p('M12 5 14.5 12H9.5Z', RED) + p('M12 19 9.5 12H14.5Z', IRON) + dot(12, 12, 1, INK), mill, clock: b(5, 2, 14, 20, WOOD, 3) + c(12, 9, 5, CREAM) + thin('M12 6V9L14 10.5', INK, 1.3) + thin('M12 15V18') + dot(12, 18.5, 1.6, GOLD),
   // industry
-  'sailing ship': ship, gunpowder: b(5, 6, 14, 15, WOOD, 3) + thin('M5 10H19M5 17H19', IRON, 1.6) + thin('M12 6Q12 2 17 3', INK, 1.4) + flat('M17 0 18 2 20.5 3 18 4 17 6 16 4 13.8 3 16 2Z', FIRE), fireworks: [0, 45, 90, 135, 180, 225, 270, 315].map((t, i) => `<g transform="rotate(${t} 12 12)">${thin('M12 8V4', [RED, GOLD, '#4f9fd0', '#d06fb0'][i % 4], 2)}${dot(12, 2, 1.3, [RED, GOLD, '#4f9fd0', '#d06fb0'][i % 4])}</g>`).join('') + dot(12, 12, 2, GOLD), rubber: ball('#4a4f52'), 'blast furnace': b(3, 12, 6, 9, IRON, 0) + p('M9 21 10 5H18L20 21Z', '#8a5a48') + p('M12 21V16H16V21Z', FIRE) + c(14, 3, 2, '#d9dedc'), steel: ingot(STEEL) + thin('M9 11.5H14', '#fff', 1.4), 'steam engine': p('M2 9H14V17H2Z', LEAF) + b(14, 4, 6, 13, RED, 1) + b(4, 4, 3.4, 5, COAL, .5) + c(6, 2.4, 1.6, '#d9dedc') + b(15.6, 6.5, 3, 4, SKY, .5) + wheel(6, 18.5, 3, IRON) + wheel(16, 18.5, 3, IRON), petrol: b(4, 7, 14, 14, RED, 2) + thin('M7 11 15 18M15 11 7 18', '#fff', 1.4) + thin('M7 7V4H13V7', INK, 1.8) + bar('M17 8 21 4', IRON, 1.6),
+  'sailing ship': ship, motorboat: speedboat, gunpowder: b(5, 6, 14, 15, WOOD, 3) + thin('M5 10H19M5 17H19', IRON, 1.6) + thin('M12 6Q12 2 17 3', INK, 1.4) + flat('M17 0 18 2 20.5 3 18 4 17 6 16 4 13.8 3 16 2Z', FIRE), fireworks: [0, 45, 90, 135, 180, 225, 270, 315].map((t, i) => `<g transform="rotate(${t} 12 12)">${thin('M12 8V4', [RED, GOLD, '#4f9fd0', '#d06fb0'][i % 4], 2)}${dot(12, 2, 1.3, [RED, GOLD, '#4f9fd0', '#d06fb0'][i % 4])}</g>`).join('') + dot(12, 12, 2, GOLD), rubber: ball('#4a4f52'), 'blast furnace': b(3, 12, 6, 9, IRON, 0) + p('M9 21 10 5H18L20 21Z', '#8a5a48') + p('M12 21V16H16V21Z', FIRE) + c(14, 3, 2, '#d9dedc'), steel: ingot(STEEL) + thin('M9 11.5H14', '#fff', 1.4), 'steam engine': p('M2 9H14V17H2Z', LEAF) + b(14, 4, 6, 13, RED, 1) + b(4, 4, 3.4, 5, COAL, .5) + c(6, 2.4, 1.6, '#d9dedc') + b(15.6, 6.5, 3, 4, SKY, .5) + wheel(6, 18.5, 3, IRON) + wheel(16, 18.5, 3, IRON), petrol: b(4, 7, 14, 14, RED, 2) + thin('M7 11 15 18M15 11 7 18', '#fff', 1.4) + thin('M7 7V4H13V7', INK, 1.8) + bar('M17 8 21 4', IRON, 1.6),
   'combustion engine': b(4, 10, 14, 10, IRON, 1.5) + b(6, 5, 4, 5, STEEL, .8) + b(12, 5, 4, 5, STEEL, .8) + gear(19, 16, 3, BRONZE) + thin('M7 13V17M10 13V17M13 13V17'), 'motor car': p('M1 13 5 12 8 6H16L19 12 23 13V18H1Z', RED) + p('M8.5 7.5H11.5V12H6.5Z', SKY) + p('M13 7.5H15.5L17.5 12H13Z', SKY) + wheel(6.5, 18, 3, COAL) + wheel(17.5, 18, 3, COAL), 'copper wire': wire(COPPER), battery: b(4, 7, 16, 13, '#46705a', 1.5) + b(6, 4, 3, 3, IRON, .5) + b(15, 4, 3, 3, COPPER, .5) + thin('M6 12H10M14 12H18M16 10V14', '#fff', 1.6), dynamo: c(12, 11, 8, COPPER) + c(12, 11, 3, IRON) + thin('M6 6 9 9M18 6 15 9M6 16 9 13M18 16 15 13', '#7d3f1c', 1.6) + b(5, 19, 14, 2.5, COAL, .8), 'light bulb': bulb, 'power station': factory('#b7bdb8', true) + `<g transform="translate(1 1) scale(.42)">${bolt}</g>`,
   'electric lights': bar('M12 9V21M8 21H16', COAL, 1.6) + p('M7 3H17L15 11H9Z', '#ffe995') + thin('M4 4 2 3M4 9 2 10M20 4 22 3M20 9 22 10', GOLD, 1.5), telegraph: bar('M12 3V21M5 6H19M7 10H17', WOOD, 1.6) + thin('M0 7Q3 9 5 6M19 6Q22 9 24 7', INK, 1) + [5, 19].map(x => dot(x, 4.6, 1.4, SKY)).join(''), penicillin: `<g transform="rotate(45 12 12)">${b(9, 6, 6, 11, SKY, 1)}${flat('M10 10H14V16H10Z', '#7fc4a0')}${thin('M12 17V23M12 6V2M8 2H16M8 6H16', INK, 1.6)}</g>`, radio: b(3, 8, 18, 12, WOOD, 2.5) + c(9, 14, 3.6, CREAM) + thin('M7 14H11M9 12V16', '#8a7a5c') + b(14.5, 11, 4.5, 2.4, GOLD, .5) + dot(16.8, 16.5, 1.4, INK) + thin('M16 8 20 2', INK, 1.4),
   // things villagers invent for themselves, matched by name or kind
@@ -171,6 +172,17 @@ const foodArt = (id, state) => state === 'cooked' ? `<g transform="translate(2.4
   : state === 'preserved' ? ART[id] + [[5, 5], [19, 6], [6, 19], [18, 19], [12, 3]].map(([x, y]) => p(`M${x - 1.7} ${y - 1.7}h3.4v3.4h-3.4Z`, '#ffffff')).join('')
   : tint(ART[id], '#8b9a4b') + [[5, 5], [18.5, 4], [20, 17]].map(([x, y]) => c(x, y, 1.5, INK)).join('') + thin('M3.4 3.4 5 5 6.6 3.4M16.9 2.4 18.5 4 20.1 2.4M18.4 15.4 20 17 21.6 15.4', INK, 1);
 for (const id of ['fish', 'meat', 'eggs', 'milk', 'berries', 'coconut', 'wild grain', 'bread', 'cheese']) if (ART[id]) for (const state of ['cooked', 'preserved', 'rotten']) ART[`${id} (${state})`] = foodArt(id, state);
+// Conditions.
+Object.assign(ART, {
+  wet: p('M9 2Q16 10.5 15.4 15.4 14.6 20.4 9.4 20.4 4 20.2 3.2 15.2 3 10.6 9 2Z', '#5fb4e0') + p('M18.4 9Q22.8 14.4 22 17.4 21 19.8 18.4 19.6 15.6 19.4 15 17 14.8 14 18.4 9Z', '#8fd0ee') + thin('M6.4 14.6Q6.8 17.4 9.2 17.8', '#fff', 1.4),
+  cold: thin('M12 2V22M3.4 7 20.6 17M20.6 7 3.4 17M9.4 3.6 12 6 14.6 3.6M9.4 20.4 12 18 14.6 20.4M3 10.4 6.4 8.8 6 5M21 13.6 17.6 15.2 18 19M21 10.4 17.6 8.8 18 5M3 13.6 6.4 15.2 6 19', INK, 3.8) + thin('M12 2V22M3.4 7 20.6 17M20.6 7 3.4 17M9.4 3.6 12 6 14.6 3.6M9.4 20.4 12 18 14.6 20.4M3 10.4 6.4 8.8 6 5M21 13.6 17.6 15.2 18 19M21 10.4 17.6 8.8 18 5M3 13.6 6.4 15.2 6 19', '#9ad7f0', 1.8),
+  hot: thin('M12 1V4M12 20V23M1 12H4M20 12H23M4.2 4.2 6.4 6.4M17.6 17.6 19.8 19.8M19.8 4.2 17.6 6.4M6.4 17.6 4.2 19.8', INK, 4) + thin('M12 1V4M12 20V23M1 12H4M20 12H23M4.2 4.2 6.4 6.4M17.6 17.6 19.8 19.8M19.8 4.2 17.6 6.4M6.4 17.6 4.2 19.8', '#f08c2e', 2) + c(12, 12, 5.4, '#f7b733'),
+  hungry: p('M2.4 11H21.6Q21 20.6 12 20.6 3 20.6 2.4 11Z', CLAY) + o(12, 11, 9.6, 3, '#4a2c19') + thin('M7 4.4 9 6.4M12 2.6V6M17 4.4 15 6.4', RED, 1.8),
+  thirsty: p('M12 2Q20 11.4 19.4 16 18.4 21.6 12 21.6 5.6 21.6 4.6 16 4 11.4 12 2Z', '#dfe5e2') + thin('M12 7 9.6 11.4 13.8 14.4 11 18.6', INK, 1.6),
+  weary: ART.sleep, sore: p('M3 15Q3 11.6 6.4 11.8L14 12.4Q15 7.6 18 8 21.6 8.6 20.6 13L19.6 17.4Q18.8 20 16 20H6.4Q3 19.6 3 15Z', '#e2ac7e') + thin('M7.4 8.6 5.6 5.4M11.6 8 11.8 4.4M15 6.4 17 3.4', RED, 1.8),
+});
+// Two fried eggs, steaming.
+ART['eggs (cooked)'] = p('M2 14Q1 9.5 5.4 9.4 8 6.4 11.4 8.4 14.6 6.6 17.4 9 22.6 9 22.4 13.6 23.4 18.4 18.4 19 15 21.8 11.6 19.8 7.4 21.8 5 18.8 .8 18 2 14Z', '#fffdf5') + c(8.2, 14, 3, '#f5b02e') + c(16, 13.8, 3, '#f5b02e') + thin('M6.8 13Q7.4 12 8.4 12M14.6 12.8Q15.2 11.8 16.2 11.8', '#fff3c4', 1) + thin('M7 5.5Q5.5 4 7 2.5T7 0M12 5.5Q10.5 4 12 2.5T12 0M17 5.5Q15.5 4 17 2.5T17 0', '#e0662f', 1.5);
 ART.rot = ART['fish (rotten)'];
 ART.leader = p('M7 15Q1 10 3 4Q8 7 9 14Z', CREAM) + p('M17 15Q23 10 21 4Q16 7 15 14Z', CREAM) + p('M9 15Q8 6 12 1.5Q16 6 15 15Z', '#fff') + p('M10.2 5.6Q11 3 12 1.5Q13 3 13.8 5.6Z', RED) + p('M4 14Q12 17.5 20 14V19Q12 22.5 4 19Z', GOLD) + c(12, 18.3, 1.8, '#6fc0cf');
 // The leader's home wears the leader's feathers and gem, with a string of pennants under the roof.
@@ -326,4 +338,210 @@ function fire(g, x, y, size, now, seed = 0, open = true) {
   g.restore();
 }
 return { pic, leaderHome, seasonal, stamp, outfit, worn, wear, fire };
+})();
+
+// Animals and the canoe, drawn on the map itself so they can move.
+// The horse: an outline in moving parts, facing right, with its hooves on the ground 11 below the middle.
+const beasties = (() => {
+  const P = d => new Path2D(d);
+  const TRUNK = P('M-8.6-1C-8.8-5-5.2-5.6-2-4.3C.8-3.4 2.8-3.8 4.8-5C8-5.4 9.4-1.6 8.3 1.4C7 4.4 3.6 3.8 .4 4.1C-2.4 4.3-4.6 3.3-6.8 3.7C-8.6 2.8-8.4 1-8.6-1Z');
+  const NECK = P('M2.8-4.2C5.2-6.4 6.6-10 8.2-12.4L11.4-10.2C10.6-7 10-3.6 8.5 .8C6.6 1.6 4 .2 2.8-4.2Z');
+  const HEAD = P('M8-12.2C9-13.9 11.4-13.4 12.5-11.6C13.7-9.7 15-8.2 15.7-6.9C16.4-5.3 14.9-4.4 13.6-5.2C12.2-6 10.4-6.4 9.4-8Z');
+  const MUZZLE = P('M14-8.9C14.7-8.1 15.3-7.5 15.7-6.9C16.4-5.3 14.9-4.4 13.6-5.2C13-5.6 12.7-5.7 12.4-5.9C12.6-7.2 13.2-8.2 14-8.9Z');
+  const EAR = P('M8.7-12.6L8.9-16.2C10.2-15.4 10.7-14 10.7-12.9Z');
+  const MANE = P('M9.8-14C7.2-13.6 5.8-11.4 5-9.6L3.6-9.2L4-7.4L2.2-6.8L3-5.2L1.4-4.2C3.4-3.2 5.4-4.2 6.4-6.2C7.2-8.2 8-10 9.6-11.6Z');
+  const FORELOCK = P('M9.4-13.6C10.8-14.2 12-13 12.3-11.4C11.2-11.8 10-12 9.4-13.6Z');
+  const BLAZE = P('M12.2-11.6C13.4-9.8 14.4-8.4 15.1-7.4L14.3-7.4C13.2-8.7 12.2-10 11.5-11.3Z');
+  const PATCHES = P('M-6.8-4.6C-3-5.6-1-3.6-2.4-1.2C-3.4 .8-6 .6-7-1.2ZM2.4-3.6C5-4.6 6.4-2 5.4 .6C4.6 2.8 2.2 2.6 1.6 .4C1.2-1.2 1.4-2.8 2.4-3.6Z');
+  const BLANKET = P('M-3.4-4.8C-1-3.9 1.4-4 3.6-4.9L4 1.2C1.6 2 -1.4 2-3.8 1.3Z');
+  // Body, shaded far legs, lower legs, mane and tail, and any white: b blaze, s socks, p patches.
+  const COATS = [
+    ['#96592f', '#6f3f20', '#4a2a19', '#2c1b14', 'b'], ['#b5683a', '#8a4b27', '#a35a30', '#c98a52', 'bs'], ['#5a4035', '#3f2c25', '#33231d', '#1e1613', 's'],
+    ['#c9c4ba', '#9d988f', '#8b867e', '#6d6963', ''], ['#dcb06a', '#b1874a', '#c79a56', '#f4e6c4', 'bs'], ['#a4653a', '#7a4726', '#f4eee2', '#3a241a', 'bp'],
+  ];
+  const INK = '#10302f', WHITE = '#f6f1e6';
+
+  // `id` picks the coat, `gait` is where they are in their stride (null standing), `graze` runs from 0, head up, to 1, head down.
+  function horse(g, { id = 0, gait = null, graze = 0, now = 0, tame = false, ridden = false } = {}) {
+    const [coat, shade, low, hair, white] = COATS[id * 7 % COATS.length], swing = Math.sin(now / 700 + id) * .7, trot = gait != null;
+    const fill = (p, c) => { g.fillStyle = c; g.fill(p); }, edge = (...ps) => { g.strokeStyle = INK; g.lineWidth = 1.9; for (const p of ps) g.stroke(p); };
+    const line = (c, w, pts) => { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); g.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 2) g.lineTo(pts[i], pts[i + 1]); g.stroke(); };
+    g.lineCap = g.lineJoin = 'round';
+    g.fillStyle = '#0003'; g.beginPath(); g.ellipse(.5, 11.4, 10.5, 2.4, 0, 0, 7); g.fill();
+    if (trot) g.translate(0, -Math.abs(Math.sin(gait)) * .7);
+    // Opposite legs move together. A leg coming forward bends and lifts; one going back stays straight.
+    const leg = (x, phase, hind, far) => {
+      const a = trot ? Math.sin(gait + phase) : 0, up = trot ? Math.max(0, Math.cos(gait + phase)) : 0, kx = x + a * 1.7 + (hind ? -.7 : .3) + up * .8, ky = 6.6 - up * .8, fx = x + a * 3.6 + (hind ? .1 : 0) - up * 1.4, fy = 10.6 - up * 2.2;
+      line(INK, 4.3, [x, 2, kx, ky]); line(INK, 3.4, [kx, ky, fx, fy]); line(far ? shade : coat, 2.6, [x, 2, kx, ky]); line(far ? shade : low, 1.7, [kx, ky, fx, fy - .4]);
+      if (white.includes('s') && !far) line(WHITE, 1.7, [(kx + fx) / 2, (ky + fy) / 2 + .6, fx, fy - .6]);
+      line('#2a211c', 2.1, [fx, fy, fx + .7, fy]);
+    };
+    leg(-4.6, 0, true, true); leg(4.4, Math.PI, false, true);
+    const lift = trot ? 2.4 : 0, tail = new Path2D(`M-7.6-3.6C${-11.4 - lift}-4.4 ${-11.8 - lift + swing} ${1 - lift} ${-11 - lift * 1.5 + swing * 1.6} ${7.4 - lift * 2}C${-9.4 - lift + swing} ${5.6 - lift} ${-8.4 - lift * .5} 1-7.6-.6Z`);
+    edge(tail); fill(tail, hair);
+    leg(-6.6, Math.PI, true, false); leg(6.4, 0, false, false);
+    // The neck and head turn as one from the shoulder.
+    const bow = () => { g.save(); g.translate(5.4, -1.6); g.rotate(graze * 1.5 + (trot ? Math.sin(gait * 2) * .04 : 0)); g.translate(-5.4, 1.6); };
+    edge(TRUNK); bow(); edge(EAR, NECK, HEAD, MANE); g.restore();
+    fill(TRUNK, coat); if (white.includes('p')) fill(PATCHES, WHITE);
+    g.save(); g.clip(TRUNK); g.globalAlpha = .28; g.fillStyle = shade; g.beginPath(); g.ellipse(-.5, 5.2, 9, 2.8, 0, 0, 7); g.fill(); g.restore();
+    bow(); fill(EAR, coat); fill(NECK, coat); fill(HEAD, coat); if (white.includes('b')) fill(BLAZE, WHITE); fill(MUZZLE, shade); fill(MANE, hair); fill(FORELOCK, hair);
+    g.fillStyle = INK; g.beginPath(); g.ellipse(11.4, -10, .75, .95, 0, 0, 7); g.fill(); g.beginPath(); g.arc(14.7, -6.4, .45, 0, 7); g.fill(); g.fillStyle = '#fff'; g.beginPath(); g.arc(11.65, -10.35, .28, 0, 7); g.fill();
+    if (tame || ridden) { line('#d8b483', .9, [12.2, -6, 13.7, -9.3]); line('#d8b483', .9, [12.7, -7.6, 10, -9, 9.4, -12]); }
+    if (ridden) line('#d8b483', .8, [12.4, -6.2, 8.4, -5.6, 3, -7]);
+    g.restore();
+    if (ridden) { g.strokeStyle = INK; g.lineWidth = .9; g.stroke(BLANKET); fill(BLANKET, '#b8433a'); line('#f0d49a', 1, [-3.4, .1, 0, .7, 3.7, 0]); }
+  }
+
+  // ── the other animals, built the same way: everything is outlined first and coloured after, so the parts read as one body
+  const inked = (g, ps, w = 1.9) => { g.strokeStyle = INK; g.lineWidth = w; for (const p of ps) g.stroke(p); };
+  const tint = (g, p, c) => { g.fillStyle = c; g.fill(p); };
+  const rod = (g, c, w, pts) => { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); g.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 2) g.lineTo(pts[i], pts[i + 1]); g.stroke(); };
+  const dot = (g, x, y, r, c = INK) => { g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
+  const eye = (g, x, y) => { dot(g, x, y, .8); dot(g, x + .25, y - .3, .27, '#fff'); };
+  const balls = l => { const p = new Path2D(); for (const [x, y, r] of l) { p.moveTo(x + r, y); p.arc(x, y, r, 0, 7); } return p; };
+  const KINDS = {
+    deer: { foot: 12, legs: [-5.4, 5.2], thick: 2, pivot: [5, -1.6], down: 1.55, wide: 8.5,
+      trunk: P('M-7.6-1.4C-7.8-4.8-4.8-5.2-2-4.4C1-3.6 3.4-3.8 5-4.6C7.6-4.6 8.2-1.6 7.2 .9C5.8 3.2 3 2.7 .2 2.9C-2.6 3.1-4.4 2.3-6.2 2.7C-7.6 1.9-7.4 .2-7.6-1.4Z'),
+      tail: P('M-6.6-4.2C-9.2-5.2-10.2-3-9.2-.8C-8.2-.4-7.2-1.2-6.6-2.2Z'),
+      head: [P('M3-3.8C4.9-5.8 6.1-8.8 7.1-11L10-9.4C9.4-6.4 8.8-3 7.3 .4C5.4 1 3.3-.4 3-3.8Z'), P('M6.8-11C7.8-12.8 10-12.4 11-10.9C12-9.6 13.1-8.6 13.5-7.6C13.9-6.3 12.6-5.7 11.4-6.3C10.2-6.9 9-7.2 8.1-8.2Z')],
+      ear: P('M7.8-10.8C5.8-11.6 4.4-13 3.8-14.5C5.9-14.7 8-13.6 8.9-11.8Z'),
+      coats: [['#b9783f', '#8f5a2c', '#7a4a26'], ['#a5683a', '#7d4c28', '#693f21'], ['#c98d52', '#9c6a38', '#85582e']],
+      under(g, c, id) { if (id % 2) return; for (const l of [[9.2, -11.6, 9, -14.6, 11, -18.4], [9, -14.4, 12.2, -15.8], [8.2, -11.6, 6.6, -15, 7.2, -18.6], [6.8, -15, 4.2, -16.6]]) { rod(g, INK, 2.4, l); } for (const l of [[9.2, -11.6, 9, -14.6, 11, -18.4], [9, -14.4, 12.2, -15.8], [8.2, -11.6, 6.6, -15, 7.2, -18.6], [6.8, -15, 4.2, -16.6]]) rod(g, '#d9bd8c', 1.1, l); },
+      body(g) { tint(g, KINDS.deer.tail, '#f7eedb'); for (const [x, y] of [[-5, -2.8], [-2.6, -3], [-.2, -2.6], [2.2, -2.8], [-3.8, -1], [-1.2, -.8], [1.2, -.9]]) dot(g, x, y, .62, '#f3dfba'); },
+      face(g, c) { tint(g, P('M4.2-1.8C6-2.8 7.4-5.6 8.4-7.6L9.4-6.8C8.9-4 8.3-1.8 7.1 .2C5.8 .6 4.6-.2 4.2-1.8Z'), '#e9cfa3'); rod(g, '#e9c9a0', .9, [5.6, -13.4, 7.6, -11.6]); dot(g, 13.1, -7.3, .8, '#2a211c'); eye(g, 9.8, -9.9); } },
+    goat: { foot: 10.5, legs: [-5.2, 4.8], thick: 2.3, pivot: [5, -1.4], down: 1.4, wide: 8.5,
+      trunk: P('M-7.6-1C-7.8-4.6-5-5-2-4.6C1-4.2 3.6-4.4 5.4-4.8C8-4.4 8.4-1 7.6 1.6C6.4 4.6 3.6 4.4 .4 4.6C-2.6 4.8-4.8 4.2-6.4 3.8C-7.8 2.6-7.6 .8-7.6-1Z'),
+      tail: P('M-6.6-3.6C-8-5.2-8.6-6.8-10.4-6.8C-10.4-4.6-9-2.4-7-1.8Z'),
+      head: [P('M3.2-4.2C4.9-5.7 5.7-7.4 6.5-9L9.7-7.6C9.3-5 8.9-2 7.7 1C5.6 1.6 3.5 0 3.2-4.2Z'), P('M6.3-9C7.1-11 9.6-11 10.7-9.3C11.7-7.8 12.7-6.8 13.1-5.8C13.5-4.5 12.2-3.7 11-4.3C9.6-4.9 8.4-5.4 7.6-6.4Z'), P('M10.2-4.9L10.8-1.2C11.9-2 12.4-3 12.4-4.2Z')],
+      ear: P('M7.6-8.7C5.8-9 4.5-8 3.9-6.7C5.6-5.9 7.4-6.4 8.3-7.5Z'),
+      coats: [['#efe9dc', '#cfc6b2', '#a79c88'], ['#a9744a', '#7f5433', '#5f3f28'], ['#7b756e', '#5a554f', '#423e3a']],
+      under(g) { for (const l of [[9.2, -10, 8.4, -13, 5.8, -15, 3.4, -14.4], [7.9, -10, 6.8, -12.4, 4.6, -13.4, 2.8, -12.6]]) { rod(g, INK, 3, l); rod(g, '#8d8069', 1.6, l); } },
+      body(g, c, id) { if (id % 3 === 1) { g.save(); g.clip(KINDS.goat.trunk); g.fillStyle = '#efe4d0'; g.beginPath(); g.ellipse(-1, 1.6, 3.4, 4.4, .2, 0, 7); g.fill(); g.restore(); } },
+      face(g, c) { tint(g, KINDS.goat.head[2], '#d8cdb8'); dot(g, 12.4, -5.3, .5, '#4a3a33'); eye(g, 9.4, -8); } },
+    sheep: { foot: 10, legs: [-4.4, 4], thick: 2.2, pivot: [5, -1], down: 1.05, wide: 8.5,
+      trunk: balls([[0, 0, 5.4], [-5, -2.4, 3.1], [-2, -4.4, 3.2], [1.6, -4.5, 3.2], [4.8, -2.8, 3], [-6.4, .8, 2.8], [6, .4, 2.6], [-4.4, 3, 2.7], [-1, 3.8, 2.7], [2.6, 3.4, 2.8]]),
+      tail: balls([[-8.4, -.6, 1.9]]),
+      head: [P('M5-4.6C5.8-7 9-7 10.3-5.1C11.3-3.6 12.4-2.5 12.4-1.2C12.2 .1 10.6 .5 9.2 .1C7.4-.4 5.4-1.8 5-4.6Z')],
+      ear: P('M6.4-4.6C4.6-5.2 3.2-4.4 2.6-3C4.2-2 6-2.4 7-3.4Z'),
+      coats: [['#fbf8ee', '#ddd6c4', '#4b4442', '#4b4442'], ['#efe2c6', '#cfbf9d', '#b08a63', '#c39c74'], ['#8d8177', '#6d635b', '#332d2b', '#3a3331']],
+      body(g, c) { for (const [x, y] of [[-4.6, -1.6], [-1.4, -3.4], [2, -2.8], [-2.2, .8], [1.4, 1.2], [-5.4, 2]]) { g.strokeStyle = c[1]; g.lineWidth = .9; g.beginPath(); g.arc(x, y, 1.5, .3, 2.9); g.stroke(); } },
+      face(g, c) { const wool = balls([[5.8, -6, 1.7], [7.8, -6.8, 1.7]]); inked(g, [wool], 1.4); tint(g, wool, c[0]); tint(g, KINDS.sheep.ear, c[3]); dot(g, 8.8, -3.9, 1.05, '#fff'); dot(g, 9, -3.8, .6); dot(g, 11.7, -1.3, .4, '#1e1a19'); } },
+    boar: { foot: 9.4, legs: [-5, 4.4], thick: 2.6, pivot: [5, 0], down: .35, wide: 9,
+      trunk: P('M-8-.4C-8.2-4.2-5-5.4-1.6-5.7C1.6-6.9 5-6.5 7-4C8.8-2 8.6 2.4 6.6 3.8C3.6 5-3.6 5-6.4 4C-8 3.2-8 1.2-8-.4Z'),
+      head: [P('M3.8-4.6C6.6-6 9-4.4 10.4-2.3C11.4-1 12.8-.3 14.2-.3C15.2 .4 15.2 2.4 14 3C11 4.3 7 4.6 4.6 3.6Z')],
+      ear: P('M5.8-4L4.6-8C6.8-7.6 8.6-6.4 9.2-4.6Z'),
+      coats: [['#6b4c3b', '#4e362a', '#38261f'], ['#5a4a44', '#40342f', '#2e2522'], ['#7d5a41', '#5c402d', '#432e21']],
+      under(g, c) { rod(g, INK, 2.2, [-7.4, -2, -9.6, -3.4, -10, -1.4]); rod(g, c[2], 1, [-7.4, -2, -9.6, -3.4, -10, -1.4]); const m = P('M-5-4.6L-4.4-6.8L-3-5.6L-2-8L-.6-6.2L.8-8.8L2-6.6L3.8-8.6L4.6-5.2C2-4.4-2-4-5-4.6Z'); inked(g, [m]); tint(g, m, c[2]); },
+      face(g, c) { const s = P('M13.4-.6C15.2-1 16 .4 15.8 1.6C15.6 3 14.4 3.6 13.2 3.1C12.8 1.8 12.8 .6 13.4-.6Z'); inked(g, [s], 1.4); tint(g, s, '#c08d7b'); dot(g, 14.7, .7, .4, '#5a332a'); dot(g, 14.5, 2, .4, '#5a332a'); rod(g, INK, 2.2, [11, 3, 12, .6]); rod(g, '#fff8e6', 1.2, [11, 3, 12, .6]); eye(g, 9, -1.6); } },
+  };
+  function quad(g, k, { id = 0, gait = null, graze = 0, now = 0 } = {}) {
+    const c = k.coats[id % k.coats.length], trot = gait != null; g.lineCap = g.lineJoin = 'round';
+    g.fillStyle = '#0003'; g.beginPath(); g.ellipse(0, k.foot + .4, k.wide, 2.2, 0, 0, 7); g.fill();
+    if (trot) g.translate(0, -Math.abs(Math.sin(gait)) * .6);
+    const leg = (x, phase, far) => {
+      const a = trot ? Math.sin(gait + phase) : 0, up = trot ? Math.max(0, Math.cos(gait + phase)) : 0, ky = k.foot * .6, kx = x + a * 1.3 + up * .6, fx = x + a * 2.8 - up, fy = k.foot - .5 - up * 1.8;
+      rod(g, INK, k.thick + 1.7, [x, 2, kx, ky]); rod(g, INK, k.thick + 1.1, [kx, ky, fx, fy]); rod(g, far ? c[1] : c[3] || c[0], k.thick, [x, 2, kx, ky]); rod(g, far ? c[1] : c[2], k.thick - .6, [kx, ky, fx, fy]); rod(g, '#2a211c', k.thick - .4, [fx, fy, fx + .5, fy]);
+    }, [hind, fore] = k.legs;
+    leg(hind + 1.9, 0, true); leg(fore - 1.9, Math.PI, true); leg(hind, Math.PI, false); leg(fore, 0, false);
+    const bow = () => { g.save(); g.translate(...k.pivot); g.rotate(graze * k.down); g.translate(-k.pivot[0], -k.pivot[1]); }, headFirst = k === KINDS.boar;
+    if (headFirst) k.under(g, c, id);
+    if (k.tail) inked(g, [k.tail]); inked(g, [k.trunk]);
+    bow(); if (k.under && !headFirst) k.under(g, c, id); inked(g, [k.ear, ...k.head]); g.restore();
+    if (k.tail) tint(g, k.tail, c[0]); tint(g, k.trunk, c[0]);
+    g.save(); g.clip(k.trunk); g.globalAlpha = .3; g.fillStyle = c[1]; g.beginPath(); g.ellipse(-.5, 5.4, 9, 3, 0, 0, 7); g.fill(); g.restore();
+    k.body?.(g, c, id); bow(); for (const p of k.head) tint(g, p, c[3] || c[0]); tint(g, k.ear, c[3] || c[1]); k.face(g, c, id); g.restore();
+  }
+  // Hens and the odd cock, which has a taller tail.
+  const HEN = P('M-6.4-2.4C-4.4-1.2-2.4-1.6 .6-3C1.6-4.6 1.8-7 3.4-8.2C5-9.2 7-8.2 7-6.4C7-4.4 6.8-2.4 6.6-.4C6.2 3.4 3.4 5.4 .2 5.4C-3.6 5.4-6.2 2.2-6.4-2.4Z');
+  const WING = P('M-4.2-.2C-1.8-1.7 1.8-1.4 3.3 .5C2.3 2.4 .4 3.6-1.4 3.3C-1.2 2.8-1.2 2.6-1.4 2.2C-2.6 2.6-3.4 2.2-3.8 1.6C-3.4 1.3-3.4 1-3.6 .8C-4 .6-4.2 .2-4.2-.2Z');
+  const COMB = P('M3-7.8C2.5-10 3.9-10.4 4.4-9.2C4.6-11 6-10.8 6.1-9.2C7.2-9.9 7.6-8.5 6.7-7.4Z'), BEAK = P('M6.7-7.2L9.6-6L6.7-5.1Z');
+  const FAN = P('M-4.6 1.4C-8.4 0-9.9-3.4-9.2-6.4C-8.3-5.9-7.7-5.3-7.3-4.4C-7-5.8-6.2-7-5-7.4C-4.4-5.4-4-3.2-3.2-1.6Z'), PLUME = P('M-4 1.2C-8.6 1.4-12.4-2-12-7.4C-10.8-6.4-10-5.6-9.6-4.6C-10-7.6-8.8-10.2-6.4-11C-6.6-9.4-6.4-8.4-6-7.4C-5.2-8.8-4.2-9.4-3-9.4C-3.6-6.4-3.4-3.6-2.4-1.4Z');
+  const FEATHERS = [['#b5532c', '#8c3b1e', '#5e2a18'], ['#f3ede0', '#d3cab6', '#b9ae97'], ['#4a4440', '#312c29', '#211d1b'], ['#c98a3c', '#a0682a', '#2f5b4d']];
+  function fowl(g, { id = 3, gait = null, graze = 0 } = {}) {
+    const c = FEATHERS[id % 4], cock = id % 4 === 3, tail = cock ? PLUME : FAN, a = gait == null ? 0 : Math.sin(gait) * 2; g.lineCap = g.lineJoin = 'round';
+    g.fillStyle = '#0003'; g.beginPath(); g.ellipse(0, 9.2, 6, 1.8, 0, 0, 7); g.fill();
+    for (const [x, d] of [[-.8, -a], [2, a]]) { const y = 8.8 - Math.max(0, d) * .5; rod(g, INK, 2.2, [x, 4.6, x + d, y, x + d + 1.6, y]); rod(g, '#e0a13a', 1.1, [x, 4.6, x + d, y, x + d + 1.6, y]); }
+    g.translate(0, 2); g.rotate(graze * .75); g.translate(0, -2);
+    inked(g, [tail, COMB, BEAK, HEN], 1.8); tint(g, tail, c[2]); tint(g, COMB, '#cf2f2f'); tint(g, BEAK, '#e8b23c'); tint(g, HEN, c[0]);
+    g.fillStyle = '#cf2f2f'; g.beginPath(); g.ellipse(6.5, -4.2, .85, 1.35, 0, 0, 7); g.fill(); inked(g, [WING], 1.1); tint(g, WING, c[1]); eye(g, 5.2, -6.5);
+  }
+  // A dugout canoe, floating with its middle at the waterline. The far side goes behind whoever sits in it, the near side in front.
+  const HOLD = P('M-22-5.5C-14-2.6 14-2.6 22-5.5C18 .4 12 1.6 0 1.6C-12 1.6-18 .4-22-5.5Z');
+  const HULL = P('M-24.4-10C-22-4.4-17-1.4-11-.9C-4-.3 4-.3 11-.9C17-1.4 22-4.4 24.4-10C26-10.6 26.8-9.2 26.2-7.4C24 1.2 19 6.4 12 7.2C4 7.8-4 7.8-12 7.2C-19 6.4-24 1.2-26.2-7.4C-26.8-9.2-26-10.6-24.4-10Z');
+  const RIM = P('M-24.4-10C-22-4.4-17-1.4-11-.9C-4-.3 4-.3 11-.9C17-1.4 22-4.4 24.4-10L25.2-9.6C23-3 17.6 .5 11.2 1.1C4 1.7-4 1.7-11.2 1.1C-17.6 .5-23-3-25.2-9.6Z');
+  function canoe(g, near, { now = 0, rowing = false } = {}) {
+    g.lineCap = g.lineJoin = 'round';
+    if (!near) { g.fillStyle = '#06323f55'; g.beginPath(); g.ellipse(0, 7, 26, 4, 0, 0, 7); g.fill(); inked(g, [HOLD]); tint(g, HOLD, '#4a2c19'); rod(g, '#8a5a35', 1.8, [-9.5, -1.6, -8.5, .8]); rod(g, '#8a5a35', 1.8, [9.5, -1.6, 8.5, .8]); return; }
+    inked(g, [HULL], 2); tint(g, HULL, '#9a643a');
+    g.save(); g.clip(HULL); g.fillStyle = '#7a4b2a'; g.fillRect(-28, 4, 56, 5); rod(g, '#7a4b2a', .7, [-19, 2.6, -8, 3.6, 6, 3.4]); rod(g, '#7a4b2a', .7, [2, 2.4, 13, 2.2, 19, .6]);
+    for (const s of [-1, 1]) { rod(g, '#f0d9a8', 1.1, [s * 24.6, -4.6, s * 22.6, -3.4, s * 22.2, -.8, s * 20, -.2, s * 19.2, 2.2, s * 17, 2.4]); rod(g, '#b8433a', 1.1, [s * 25.6, -6.8, s * 23, -5.6]); }
+    g.restore(); tint(g, RIM, '#c08a55');
+    for (const x of [-15.4, 15.4]) rod(g, '#e7d3a4', 1.2, [x, -1.8, x * .985, 1]);
+    if (rowing) { const a = Math.sin(now / 420), x = 8 + a * 5, y = 8.5 - Math.max(0, Math.cos(now / 420)) * 3; rod(g, INK, 2.8, [3, -9, x, y]); rod(g, '#d2a067', 1.4, [3, -9, x, y]); g.save(); g.translate(x, y); g.rotate(-.35 - a * .3); const b = P('M-1.6-2C-2.4 2-1.4 4.6 0 5C1.4 4.6 2.4 2 1.6-2Z'); inked(g, [b], 1.4); tint(g, b, '#b8793f'); g.restore(); }
+    // The water laps over the bottom of the hull.
+    const w = Math.sin(now / 500) * .8; g.strokeStyle = '#dff3f1cc'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(-21 + w, 6.2); g.quadraticCurveTo(-14, 8.6, -7 + w, 7.6); g.moveTo(-3 - w, 8.4); g.quadraticCurveTo(4, 9.4, 10 - w, 8); g.moveTo(14 + w, 7.8); g.quadraticCurveTo(19, 7.4, 22 + w, 5.2); g.stroke();
+    if (rowing) { g.beginPath(); g.moveTo(-25, 5.5); g.lineTo(-33 - w * 2, 7.6); g.moveTo(-24, 8); g.lineTo(-30 - w * 2, 10); g.stroke(); }
+  }
+  // The sail boat: a deep plank hull with a mast, a big striped sail and a small one in front.
+  const DEEP = P('M-28-9C-26-3-14-1 0-1C14-1 25-4 32-12C31-1 26 8 17 9C6 10-10 10-19 8.4C-26 7-28-1-28-9Z');
+  const BILGE = P('M-26-7C-18-4 14-4 28-9C22 1 12 2 0 2C-14 2-23 0-26-7Z');
+  const BIG = P('M2.6-52C15-44 21-28 20-15.5L2.6-14.5Z'), JIB = P('M-1.6-47C-9-38-18-26-23-15.5C-15-13.5-7-13.5-1.6-14.5Z');
+  function sail(g, near, { now = 0, rowing = false } = {}) {
+    g.lineCap = g.lineJoin = 'round';
+    if (!near) {
+      g.fillStyle = '#06323f55'; g.beginPath(); g.ellipse(0, 9, 31, 4.4, 0, 0, 7); g.fill(); inked(g, [BILGE]); tint(g, BILGE, '#4a2c19');
+      rod(g, INK, 4, [.5, 0, .5, -55]); rod(g, '#8a5a35', 2.2, [.5, 0, .5, -55]);
+      if (rowing) {
+        const f = 1 + Math.sin(now / 600) * .04; g.save(); g.scale(f, 1); inked(g, [BIG, JIB]); tint(g, BIG, '#f7efdc'); tint(g, JIB, '#efe2c4');
+        g.save(); g.clip(BIG); g.fillStyle = '#b8433a'; for (const y of [-43, -31, -19]) g.fillRect(0, y, 24, 5); g.restore(); g.restore();
+      } else { rod(g, INK, 6.4, [2, -17, 20, -16]); rod(g, '#f7efdc', 4.4, [2, -17, 20, -16]); for (const x of [6, 11, 16]) rod(g, '#b8433a', 1.2, [x, -18.6, x, -14.6]); }
+      const w = Math.sin(now / 260) * 1.4, flagP = P(`M.5-55L9-${(53 - w).toFixed(1)}L.5-50Z`); inked(g, [flagP], 1.4); tint(g, flagP, '#d9a13b'); return;
+    }
+    inked(g, [DEEP], 2); tint(g, DEEP, '#a06a3e'); g.save(); g.clip(DEEP); g.fillStyle = '#7a4b2a'; g.fillRect(-32, 5, 66, 6);
+    rod(g, '#7a4b2a', .8, [-27, -1.5, -14, 2.2, 0, 2.6, 14, 2.2, 30, -4]); rod(g, '#d8a870', 2, [-28, -7.5, -14, -.6, 0, .2, 14, -.4, 31, -10]); g.restore();
+    wash(g, 25, 8.6, now, rowing);
+  }
+  // The motorboat: a sleek hull with a windscreen and an engine at the back.
+  const SLEEK = P('M-26-6C-10-3 14-4 31-10C28 1 20 7 12 7.4H-20C-24 7-26 2-26-6Z'), COCKPIT = P('M-23-5.6C-10-3 8-3.4 20-6.4C14 0 8 1.4 0 1.4H-16C-20 1-22-2-23-5.6Z');
+  const SCREEN = P('M10-5.4L15.4-14.4L19-13.6L20-6.8Z'), ENGINE = P('M-33-12.6Q-28-14.6-25.4-12L-25-4.4H-32.4Z');
+  function motor(g, near, { now = 0, rowing = false } = {}) {
+    g.lineCap = g.lineJoin = 'round'; if (rowing) g.translate(0, Math.sin(now / 90) * .5);
+    if (!near) { g.fillStyle = '#06323f55'; g.beginPath(); g.ellipse(0, 7.4, 29, 4, 0, 0, 7); g.fill(); inked(g, [COCKPIT]); tint(g, COCKPIT, '#5d4636'); return; }
+    rod(g, INK, 5, [-29, -5, -29, 6]); rod(g, '#7d878a', 2.8, [-29, -5, -29, 6]); inked(g, [ENGINE, SLEEK], 2); tint(g, ENGINE, '#39434a'); rod(g, '#e8b23c', 1.2, [-31.6, -9, -26.6, -9]);
+    tint(g, SLEEK, '#f4f1e8'); g.save(); g.clip(SLEEK); g.fillStyle = '#cf3f35'; g.beginPath(); g.moveTo(-28, 1); g.quadraticCurveTo(10, 2, 32, -6); g.lineTo(32, 10); g.lineTo(-28, 10); g.fill(); g.fillStyle = '#8f2822'; g.fillRect(-28, 5, 60, 4); g.restore();
+    inked(g, [SCREEN], 1.6); g.globalAlpha = .75; tint(g, SCREEN, '#a9dcea'); g.globalAlpha = 1; rod(g, '#fff', .9, [15.4, -12, 13.4, -8]);
+    wash(g, 23, 7, now, rowing);
+    if (rowing) { g.strokeStyle = '#ffffffd0'; g.lineWidth = 1.6; for (let i = 0; i < 4; i++) { const k = (now / 420 + i / 4) % 1; g.globalAlpha = 1 - k; g.beginPath(); g.arc(-33 - k * 20, 6 - Math.sin(k * 3) * 5 + i % 2 * 2, 1.4 + k * 2.6, 0, 7); g.stroke(); } g.globalAlpha = 1; }
+  }
+  // Water lapping along the bottom of a hull, and streaming off the back while it moves.
+  function wash(g, r, y, now, going) {
+    const w = Math.sin(now / 500) * .8; g.strokeStyle = '#dff3f1cc'; g.lineWidth = 1.2; g.beginPath();
+    g.moveTo(-r + w, y - 1.2); g.quadraticCurveTo(-r * .65, y + 1.2, -r * .3 + w, y); g.moveTo(-r * .1 - w, y + .8); g.quadraticCurveTo(r * .2, y + 1.8, r * .48 - w, y + .4); g.moveTo(r * .65 + w, y + .2); g.quadraticCurveTo(r * .9, y, r + w, y - 2.4);
+    if (going) { g.moveTo(-r - 4, y - 1.6); g.lineTo(-r - 13 - w * 2, y + .4); g.moveTo(-r - 2, y + 1); g.lineTo(-r - 10 - w * 2, y + 3); } g.stroke();
+  }
+  // A fenced field, three tiles each way. The ground and far fence go behind the animals, the near fence in front.
+  const LEFT = -33, RIGHT = 33, TOP = -31, FOOT = 31;
+  const TURF = { Spring: ['#9cc163', '#7fa84c'], Summer: ['#a3bd5c', '#86a047'], Autumn: ['#bba655', '#9b873f'], Winter: ['#e4ebe8', '#c3d0cd'] };
+  const rail = (g, pts) => { rod(g, INK, 4.2, pts); rod(g, '#c08a55', 2.2, pts); };
+  const post = (g, x, y) => { rod(g, INK, 6, [x, y - 8, x, y + 2]); rod(g, '#8d5f34', 3.6, [x, y - 8, x, y + 2]); rod(g, '#c9965f', 1.4, [x - .6, y - 8, x - .6, y - 7]); };
+  function field(g, near, season = 'Summer') {
+    g.lineCap = g.lineJoin = 'round'; const across = y => { for (const d of [-5.6, -1.6]) rail(g, [LEFT, y + d, RIGHT, y + d]); for (const x of [-33, -11, 11, 33]) post(g, x, y); };
+    if (near) {
+      for (const d of [-5.6, -1.6]) { rail(g, [LEFT, FOOT + d, -10, FOOT + d]); rail(g, [10, FOOT + d, RIGHT, FOOT + d]); }
+      // The gate.
+      for (const l of [[-9, FOOT - 6.6, 9, FOOT - 6.6], [-9, FOOT - 1, 9, FOOT - 1], [-9, FOOT - 1, 9, FOOT - 6.6]]) { rod(g, INK, 3.4, l); } for (const l of [[-9, FOOT - 1, 9, FOOT - 6.6], [-9, FOOT - 6.6, 9, FOOT - 6.6], [-9, FOOT - 1, 9, FOOT - 1]]) rod(g, '#e0b67c', 1.6, l);
+      for (const x of [-33, -11, 11, 33]) post(g, x, FOOT); return;
+    }
+    const [turf, blade] = TURF[season] || TURF.Summer;
+    g.fillStyle = '#0002'; g.beginPath(); g.roundRect(LEFT - 3, TOP, 72, 67, 7); g.fill(); g.fillStyle = turf; g.beginPath(); g.roundRect(LEFT, TOP - 2, 66, 64, 4); g.fill();
+    // Bare earth where hooves go most, by the gate and the trough.
+    g.fillStyle = '#b8935e88'; for (const [x, y, a, b] of [[0, 25, 13, 6], [-19, -12, 13, 7]]) { g.beginPath(); g.ellipse(x, y, a, b, 0, 0, 7); g.fill(); }
+    for (const [x, y] of [[-24, 8], [-12, 17], [6, 4], [19, 14], [24, -4], [8, -12], [-6, -4], [25, 22], [-26, 22]]) rod(g, blade, 1.1, [x - 1.8, y - 2.6, x, y, x + .2, y - 3.6, x + .2, y, x + 2, y - 2.4]);
+    if (season === 'Spring') for (const [x, y] of [[-16, 9], [14, -3], [20, 21]]) { dot(g, x, y, 1.3, '#fff'); dot(g, x, y, .5, '#e8b23c'); }
+    across(TOP + 3); for (const x of [LEFT, RIGHT]) { for (const d of [-5.6, -1.6]) rail(g, [x, TOP + 3 + d, x, FOOT + d]); for (const y of [-10, 9]) post(g, x, y); }
+    const hay = P('M14-14C13-20 17-23.4 21-23.4C26-23.4 29-19 28.4-14Z'); inked(g, [hay]); tint(g, hay, '#e6c25c'); rod(g, '#b8923a', .9, [17.4, -15.6, 19, -20]); rod(g, '#b8923a', .9, [22, -15.6, 22.6, -21]); rod(g, '#b8923a', .9, [26, -15.4, 24.8, -19]);
+    const trough = P('M-28-17H-10L-11.6-10.6H-26.4Z'); inked(g, [trough]); tint(g, trough, '#8d5f34'); g.fillStyle = season === 'Winter' ? '#d6eef2' : '#6fb7cf'; g.beginPath(); g.ellipse(-19, -16.6, 8, 1.7, 0, 0, 7); g.fill();
+  }
+  return { horse, fowl, canoe, field, 'sailing ship': sail, motorboat: motor, ...Object.fromEntries(Object.entries(KINDS).map(([n, k]) => [n, (g, how) => quad(g, k, how)])) };
 })();

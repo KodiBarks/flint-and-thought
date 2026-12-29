@@ -1,4 +1,5 @@
 // Two islands and the water between them: first contact, barter and the spread of ideas.
+import { BOATS } from './boats.js';
 import { RAW } from './items.js';
 import { variant } from './food.js';
 import { Sim } from './sim.js';
@@ -145,7 +146,7 @@ export function land(from, to, v, hold) {
     both(from, 'contact', 'Both islands now accept coins. Debts can be settled on the spot.');
     ask(from, 'currency');
   }
-  const paid = worth(to, hold), room = from.boat()?.cargo || 16, sent = Object.keys(hold).length > 0;
+  const paid = worth(to, hold), room = BOATS[v.steps[0]?.boat || from.boat()?.type]?.cargo || 16, sent = Object.keys(hold).length > 0;
   for (const [i, n] of Object.entries(hold)) to.add(i, n);
   receive(to, hold);
   // Hosts repay what the goods are worth to them; coins buy more. The first visitor gets gifts.

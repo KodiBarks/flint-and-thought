@@ -112,10 +112,10 @@ function veilAll(el) {
 function setHTML(el, html) {
   const dark = unlit(); if (el._html === html && el._dark === dark) return;
   const key = el.contains(document.activeElement) && document.activeElement.dataset?.k;
-  const open = [...el.querySelectorAll('details[open]')].map(d => d.dataset.k), rolled = [...el.querySelectorAll('[data-scroll]')].filter(b => b.scrollTop).map(b => [b.dataset.scroll, b.scrollTop]), top = el.scrollTop;
+  const open = [...el.querySelectorAll('details[open]')].map(d => d.dataset.k), rolled = [...el.querySelectorAll('[data-scroll]')].filter(b => b.scrollTop || b.scrollLeft).map(b => [b.dataset.scroll, b.scrollTop, b.scrollLeft]), top = el.scrollTop;
   el._html = html; el._dark = dark; el.innerHTML = html; if (el !== $('ai')) veilAll(el);
   for (const d of el.querySelectorAll('details')) if (open.includes(d.dataset.k)) d.open = true;
-  for (const [k, y] of rolled) { const b = el.querySelector(`[data-scroll="${CSS.escape(k)}"]`); if (b) b.scrollTop = y; }
+  for (const [k, y, x] of rolled) { const b = el.querySelector(`[data-scroll="${CSS.escape(k)}"]`); if (b) { b.scrollTop = y; b.scrollLeft = x; } }
   if (el.dataset.scroll && top) el.scrollTop = top;
   if (key) el.querySelector(`[data-k="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
 }
@@ -268,23 +268,29 @@ function equipDialog(v, key) {
   for (const b of $('dlgBody').querySelectorAll('[data-wield]')) b.onclick = async () => { try { const { said } = await ask(`/api/influence?island=${island}`, { kind: 'equip', who: v.id, slot: key, item: b.dataset.wield }); $('dlg').close(); toast('story', said); } catch (e) { $('equipError').textContent = e.message; } };
 }
 $('panel').addEventListener('click', e => { const b = e.target.closest('[data-equip]'), v = b && S.villagers.find(v => v.id === selected); if (v) equipDialog(v, b.dataset.equip); });
+// What is affecting them, what it does and where it came from.
+function conditionList(v) {
+  if (!v.conditions.length) return '';
+  const does = c => Object.entries(c.effects).map(([k, n]) => `<span class="cut">${k} ${typeof n === 'number' ? signed(n) : esc(n.replace('-', '−'))}</span>`).join('');
+  return `<ul class="conds">${v.conditions.map(c => `<li>${pic(c.food || c.key)}<div><b>${esc(c.name)}</b> ${does(c)}<small>${/^caught/.test(c.from) ? '' : 'From '}${names(c.from)}${c.day != null ? `, since day ${c.day}` : ''}${c.dressed ? '. Bandaged, and on the mend' : ''}</small></div></li>`).join('')}</ul><p class="soft hourly">Changes to needs and health are for each hour.</p>`;
+}
 function personPanel() {
   const v = S.villagers.find(v => v.id === selected);
   if (!v) return '<p class="empty">Nobody is left on the island. Start a new one to try again.</p>';
-  const rels = S.rels.filter(r => r.a === v.id || r.b === v.id).map(r => ({ id: r.a === v.id ? r.b : r.a, label: r.a === v.id ? r.label : r.back, aff: r.aff })).sort((a, b) => Math.abs(b.aff) - Math.abs(a.aff));
+  const rels = S.rels.filter(r => r.a === v.id || r.b === v.id).map(r => ({ id: r.a === v.id ? r.b : r.a, label: r.a === v.id ? r.label : r.back, aff: r.a === v.id ? r.ab : r.ba, theirs: r.a === v.id ? r.ba : r.ab })).filter(r => Math.abs(r.aff) > 4 || Math.abs(r.theirs) > 4 || r.label === 'partner').sort((a, b) => Math.abs(b.aff) - Math.abs(a.aff));
   const nm = id => S.villagers.find(o => o.id === id)?.name;
   const carry = {};
   for (const [i, n] of Object.entries(v.bag)) carry[i] = (carry[i] || 0) + n;
   return `<div class="hero">${face(v, 66)}<div><h2>${esc(full(v))} <span class="sex" role="img" aria-label="${v.sex === 'm' ? 'male' : 'female'}" title="${v.sex === 'm' ? 'Male' : 'Female'}">${pic(v.sex === 'm' ? 'male' : 'female')}</span></h2><div>${v.trade ? `${v.trade === 'herder' ? picture('goat') : tradePic(v.trade)}${world.trades[v.trade].label}${v.craft ? ` and ${world.trades[v.craft].label.toLowerCase()}` : ''}` : v.age < 14 ? 'Child' : 'No trade yet'}, age ${v.age}</div><div class="soft">${v.traits.map(cap).join(', ')}${v.pregnant ? ', expecting a child' : ''}</div><div>${flag(v.origin)} From ${esc(v.origin)}${v.moved != null ? `, moved here on day ${v.moved}` : ''}</div></div></div>
   ${v.voice ? `<p class="heard">${pic('voice')} Heard a voice say: “${names(v.voice.text)}”</p>` : ''}${v.penance ? `<p class="bad">${pic('justice')} Working off a punishment, with no play by day.</p>` : ''}${v.shunned ? `<p class="bad">${pic('justice')} Being shunned. Only family will speak to them.</p>` : ''}
   ${v.thought ? `<p class="thought">${names(v.thought)}</p>` : ''}
-  ${v.sick ? `<p class="bad"><b>Ill with ${esc(v.sick.name)}</b>, ${/^caught/.test(v.sick.cause) ? '' : 'from '}${names(v.sick.cause)}, since day ${v.sick.day}.${v.sick.dressed ? ' Bandaged, and on the mend.' : ''}</p>` : ''}<p><b>Now:</b> ${names(v.doing)}${chose(v.by)}</p>${queueList(v)}<p><b>Home:</b> ${homeLine(v)}</p>${v.goal ? `<p><b>Ambition:</b> ${names(v.goal)}</p>` : ''}${v.ride ? `<p><b>Travels by:</b> ${v.ride}</p>` : ''}${v.tongue != null ? `<p><b>Speaks with ${esc(S.sea.islands[1 - island].name)}:</b> ${v.tongue < 15 ? 'only gestures' : v.tongue < 45 ? 'a few words' : v.tongue < 80 ? 'gets by' : 'fluently'}</p>` : ''}
+  ${conditionList(v)}<p><b>Now:</b> ${names(v.doing)}${chose(v.by)}</p>${queueList(v)}<p><b>Home:</b> ${homeLine(v)}</p>${v.goal ? `<p><b>Ambition:</b> ${names(v.goal)}</p>` : ''}${v.ride ? `<p><b>Travels by:</b> ${v.ride}</p>` : ''}${v.tongue != null ? `<p><b>Speaks with ${esc(S.sea.islands[1 - island].name)}:</b> ${v.tongue < 15 ? 'only gestures' : v.tongue < 45 ? 'a few words' : v.tongue < 80 ? 'gets by' : 'fluently'}</p>` : ''}
   <h3>Needs</h3><div class="bars">${bar('Health', v.health)}${bar('Food', v.needs.food)}${bar('Water', v.needs.water)}${bar('Warmth', v.needs.warmth)}${bar('Comfort', v.needs.comfort)}${bar('Sleep', v.needs.energy)}${bar('Company', v.needs.social)}${bar('Fun', v.needs.fun)}</div>
-  <h3>Equipment</h3>${equipment(v)}
+  <h3>Equipment</h3>${equipment(v)}${v.packed ? `<p class="soft">${icon(v.packed)} ${esc(cap(v.packed))} put away ${v.house != null ? 'at home' : 'with their things'} until it turns cold.</p>` : ''}
   <h3>Carrying</h3><p class="soft">Load ${v.load} of ${v.limit}. Heavy things count double; equipment is not counted.</p><div class="left"><i style="width:${Math.min(100, v.load / v.limit * 100)}%"></i></div>${items(carry) || '<p class="empty">Nothing in their bag.</p>'}
   ${S.crimes.some(c => c.by === v.id && c.text) ? `<h3>Wrongdoing</h3><ul class="rows">${S.crimes.filter(c => c.by === v.id && c.text).map(c => `<li><span>${names(cap(c.text), [c.against])}</span><span class="soft">${fate(c)}, day&nbsp;${c.day}</span></li>`).join('')}</ul>` : ''}
   <h3>Skills</h3><div class="bars wide">${Object.entries(v.skills).sort((a, b) => b[1] - a[1]).map(([k, n]) => bar(world.trades[k].skill, n, true)).join('')}</div>
-  <h3>Relationships</h3>${rels.length ? `<ul class="rows">${rels.slice(0, 12).map(r => `<li><span>${who(r.id, nm(r.id))} <span class="soft">${r.label}</span></span><span class="${r.aff < 0 ? 'bad' : 'good'}">${r.aff > 0 ? '+' : ''}${r.aff}</span></li>`).join('')}</ul>` : '<p class="empty">Still getting to know everyone.</p>'}
+  <h3>Relationships</h3>${rels.length ? `<ul class="rows">${rels.slice(0, 12).map(r => `<li><span>${who(r.id, nm(r.id))} <span class="soft">${r.label}</span></span><span><span class="${r.aff < 0 ? 'bad' : 'good'}">${signed(r.aff)}</span> <span class="soft">theirs ${signed(r.theirs)}</span></span></li>`).join('')}</ul>` : '<p class="empty">Still getting to know everyone.</p>'}
   <h3>Family</h3>${familyTree(v)}
   <h3>Memories</h3>${v.memories.length ? `<ul class="rows">${v.memories.slice().reverse().map(m => `<li><span>${esc(m.text)}</span><span class="soft">Day&nbsp;${m.day}</span></li>`).join('')}</ul>` : '<p class="empty">Nothing memorable yet.</p>'}`;
 }
@@ -380,18 +386,38 @@ const swapLine = (t, named) => t.split(/( \+ | -> )/).map(part => {
 }).join('');
 const does = (e, as, named) => `${as ? `<p><b>Counts as ${esc(as)}</b></p>` : ''}${e?.length ? `<ul class="does">${e.map(t => `<li>${t.includes(' -> ') ? swapLine(t, named) : esc(t)}</li>`).join('')}</ul>` : ''}`;
 const tech = r => `<details data-k="t-${esc(r.id)}"><summary>${pic(r.id, r.kind)}${esc(cap(r.id))}</summary><p>${esc(cap(r.desc))}.</p>${does(r.effects, r.as)}<p>${esc(cap(r.process))} ${r.needs.map(esc).join(' + ')}.</p>${r.problem ? `<p><b>Problem:</b> ${names(r.problem)}</p>` : ''}<p class="soft">${r.by === 'you' ? 'Unlocked by you' : `Discovered by ${names(r.by)}`} on day ${r.day}.${r.with ? ` ${madeFrom(r.with)}` : ''}</p></details>`;
-const LINE = { partner: '#b0375a', sweetheart: '#e58aa5', family: '#2c7fa3', friend: '#2f7a55', rival: '#cf6a10', other: '#c5d3c9' };
 const lineOf = r => r.label === 'partner' ? 'partner' : r.label === 'sweetheart' ? 'sweetheart' : ['parent', 'child', 'sibling'].includes(r.label) ? 'family' : /friend/.test(r.label) ? 'friend' : r.label === 'rival' ? 'rival' : 'other';
+// Who thinks what of whom: a row for each person's opinions, a column for what others think of them.
+const VIEWS = [[-101, 'Can’t stand', '#a83232'], [-40, 'Rival', '#e06a5f'], [-12, 'Cool', '#f6cfc9'], [-3, 'Neutral', '#e9ece9'], [4, 'Warm', '#cfe0f5'], [21, 'Friend', '#7fb0e6'], [56, 'Close friend', '#2563ad']];
+const viewOf = n => VIEWS.findLast(([from]) => n >= from), signed = n => `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n)}`;
+let pair = null;   // the square being read, as "row-column"
+const viewsMap = () => { const m = new Map(); for (const r of S.rels) { m.set(`${r.a}-${r.b}`, { n: r.ab, tie: r.label }); m.set(`${r.b}-${r.a}`, { n: r.ba, tie: r.back }); } return m; };
+function pairLine(m = viewsMap()) {
+  const [a, b] = (pair || '').split('-').map(i => S.villagers.find(v => v.id === +i)); if (!a || !b) return '<span class="soft">Point at a square to read it, or choose a name to highlight that person.</span>';
+  const say = (x, y) => { const r = m.get(`${x.id}-${y.id}`); return r ? `${who(x.id, x.name)} thinks of ${esc(y.name)}: <b>${signed(r.n)}</b>, ${viewOf(r.n)[1].toLowerCase()}` : `${who(x.id, x.name)} doesn’t know ${esc(y.name)} yet`; }, tie = m.get(`${a.id}-${b.id}`)?.tie;
+  return `${say(a, b)}<br>${say(b, a)}${['partner', 'sweetheart', 'parent', 'child', 'sibling'].includes(tie) ? `<br><span class="soft">${esc(b.name)} is ${esc(a.name)}’s ${tie}</span>` : ''}`;
+}
+function matrix() {
+  const all = S.villagers, m = viewsMap(), size = Math.max(17, Math.min(34, Math.floor(($('panel').clientWidth - 122) / all.length))), big = size >= 25;
+  const cell = (a, b) => {
+    if (a === b) return '<td class="self"></td>';
+    const r = m.get(`${a.id}-${b.id}`), hot = a.id === selected || b.id === selected, id = `${a.id}-${b.id}`;
+    if (!r) return `<td data-pair="${id}" class="none${hot ? ' hot' : ''}" aria-label="${esc(`${a.name} doesn’t know ${b.name}`)}"></td>`;
+    const [from, l, c] = viewOf(r.n), close = ['partner', 'sweetheart'].includes(r.tie) ? ' pairs' : ['parent', 'child', 'sibling'].includes(r.tie) ? ' blood' : '';
+    return `<td data-pair="${id}" class="v${close}${hot ? ' hot' : ''}${Math.abs(r.n) > 55 || from === -101 ? ' deep' : ''}" style="background:${c}" aria-label="${esc(`${a.name} of ${b.name}: ${signed(r.n)}, ${l}`)}">${big ? signed(r.n) : r.n < -12 ? '−' : r.n > 20 ? '+' : ''}</td>`;
+  };
+  const name = v => `<button data-who="${v.id}" aria-pressed="${v.id === selected}">${esc(v.name)}</button>`;
+  return `<div class="grid" data-scroll="bonds" style="--c:${size}px"><table><thead><tr><th class="corner">Thinks &rarr;<br>of &uarr;</th>${all.map(v => `<th scope="col">${name(v)}</th>`).join('')}</tr></thead><tbody>${all.map(a => `<tr><th scope="row">${name(a)}</th>${all.map(b => cell(a, b)).join('')}</tr>`).join('')}</tbody></table></div>`;
+}
+const readPair = e => { const c = e.target.closest?.('[data-pair]'); if (!c || c.dataset.pair === pair) return; pair = c.dataset.pair; $('panel').querySelector('td.read')?.classList.remove('read'); c.classList.add('read'); $('pairline').innerHTML = pairLine(); };
+$('panel').addEventListener('pointerover', readPair); $('panel').addEventListener('click', readPair);
 function bondsPanel() {
-  const n = S.villagers.length, pos = {};
-  S.villagers.forEach((v, i) => { const a = i / n * Math.PI * 2 - Math.PI / 2; pos[v.id] = [200 + Math.cos(a) * 142, 200 + Math.sin(a) * 142, a]; });
-  const mine = r => r.a === selected || r.b === selected, rs = S.rels.slice().sort((a, b) => mine(a) - mine(b));
   const couples = S.villagers.filter(v => v.partner && v.id < v.partner).map(v => [v, S.villagers.find(o => o.id === v.partner)]).filter(c => c[1]);
   const kids = S.villagers.filter(v => v.parents.length);
-  return `<h2>Bonds</h2><p class="soft">Choose someone to highlight their ties.</p>
-  <svg class="web" viewBox="0 0 400 400" role="img" aria-label="Relationship web">${rs.map(r => `<line x1="${pos[r.a][0]}" y1="${pos[r.a][1]}" x2="${pos[r.b][0]}" y2="${pos[r.b][1]}" stroke="${LINE[lineOf(r)]}" stroke-width="${mine(r) ? 3.5 : 1.3}" opacity="${mine(r) ? 1 : 0.35}"/>`).join('')}
-  ${S.villagers.map(v => { const [x, y, a] = pos[v.id]; return `<g data-who="${v.id}"><circle cx="${x}" cy="${y}" r="${v.id === selected ? 11 : 8}" fill="${COAT[v.trade] || '#8fb39f'}" stroke="${v.id === selected ? '#15302f' : '#fff'}" stroke-width="2.5"/><text x="${200 + Math.cos(a) * 160}" y="${204 + Math.sin(a) * 160}" text-anchor="${Math.abs(Math.cos(a)) < 0.25 ? 'middle' : Math.cos(a) > 0 ? 'start' : 'end'}">${esc(v.name)}</text></g>`; }).join('')}</svg>
-  <div class="key">${Object.entries(LINE).filter(([k]) => k !== 'other').map(([k, c]) => `<span><i style="background:${c}"></i>${cap(k)}</span>`).join('')}</div>
+  return `<h2>Bonds</h2><p class="soft">Read along a row for what that person thinks of everybody else.</p>
+  ${matrix().replace(`data-pair="${pair}" class="`, '$&read ')}
+  <p id="pairline">${pairLine()}</p>
+  <div class="key">${VIEWS.map(([, l, c]) => `<span><i class="box" style="background:${c}"></i>${l}</span>`).join('')}<span><i class="box none"></i>Never met</span><span><i class="box pairs"></i>Couple</span><span><i class="box blood"></i>Family</span></div>
   <h3>Couples</h3>${couples.length ? `<ul class="rows">${couples.map(([a, b]) => `<li><span>${who(a.id, a.name)} and ${who(b.id, b.name)} ${esc(a.surname)}</span></li>`).join('')}</ul>` : '<p class="empty">No couples yet.</p>'}
   <h3>Island-born</h3>${kids.length ? `<ul class="rows">${kids.map(v => `<li><span>${who(v.id, full(v))}, ${v.age}</span><span class="soft">Child of ${v.parents.map(p => names(p.name, [p.id])).join(' and ')}</span></li>`).join('')}</ul>` : '<p class="empty">No children yet.</p>'}`;
 }
@@ -549,48 +575,26 @@ function moodMark(mark, x, y, now) {
   if (mark === 'test') for (let i = 0; i < 3; i++) { const k = (t * .8 + i / 3) % 1; ctx.fillStyle = `rgba(214,140,200,${1 - k})`; ctx.beginPath(); ctx.arc(x + Math.sin(t * 3 + i * 2) * 2.5, y - 7 - k * 9, 1.2 + k, 0, 7); ctx.fill(); }
 }
 const art = (id, x, y, size) => stamp(ctx, id, x, y, size, view.z * (devicePixelRatio || 1));
-// Animals are drawn facing right, in the same outlined style as the villagers.
-const COATS = {
-  deer:  { s: .95, body: '#b9783f', head: '#c4854b', leg: '#8a552b', w: 7.5, h: 4.2, long: 6.5, neck: 5 },
-  boar:  { s: .85, body: '#6b4c3b', head: '#7a5946', leg: '#46302a', w: 8, h: 5.2, long: 4, neck: 0 },
-  goat:  { s: .8, body: '#efe9dc', head: '#e0d6c3', leg: '#a3988a', w: 7, h: 4.4, long: 5, neck: 3 },
-  sheep: { s: .85, body: '#fbf8ee', head: '#4b4442', leg: '#4b4442', w: 7, h: 5, long: 4, neck: 1 },
-  horse: { s: 1.2, body: '#8c5733', head: '#97613b', leg: '#5f3a22', w: 8.2, h: 4.4, long: 7, neck: 5.5 },
-  fowl:  { s: .75 },
-};
-function beast(g, kind, x, y, step = 0, left = false) {
-  const c = COATS[kind], oval = (a, b, rx, ry, colour, turn = 0) => { g.fillStyle = colour; g.beginPath(); g.ellipse(a, b, rx, ry, turn, 0, 7); g.fill(); g.stroke(); };
-  const line = (colour, wide, ...p) => { g.strokeStyle = colour; g.lineWidth = wide; g.beginPath(); g.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]); g.stroke(); g.strokeStyle = '#10302f'; g.lineWidth = 1; };
-  g.save(); g.translate(x, y); g.scale(left ? -c.s : c.s, c.s); g.lineCap = g.lineJoin = 'round'; g.strokeStyle = '#10302f'; g.lineWidth = 1;
-  if (kind === 'fowl') {
-    g.fillStyle = '#0003'; g.beginPath(); g.ellipse(0, 8, 6, 2, 0, 0, 7); g.fill();
-    line('#d9902f', 1.3, -1, 4, -1 - step, 8); line('#d9902f', 1.3, 2, 4, 2 + step, 8);
-    g.fillStyle = '#2f5b4d'; g.beginPath(); g.moveTo(-4, 0); g.quadraticCurveTo(-11, -9, -9, 1); g.quadraticCurveTo(-7, 4, -3, 3); g.fill(); g.stroke();
-    oval(0, 1, 5.6, 4.2, '#b5532c'); oval(4.6, -4.4, 2.8, 2.8, '#c9683a');
-    g.fillStyle = '#e8b23c'; g.beginPath(); g.moveTo(7, -5); g.lineTo(10, -4); g.lineTo(7, -3.2); g.fill();
-    g.fillStyle = '#cf2f2f'; g.beginPath(); g.arc(3.6, -7.4, 1.4, 0, 7); g.arc(5.6, -7.4, 1.3, 0, 7); g.fill();
-    g.fillStyle = '#10302f'; g.beginPath(); g.arc(5.4, -4.8, .7, 0, 7); g.fill();
-    g.restore(); return;
-  }
-  const { w, h, neck, long } = c, foot = h + long - 1, hx = w + 1.5, hy = -h * .4 - neck;
-  g.fillStyle = '#0003'; g.beginPath(); g.ellipse(0, foot + .5, w + 1, 2.4, 0, 0, 7); g.fill();
-  for (const [a, dir] of [[-w * .68, 1], [-w * .4, -1], [w * .4, 1], [w * .68, -1]]) line(c.leg, 2, a, h * .4, a + step * dir * 1.8, foot);
-  if (kind === 'horse') line('#3a2417', 2.6, -w + .5, -2, -w - 3, 1, -w - 2.6, 6);
-  else if (kind === 'boar') line(c.leg, 1.2, -w, -1, -w - 2.4, -2.6);
-  else line(c.body, 2.6, -w + .6, -2, -w - 1.6, -3);
-  if (neck > 2) { line('#10302f', 5.6, w * .55, -1, hx - 1, hy + 1); line(c.body, 3.8, w * .55, -1, hx - 1, hy + 1); }
-  if (kind === 'sheep') for (const [a, b] of [[-5, -2.6], [-1.6, -4.2], [2.2, -4], [5.2, -2], [-6, 1.6], [5.6, 1.6]]) oval(a, b, 2.9, 2.9, c.body);
-  g.fillStyle = c.body; g.beginPath(); g.ellipse(0, 0, w, h, 0, 0, 7); g.fill(); if (kind !== 'sheep') g.stroke();
-  if (kind === 'deer') { g.fillStyle = '#f0d9b5'; for (const [a, b] of [[-4, -1.6], [-1, -2.2], [2, -1.4], [-2.4, .4]]) { g.beginPath(); g.arc(a, b, .7, 0, 7); g.fill(); } }
-  if (kind === 'boar') { line('#3a2822', 1.8, -4, -h + .2, 0, -h - .9, 5, -h + .4); oval(hx - 1, .4, 4, 3.4, c.head, .25); oval(hx + 2.8, 1.8, 1.4, 1.7, '#c08d7b'); line('#fff8e6', 1.3, hx + 1, 3, hx + 2.4, .8); }
-  else oval(hx + .6, hy, kind === 'horse' ? 4.2 : 3.5, 2.4, c.head, .45);
-  const top = kind === 'boar' ? -2 : hy - 1.8;
-  g.fillStyle = c.head; g.beginPath(); g.moveTo(hx - 2.4, top + 1); g.lineTo(hx - 3, top - 2.4); g.lineTo(hx - .4, top + .2); g.fill(); g.stroke();
-  if (kind === 'deer') { line('#7a5a38', 1.2, hx - 1, top, hx - 2, top - 5, hx - 4, top - 7); line('#7a5a38', 1.2, hx - 1.8, top - 4, hx + .8, top - 7); line('#7a5a38', 1.2, hx, top, hx + 2, top - 4.5); }
-  if (kind === 'goat') { line('#7d6f5c', 1.6, hx - .6, top + .2, hx - 2.6, top - 3.6, hx - 5, top - 4); line('#cfc4b0', 1.5, hx + 2.6, hy + 2, hx + 2.2, hy + 4.6); }
-  if (kind === 'horse') { line('#3a2417', 2.4, hx - 2.4, top + .6, w * .72, hy + 3, w * .42, -h + .6); }
-  g.fillStyle = kind === 'sheep' ? '#fff' : '#10302f'; g.beginPath(); g.arc(hx + .8, (kind === 'boar' ? -.6 : hy - .4), .75, 0, 7); g.fill();
-  g.restore();
+// Animals are drawn facing right, at their own size. How they are drawn is in art.js.
+const BULK = { deer: 1, boar: .95, goat: .85, sheep: .95, horse: 1.15, fowl: .75 };
+function beast(g, kind, x, y, left = false, how) {
+  const s = BULK[kind]; g.save(); g.translate(x, y); g.scale(left ? -s : s, s); beasties[kind](g, how); g.restore();
+}
+// The straightest way out to open sea from the landing place, over as little land as possible.
+function course() {
+  if (course.at === S.port.x * 1000 + S.port.y && course.world === world) return course.way;
+  const land = ([a, b]) => { let n = 0; for (let k = 1; k <= 14; k++) { const x = Math.round(S.port.x + a * k), y = Math.round(S.port.y + b * k); if (x >= 0 && y >= 0 && x < world.W && y < world.H) { const t = world.tiles[y * world.W + x]; n += t > 1 ? 5 : t ? .3 : 0; } } return n; };
+  const ways = Array.from({ length: 16 }, (_, i) => [Math.cos(i * Math.PI / 8), Math.sin(i * Math.PI / 8)]);
+  course.at = S.port.x * 1000 + S.port.y; course.world = world; return course.way = ways.map(w => [land(w) - Math.abs(w[0]) * .5, w]).sort((a, b) => a[0] - b[0])[0][1];
+}
+// Whoever is in a boat is drawn between its two sides, in a row.
+const afloat = new Map(), SEATS = { canoe: [0, 34], 'sailing ship': [2, 40], motorboat: [-5, 30] };
+function boat(kind, x, y, left, now, crew = [], rowing = false) {
+  const part = near => { ctx.save(); ctx.translate(x, y); if (left) ctx.scale(-1, 1); beasties[kind](ctx, near, { now, rowing }); ctx.restore(); };
+  const [mid, wide] = SEATS[kind], gap = Math.min(13, wide / Math.max(1, crew.length - 1));
+  part(false);
+  crew.forEach((v, i) => { const px = x + (left ? -1 : 1) * (mid + (crew.length - 1) * gap / 2 - i * gap); person({ ...v, ride: null, wading: false }, { x: px, y: y - 7, tx: px + (left ? -1 : 1), ty: y - 7 }, now); });
+  part(true);
 }
 function fish(g, x, y) {
   g.strokeStyle = '#10302f99'; g.lineWidth = .8; g.fillStyle = '#a9c9d6';
@@ -601,7 +605,7 @@ function fish(g, x, y) {
 // The same drawing as a small picture for the side panel.
 const pictures = {};
 function picture(kind) {
-  if (!pictures[kind]) { const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = c.height = 66; g.scale(2.2, 2.2); beast(g, kind, 14, 16); pictures[kind] = c.toDataURL(); }
+  if (!pictures[kind]) { const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = c.height = 66; const [k, x, y] = { horse: [1.8, 15.4, 21.5], deer: [1.8, 16, 22.5] }[kind] || [2.1, 14.4, 17.5]; g.scale(k, k); beast(g, kind, x, y); pictures[kind] = c.toDataURL(); }
   return `<img class="beast" src="${pictures[kind]}" alt="">`;
 }
 let lastFrame = 0;
@@ -619,7 +623,9 @@ function draw(now) {
   if (fading) { const k = 1 - (now - fading.from) / 2500; if (k <= 0) fading = null; else { ctx.globalAlpha = Math.min(1, k); ctx.drawImage(fading.old, 0, 0); ctx.globalAlpha = 1; } }
   ripples(now, -view.x / view.z - P, -view.y / view.z - P, (w - view.x) / view.z + P, (h - view.y) / view.z + P);
   paths(S.roads);
+  const pens = S.structures.filter(s => s.type === 'animal pen'), fence = near => { for (const s of pens) { ctx.save(); ctx.translate((s.x + .5) * P, (s.y + .5) * P); beasties.field(ctx, near, S.season); ctx.restore(); } };
   if (effortOn) effortMap();
+  fence(false);
   for (const b of S.bridges || []) bridge(...b);
   for (const [n, type, x, y, amt, farm, left] of S.nodes) {
     const px = (x + .5) * P, py = (y + .5) * P;
@@ -635,7 +641,7 @@ function draw(now) {
   for (const s of S.structures) {
     if (s.type === 'garden plot') continue;
     const px = (s.x + .5) * P, py = (s.y + .5) * P;
-    if (s.type === 'animal pen') { ctx.fillStyle = '#a98f5a88'; ctx.fillRect(px - 32, py - 28, 64, 56); ctx.strokeStyle = '#6b4a2b'; ctx.lineWidth = 3; ctx.strokeRect(px - 32, py - 28, 64, 56); continue; }
+    if (s.type === 'animal pen') continue;
     ctx.fillStyle = S.season === 'Winter' ? '#b8c4c2aa' : '#c7b27c99'; ctx.beginPath(); ctx.ellipse(px, py + 9, 19, 9, 0, 0, 7); ctx.fill();
     // A chimney stands behind a proper roof, but in front of a lean-to's.
     const stack = () => { const [a, b] = STACK[s.type]; art(/pipe/.test(s.vent) ? 'pipe stack' : 'clay stack', px + a, py + b, 13); }, fitted = s.vent && STACK[s.type];
@@ -644,20 +650,34 @@ function draw(now) {
     if (fitted && s.type === 'lean-to') stack();
   }
   if (Object.keys(S.pile).length) art('pile', (world.home.x + .5) * P, (world.home.y + .5) * P, 26);
-  for (const [id, kind, x, y] of S.animals) {
-    const tx = (x + .5) * P + (id * 29) % 11 - 5, ty = (y + .5) * P + (id * 41) % 9 - 4, p = beasts.get(id) || { x: tx, y: ty };
+  for (const [id, kind, x, y, tame] of S.animals) {
+    // Animals in a field keep off the fence.
+    const pen = tame && pens.find(s => Math.abs(s.x - x) < 2 && Math.abs(s.y - y) < 2), keep = (n, mid, a, b) => pen ? Math.max((mid + .5) * P - a, Math.min((mid + .5) * P + b, n)) : n;
+    const tx = keep((x + .5) * P + (id * 29) % 11 - 5, pen?.x, 20, 20), ty = keep((y + .5) * P + (id * 41) % 9 - 4, pen?.y, 14, 14), p = beasts.get(id) || { x: tx, y: ty };
     if (Math.abs(tx - p.x) > 1) p.left = tx < p.x;
     const going = Math.hypot(tx - p.x, ty - p.y) > 1.5;
     p.x += (tx - p.x) * .06; p.y += (ty - p.y) * .06; beasts.set(id, p);
-    beast(ctx, kind, p.x, p.y, going ? Math.sin(now / 90 + id) : 0, p.left ?? id % 2 === 0);
+    // Standing about, they put their heads down to graze or peck now and then.
+    p.graze = (p.graze || 0) + ((!going && Math.sin(now / 4000 + id * 2.3) > .1 ? 1 : 0) - (p.graze || 0)) * .05;
+    beast(ctx, kind, p.x, p.y, p.left ?? id % 2 === 0, { id, now, tame, graze: p.graze, gait: going ? now / 95 + id : null });
   }
+  fence(true);
   // Boats head out from the landing place toward the edge of the map.
   if (S.port) {
-    const side = S.port.x < world.home.x ? -1 : 1, bx = (S.port.x + .5) * P, by = (S.port.y + .5) * P, ship = S.boat === 'sailing ship' ? 'sailing ship' : 'canoe';
-    const v = S.villagers.find(v => v.voyage != null), vert = Math.abs(S.port.y - world.home.y) > Math.abs(S.port.x - world.home.x) ? (S.port.y < world.home.y ? -1 : 1) : 0;
-    if (v && v.away) art(ship, bx + (vert ? 0 : side) * v.voyage * 14 * P, by + vert * v.voyage * 14 * P + Math.sin(now / 400) * 2, 28);
-    else if (S.boat && !S.villagers.some(v => v.away)) art(ship, bx, by, 22);
-    S.visitors.forEach((g, i) => { art('canoe', bx + 26, by, 22); person({ ...g, id: -1 - i, doing: '' }, { x: bx - 4 + i * 14, y: by }, now); });
+    const bx = (S.port.x + .5) * P, by = (S.port.y + .5) * P, [cx, cy] = course(), home = cx < 0;
+    // People who set off together share a boat.
+    const crews = {}; for (const v of S.villagers) if (v.voyage != null && v.away) (crews[`${v.craft} ${v.voyage.toFixed(3)}`] ||= []).push(v);
+    for (const id of afloat.keys()) if (!Object.values(crews).some(c => c[0].id === id)) afloat.delete(id);
+    for (const crew of Object.values(crews)) {
+      const out = crew[0].voyage * 14 * P, tx = bx + cx * out, ty = by + cy * out, p = afloat.get(crew[0].id) || { x: tx, y: ty, left: home };
+      if (Math.abs(tx - p.x) > 2) p.left = tx < p.x;
+      if (Math.hypot(tx - p.x, ty - p.y) > 9 * P) { p.x = tx; p.y = ty; }
+      p.x += (tx - p.x) * .06; p.y += (ty - p.y) * .06; afloat.set(crew[0].id, p);
+      boat(crew[0].craft, p.x, p.y + Math.sin(now / 400) * 1.5, p.left, now, crew, true);
+    }
+    if (S.boat && !S.villagers.some(v => v.away)) boat(S.boat, bx, by, home, now);
+    const guests = {}; for (const [i, g] of S.visitors.entries()) (guests[g.craft] ||= []).push({ ...g, id: -1 - i, doing: '' });
+    Object.entries(guests).forEach(([kind, crew], i) => boat(kind, bx + 40, by + 20 + i * 26, !home, now + 900, crew));
   }
   drift(now, w, h);
   // Nightfall, with firelight.
@@ -756,8 +776,10 @@ function paths(roads) {
     line.moveTo(mid(x), mid(y)); line.lineTo(mid(x) + .01, mid(y));
     for (const [a, b] of [[1, 0], [0, 1], [1, 1], [-1, 1]]) if (has(x + a, y + b) && !(a && b && (has(x + a, y) || has(x, y + b)))) { line.moveTo(mid(x), mid(y)); line.lineTo(mid(x + a), mid(y + b)); }
   }
+  // Four together make a paved square, with no gap in the middle.
+  const paved = roads.filter(([x, y]) => has(x + 1, y) && has(x, y + 1) && has(x + 1, y + 1));
   ctx.lineCap = ctx.lineJoin = 'round';
-  for (const [c, w] of [['#8f7447', 15], ['#d3b47c', 11.5]]) { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.stroke(line); }
+  for (const [c, w] of [['#8f7447', 15], ['#d3b47c', 11.5]]) { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.stroke(line); ctx.fillStyle = c; for (const [x, y] of paved) ctx.fillRect(mid(x), mid(y), P, P); }
   ctx.fillStyle = '#a98a55'; for (const [x, y] of roads) for (let i = 0; i < 2; i++) ctx.fillRect(mid(x) - 4 + (x * 7 + y * 3 + i * 5) % 8, mid(y) - 3 + (x * 5 + y * 11 + i * 4) % 6, 2, 1.5);
   ctx.lineCap = 'butt'; ctx.lineJoin = 'miter';
 }
@@ -797,7 +819,7 @@ function features(v, p, x, y, s, now) {
 // Sleepers out in the open lie on their side, some facing each way, breathing slowly. Indoors nobody is drawn at all.
 function person(v, p, now) {
   const s = v.age < 14 ? .55 + v.age / 40 : 1, riding = v.ride && p.moving;
-  if (riding) { if (v.ride === 'car') art('motor car', p.x, p.y + 6, 32); else beast(ctx, 'horse', p.x, p.y + 3, Math.sin(now / 70 + v.id), p.tx < p.x); }
+  if (riding) { if (v.ride === 'car') art('motor car', p.x, p.y + 6, 32); else beast(ctx, 'horse', p.x, p.y + 3, p.tx < p.x, { id: v.mount ?? v.id, now, ridden: true, gait: now / 75 + v.id }); }
   const bob = riding ? 11 : p.moving ? Math.abs(Math.sin(now / 110 + v.id)) * 2.5 : 0, x = p.x, y = p.y - bob;
   const lying = v.asleep && !p.moving && !v.wading, side = v.id % 2 ? 1 : -1;
   ctx.fillStyle = '#0003'; ctx.beginPath(); ctx.ellipse(p.x, p.y + 9 * s, (lying ? 14 : 7) * s, (lying ? 4 : 3) * s, 0, 0, 7); ctx.fill();
@@ -823,7 +845,7 @@ function person(v, p, now) {
   // Whatever they're carrying goes in front of them.
   const held = !v.asleep && Object.keys({ ...v.bag })[0]; if (held) art(held, x - 6 * s, y + 4 * s, 13 * s);
   if (v.origin && v.origin !== S.name && !lying) art(v.origin, x - 11 * s, y - 13 * s, 11);   // settlers and visitors fly their own island's flag
-  const mark = /^Going to have it out/.test(v.doing) ? 'strife' : v.asleep ? 'sleep' : v.sick ? 'ill' : /^Experiment/.test(v.doing) ? 'test' : /^Ponder/.test(v.doing) ? 'think' : '';
+  const mark = /^Going to have it out/.test(v.doing) ? 'strife' : v.asleep ? 'sleep' : v.sick ? 'ill' : v.conditions?.some(c => c.key === 'wet') && !v.wading ? 'wet' : /^Experiment/.test(v.doing) ? 'test' : /^Ponder/.test(v.doing) ? 'think' : '';
   if (mark) moodMark(mark, x + (lying ? side * 13 : 11) * s, y - (lying ? 7 : 18) * s, now);
 }
 let said = [];   // where names and speech were last drawn on the map, and whose they are
@@ -1176,9 +1198,9 @@ async function shareDialog() {
   let c; try { c = await ask('/api/heartbeat'); } catch { return; }
   if ($('dlg').open || !c.available) return;
   sharing = c;
-  dialog(`<h2>Share anonymous stats?</h2><p>It helps improve the game. While you play, it would report every five minutes: how long the game ran, your computer's hardware, which AI models you use and how well they answer, births, deaths, discoveries and how many of each kind of Chronicle entry, and where any errors happened in the game's code.</p>
-    <p>It never includes your name, API keys or service addresses. A random number stands for this install.</p>
-    <label class="tick"><input type="checkbox" id="shareStories" ${c.stories ? 'checked' : ''}><span><b>Also share my islands\u2019 stories</b><small>The text of new Chronicle entries. These include villagers\u2019 names and words the AI wrote.</small></span></label>
+  dialog(`<h2>Share anonymous stats?</h2><p>It helps improve the game. While you play, it would report every five minutes: how long the game ran, your computer's hardware, which AI models you use and how well they answer, births, deaths, what was discovered and on which day, which experiments failed and why, how many of each kind of Chronicle entry there were, and any errors: where in the game's code, and what they said.</p>
+    <p>It never includes your API keys, service addresses or anything you type. Error text has names, keys, addresses and file paths taken out wherever the game can recognise them. A random number stands for this install.</p>
+    <label class="tick"><input type="checkbox" id="shareStories" ${c.stories ? 'checked' : ''}><span><b>Also share my islands\u2019 stories</b><small>The text of new Chronicle entries, and the names and reasons the AI gave for failed experiments. These include villagers\u2019 names and words the AI wrote.</small></span></label>
     <details><summary>See exactly what would be sent</summary><pre class="sent" id="sent"></pre></details>
     <p class="soft">${c.on === null ? 'Nothing is sent unless you say yes.' : `Sharing is ${c.on ? 'on' : 'off'} now.`} You can change this in the Stats tab.</p><p class="bad" id="shareError" role="alert"></p>
     <div class="actions"><button type="button" id="shareNo">${c.on ? 'Stop sharing' : 'No thanks'}</button><button type="button" class="go save" id="shareYes">${c.on ? 'Save' : 'Share'}</button></div>`);
@@ -1191,7 +1213,7 @@ document.addEventListener('click', e => { if (e.target.closest('[data-share]')) 
 ask('/api/heartbeat').then(c => { sharing = c; if (c.available && c.on === null) shareDialog(); }).catch(() => {});
 // Faults on this page go to the game's own server, which only passes them on if sharing is on.
 let faults = 0;
-const fault = e => { if (e && faults++ < 20) ask('/api/fault', { name: String(e.name), stack: String(e.stack).slice(0, 3000) }).catch(() => {}); };
+const fault = e => { if (e && faults++ < 20) ask('/api/fault', { name: String(e.name), message: String(e.message).slice(0, 1000), stack: String(e.stack).slice(0, 3000) }).catch(() => {}); };
 addEventListener('error', e => fault(e.error)); addEventListener('unhandledrejection', e => fault(e.reason));
 // The game opens on its menu, once for each window. Refreshing the page goes straight back to the island.
 let greeted = false; try { greeted = !!sessionStorage.greeted; sessionStorage.greeted = '1'; } catch { /* no storage: always greet */ }

@@ -1,4 +1,5 @@
 // The village leader: chosen by the others, still works like everybody else, and says what matters most.
+import { opinion, feel } from './feelings.js';
 import { report } from './problems.js';
 import { hearing } from './crime.js';
 import { uneasy } from './arms.js';
@@ -10,7 +11,7 @@ export const leader = sim => sim.villagers.find(v => v.trade === 'leader') || nu
 
 // Everyone backs whoever they like and trust best. Skill at leading counts, and so does having led well before.
 export function vote(sim) {
-  const people = grown(sim), votes = new Map(people.map(v => [v, 0])), worth = (v, o) => (sim.rel[sim.key(v, o)]?.aff || 0) + o.skills.leader * 0.5 + Math.min(o.age, 60) * 0.2 + (o.trade === 'leader' ? 8 : 0);
+  const people = grown(sim), votes = new Map(people.map(v => [v, 0])), worth = (v, o) => opinion(sim, v, o) + o.skills.leader * 0.5 + Math.min(o.age, 60) * 0.2 + (o.trade === 'leader' ? 8 : 0);
   for (const v of people) { const pick = people.filter(o => o !== v).sort((a, b) => worth(v, b) - worth(v, a) || a.id - b.id)[0]; if (pick) votes.set(pick, votes.get(pick) + 1); }
   const all = v => people.reduce((n, o) => n + (o === v ? 0 : worth(o, v)), 0);
   const [who, n] = [...votes].sort((a, b) => b[1] - a[1] || all(b[0]) - all(a[0]))[0] || [];
@@ -67,8 +68,8 @@ export function rounds(sim, v) {
 }
 export function hearten(sim, v, o) {
   if (!o) return;
-  const k = 1 + v.skills.leader / 60, b = sim.bond(v, o), up = n => Math.min(100, n);
-  o.needs.social = up(o.needs.social + 8 * k); o.needs.fun = up(o.needs.fun + 5 * k); v.needs.social = up(v.needs.social + 6); b.aff = up(b.aff + 2 * k);
-  const foe = sim.villagers.find(p => p !== o && p !== v && (sim.rel[sim.key(o, p)]?.aff || 0) < -12);
-  if (foe) { sim.bond(o, foe).aff += 5 * k; sim.remember(o, `${v.name} talked me round about ${foe.name}`); }
+  const k = 1 + v.skills.leader / 60, up = n => Math.min(100, n);
+  o.needs.social = up(o.needs.social + 8 * k); o.needs.fun = up(o.needs.fun + 5 * k); v.needs.social = up(v.needs.social + 6); feel(sim, o, v, 3 * k);
+  const foe = sim.villagers.find(p => p !== o && p !== v && opinion(sim, o, p) < -12);
+  if (foe) { feel(sim, o, foe, 5 * k); sim.remember(o, `${v.name} talked me round about ${foe.name}`); }
 }

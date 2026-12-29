@@ -1,5 +1,6 @@
 // Crossing the river. Wading is slow, tiring and cold, and the current sometimes knocks people over.
 // Where many people wade, the village wants a bridge, once somebody has worked out how to build one.
+import { soak } from './conditions.js';
 import { idx, T, W } from './world.js';
 import { temperature } from './climate.js';
 
@@ -22,8 +23,8 @@ export function wading(sim, v, s) {
   if (--s.wade > 0) return true;
   const n = v.needs, cold = Math.max(0, 22 - temperature(sim));
   // The shallows are calm: tiring and chilly, but nobody is swept off their feet.
-  if (inSea(sim, v.x, v.y)) { n.energy = Math.max(0, n.energy - 1); n.warmth = Math.max(0, (n.warmth ?? 80) - cold * 0.15); return false; }
-  n.energy = Math.max(0, n.energy - 3); n.warmth = Math.max(0, (n.warmth ?? 80) - cold * 0.6); v.soaked = sim.tickNo;
+  if (inSea(sim, v.x, v.y)) { n.energy = Math.max(0, n.energy - 1); n.warmth = Math.max(0, (n.warmth ?? 80) - cold * 0.15); soak(v, 'wading in the sea'); return false; }
+  n.energy = Math.max(0, n.energy - 3); n.warmth = Math.max(0, (n.warmth ?? 80) - cold * 0.6); v.soaked = sim.tickNo; soak(v, 'crossing the river', true);
   if (sim.r() < risk(sim, v)) {
     // The river hurts and robs people, but never kills by itself.
     v.health = Math.max(Math.min(v.health, 20), v.health - 8); n.warmth = Math.max(0, n.warmth - 15);

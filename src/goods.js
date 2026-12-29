@@ -56,6 +56,6 @@ export function about(sim, id) {
 // Everything anybody could point at: stores, belongings and buildings.
 export function catalogue(sim) {
   const ids = new Set([...Object.keys(sim.stock), ...sim.structures.flatMap(s => [s.type, s.bed, s.vent].filter(Boolean))]);
-  for (const v of sim.villagers) for (const i of [...Object.keys(v.inv), ...Object.keys(v.bag || {}), ...Object.keys(v.load || {}), ...Object.values(v.gear)]) if (typeof i === 'string') ids.add(i);
+  for (const v of sim.villagers) for (const i of [...Object.keys(v.inv), ...Object.keys(v.bag || {}), ...Object.keys(v.load || {}), ...Object.values(v.gear), v.packed]) if (typeof i === 'string') ids.add(i);
   return Object.fromEntries([...ids].map(i => [i, about(sim, i)]));
 }
