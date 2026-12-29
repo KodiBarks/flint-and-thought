@@ -1102,6 +1102,18 @@ test('having no fire is always critical, and somebody sees to it at once', () =>
   b.stock.stick = 7; b.stock.log = 0; assert.equal(kept(b, 'stick'), 6); assert.equal(kept(b, 'stone'), 0);
 });
 
+test('a discovery inspires whoever made it, and coming close does so less', async () => {
+  const { conditions, affect, inspire, troubles } = await import('../src/conditions.js');
+  const s = new Sim({ seed: 21 }), v = s.villagers.find(v => v.age >= 18), up = () => conditions(s, v).find(c => c.key === 'inspired');
+  const attempt = (process, ingredients, name = 'fibre rope') => s.runExperiment(v, { id: 1, by: v.id, byName: v.name, idea: { name, purpose: 'to tie things', process, ingredients }, puzzle: 'cordage', problem: 'x' });
+  attempt('bind', { clay: 1 }, 'mud lump'); assert.equal(up(), undefined, 'a plain failure lifts nobody');
+  attempt('bind', { 'plant fibre': 2 }); assert.equal(up().name, 'A little inspired'); assert.equal(up().from, 'coming close with fibre rope'); assert.deepEqual([up().effects.Fun, up().hours, up().strong], [1, 12, false]);
+  attempt('weave', { 'plant fibre': 2 }); assert.ok(s.knows('cordage')); assert.equal(up().name, 'Inspired'); assert.equal(up().from, 'discovering cordage'); assert.deepEqual([up().effects.Fun, up().hours], [3, 24]); assert.match(troubles(s, v), /Inspired \(Fun \+3 an hour/);
+  inspire(v, 1, 'coming close'); assert.equal(up().name, 'Inspired', 'a near miss takes nothing away');
+  v.meals = []; v.wet = null; v.needs.fun = 50; for (let i = 0; i < 6; i++) affect(s, v, []); assert.ok(Math.abs(v.needs.fun - 53) < 1e-9, 'three an hour, as it says');
+  for (let i = 0; i < 138; i++) affect(s, v, []); assert.equal(up(), undefined); assert.ok(v.needs.fun <= 100);
+});
+
 test('a hint is followed up next, by whoever got it, and the next idea does what it says', async () => {
   const s = new Sim({ seed: 21 }), v = s.villagers.find(v => v.age >= 18), o = s.villagers.find(x => x !== v && x.age >= 18), answers = [], m = new Mind({ json: async () => answers.shift() }, s);
   s.known.push('campfire', 'sharp flake'); s.place('campfire'); s.structures.at(-1).fuel = 100; s.add('sharp flake', 3); s.tickNo = 60; s.buildBoard();

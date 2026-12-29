@@ -1,7 +1,7 @@
 // The island engine: needs, work, relationships, families and the physics of invention.
 // It never talks to an AI directly. It leaves requests in `this.asks`, and mind.js answers them.
 import { change as changeOf, changeAtHome } from './wardrobe.js';
-import { conditions, affect, dined, tiredOf, base } from './conditions.js';
+import { conditions, affect, inspire, dined, tiredOf, base } from './conditions.js';
 import { opinion, between, feel, warmTo, firstViews } from './feelings.js';
 import { bestBoat, setOff, aboard } from './boats.js';
 import { chooseCargo, land, canBuy, understanding } from './sea.js';
@@ -912,7 +912,7 @@ export class Sim {
     this.fails[e.puzzle] = (this.fails[e.puzzle] || 0) + 1;
     if (e.lead) spend(this, e); learn(this, v, e, e.hint);
     jot(this, { day: this.day, puzzle: e.puzzle, by: v?.name || e.byName, problem: RECIPES[e.puzzle]?.why || e.problem, text: `${e.idea.process} ${Object.keys(e.idea.ingredients).join(' + ')} for "${e.idea.name}": ${lesson}` });
-    if (v) { this.practise(v, 'thinker', 0.5); this.remember(v, `My ${e.idea.name} failed: ${lesson}`); }
+    if (v) { this.practise(v, 'thinker', 0.5); this.remember(v, `My ${e.idea.name} failed: ${lesson}`); if (e.hint?.near && e.hint.meant && !e.idea.blind) inspire(v, 1, `coming close with ${e.idea.name}`); }
     this.note('fail', `${v?.name || e.byName}'s ${e.idea.name} fails: ${lesson}.`, v ? [v.id] : []);
   }
   discover(v, r, e) {
@@ -923,7 +923,7 @@ export class Sim {
     this.discoveries[r.id] = { by: v?.name || e.byName, day: this.day, tick: this.tickNo, ...(e.idea?.process ? { with: { process: e.idea.process, ingredients: { ...e.idea.ingredients } }, problem: RECIPES[e.puzzle]?.why || e.problem } : {}) };
     if (r.kind === 'structure') this.place(r.id); else if (r.kind === 'bridge') raise(this); else if (r.qty) for (const [i, n] of Object.entries(yields(r, e.idea.ingredients))) this.add(i, n);
     this.pending = this.pending.filter(p => p.puzzle !== r.id);
-    if (v) { this.practise(v, 'thinker', 4); this.practise(v, r.trade, 3); v.needs.fun = clamp(v.needs.fun + 30); this.remember(v, `I discovered ${r.id}!`); v.thought = `It works! ${r.id}: ${r.desc}.`; }
+    if (v) { this.practise(v, 'thinker', 4); this.practise(v, r.trade, 3); v.needs.fun = clamp(v.needs.fun + 30); inspire(v, 2, `discovering ${r.id}`); this.remember(v, `I discovered ${r.id}!`); v.thought = `It works! ${r.id}: ${r.desc}.`; }
     this.note('discovery', `${v?.name || e.byName} discovers ${r.id}: ${r.desc}.`, v ? [v.id] : []);
     if (this.era > before) this.note('era', `${this.name} enters the ${ERAS[this.era]}.`);
     notice(this); this.buildBoard(); this.graspObvious(v);
@@ -943,7 +943,7 @@ export class Sim {
     const v = by || this.villagers.find(v => v.age >= 18); if (!v || this.knows(id)) return;
     this.known.push(id); this.stats.discoveries++; (this.discoveries ||= {})[id] = { by: v.name, day: this.day, tick: this.tickNo, ...(how ? { with: { via: how } } : {}) };
     this.pending = this.pending.filter(p => p.puzzle !== id);
-    this.note('discovery', `With a ${how} to use, ${v.name} ${tell}.`, [v.id]); this.remember(v, `I worked out ${id}!`);
+    this.note('discovery', `With a ${how} to use, ${v.name} ${tell}.`, [v.id]); inspire(v, 2, `working out ${id}`); this.remember(v, `I worked out ${id}!`);
     notice(this); this.buildBoard();
   }
   // Learning from others needs no experiment, but the village must still make the thing itself.

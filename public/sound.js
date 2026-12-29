@@ -40,6 +40,18 @@ const Sound = (() => {
     boar: (c, o, t) => { for (const d of [0, 0.2]) { tone(c, o, t + d, { f: rnd(85, 110), long: 0.13, top: 0.9, type: 'sawtooth', pass: 380, q: 1, wobble: 18, rate: 32, rise: 0.02 }); puff(c, o, t + d, { f: 500, q: 1, long: 0.12, top: 0.18, rise: 0.02 }); } },
     fowl: (c, o, t) => { for (const [d, k] of [[0, 1], [0.17, 1], [0.34, 1.5]]) { const f = rnd(560, 620) * k; tone(c, o, t + d, { f, to: f * 0.75, long: k > 1 ? 0.2 : 0.07, top: 0.4, type: 'sawtooth', pass: 1500, q: 1.6 }); } },
     horse: (c, o, t) => { tone(c, o, t, { f: 1050, to: 420, long: 0.8, top: 0.6, type: 'sawtooth', pass: 1500, q: 1.3, wobble: 70, rate: 14, rise: 0.06 }); puff(c, o, t + 0.8, { f: 500, to: 260, q: 0.8, long: 0.3, top: 0.25, rise: 0.03 }); },
+    deer: (c, o, t) => { const f = rnd(560, 640); tone(c, o, t, { f, to: f * 0.72, long: 0.32, top: 0.55, type: 'sawtooth', pass: 1200, q: 1.8, wobble: 14, rate: 11, rise: 0.04 }); },
+    // people: a few wordless syllables in a voice of their own, or a snore
+    voice: (c, o, t, who = {}) => {
+      const id = who.id || 0, own = 0.88 + (id * 37 % 25) / 100, f = own * (who.age < 5 ? 420 : who.age < 14 ? 310 : who.sex === 'm' ? 125 : 215), small = who.age < 14 ? 1.35 : who.sex === 'm' ? 1 : 1.17;
+      const n = 2 + Math.floor(Math.random() * 2); let at = t;
+      for (let i = 0; i < n; i++) {
+        const long = rnd(0.11, 0.17) + (i === n - 1 ? 0.08 : 0), [a, b] = [[700, 1150], [500, 1800], [400, 850], [620, 1500]][Math.floor(Math.random() * 4)], lift = f * rnd(0.95, 1.18), to = lift * (i === n - 1 ? 1.12 : 0.93);
+        for (const [pass, top] of [[a, 0.9], [b, 0.5]]) tone(c, o, at, { f: lift, to, long, top, type: 'sawtooth', pass: pass * small, q: 3.5, wobble: f * 0.015, rate: 6, rise: 0.03 });
+        at += long + 0.03;
+      }
+    },
+    snore: (c, o, t, who = {}) => { const k = who.age < 14 ? 1.6 : who.sex === 'm' ? 1 : 1.25; tone(c, o, t, { f: 62 * k, to: 78 * k, long: 0.7, top: 0.8, type: 'sawtooth', pass: 330 * k, q: 1.2, wobble: 9, rate: 24, rise: 0.25 }); puff(c, o, t + 1.05, { f: 900 * k, to: 500 * k, q: 0.9, long: 0.6, top: 0.12, rise: 0.12 }); },
     bird: (c, o, t) => { const f = rnd(2300, 3600), n = Math.floor(rnd(2, 5)); for (let i = 0; i < n; i++) tone(c, o, t + i * 0.13, { f: f * rnd(0.9, 1.1), to: f * rnd(1.1, 1.35), long: 0.08, top: 0.07, rise: 0.015 }); },
     cricket: (c, o, t) => { const f = rnd(4100, 4500); for (let i = 0; i < 3; i++) tone(c, o, t + i * 0.055, { f, long: 0.035, top: 0.035, rise: 0.008 }); },
     crackle: (c, o, t) => { for (let i = 0; i < Math.ceil(rnd(1, 4)); i++) puff(c, o, t + rnd(0, 0.3), { f: rnd(1200, 4200), q: 2.5, long: rnd(0.01, 0.035), top: rnd(0.2, 0.6) }); },
@@ -73,17 +85,23 @@ const Sound = (() => {
   function start() {   // browsers allow sound only once somebody has clicked or pressed a key
     if (c || !on || !volume || typeof AudioContext === 'undefined') return; c = new AudioContext();
     const limit = c.createDynamicsCompressor(); master = c.createGain(); master.gain.value = level(); master.connect(limit).connect(c.destination); effects = c.createGain(); effects.connect(master);
-    for (const [name, kind, f, q] of [['waves', 'lowpass', 520, 0.3], ['wind', 'bandpass', 420, 0.9], ['river', 'bandpass', 1500, 0.5], ['fire', 'lowpass', 260, 0.4]]) {
+    for (const [name, kind, f, q] of [['waves', 'lowpass', 520, 0.3], ['wind', 'bandpass', 420, 0.9], ['river', 'bandpass', 1000, 0.5], ['fire', 'lowpass', 260, 0.4]]) {
       const s = c.createBufferSource(), p = c.createBiquadFilter(), g = c.createGain(); s.buffer = noise(c); s.loop = true; s.playbackRate.value = rnd(0.75, 0.95); p.type = kind; p.frequency.value = f; p.Q.value = q; g.gain.value = 0;
       s.connect(p).connect(g).connect(master); s.start(0, rnd(0, 1)); beds[name] = { g, p };
     }
   }
   function apply() { keepIt(); if (on) start(); if (c) { master.gain.setTargetAtTime(level(), c.currentTime, 0.05); wake(); } }
   function wake() { if (!c) return; const want = on && volume && !document.hidden; if (want && c.state !== 'running') c.resume().catch(() => {}); if (!want && c.state === 'running') setTimeout(() => { if (!(on && volume && !document.hidden)) c.suspend().catch(() => {}); }, 250); }
-  function play(name, { gain = 1, pan = 0 } = {}) {
+  function play(name, { gain = 1, pan = 0, who } = {}) {
     if (!c || c.state !== 'running' || !on || !EFFECTS[name]) return;
-    const g = c.createGain(), p = c.createStereoPanner(); g.gain.value = gain; p.pan.value = Math.max(-0.8, Math.min(0.8, pan)); g.connect(p).connect(effects); EFFECTS[name](c, g, c.currentTime + 0.02);
+    const g = c.createGain(), p = c.createStereoPanner(); g.gain.value = gain; p.pan.value = Math.max(-0.8, Math.min(0.8, pan)); g.connect(p).connect(effects); EFFECTS[name](c, g, c.currentTime + 0.02, who);
     setTimeout(() => p.disconnect(), 4000);
+  }
+  // Something was clicked, so it answers. The very first click is also what lets sound start, which takes a moment.
+  let answered = 0;
+  function answer(name, how) {
+    start(); if (!c || !on || !volume || now() - answered < 0.15) return; answered = now();
+    if (c.state === 'running') play(name, how); else c.resume().then(() => play(name, how)).catch(() => {});
   }
   const now = () => performance.now() / 1000, due = (key, a, b) => { const t = now(); if (t < (dueAt[key] ?? 0)) return false; const first = !(key in dueAt); dueAt[key] = t + rnd(a, b); return !first; };
   const bed = (name, to) => beds[name]?.g.gain.setTargetAtTime(to, c.currentTime, 0.8);
@@ -92,7 +110,7 @@ const Sound = (() => {
   function hear(see) {
     if (!c) return; wake(); if (c.state !== 'running') return;
     const t = now(), surf = 0.55 + 0.45 * Math.sin(t * 0.75) * Math.sin(t * 0.31 + 1), gust = 0.55 + 0.45 * Math.sin(t * 0.23) * Math.sin(t * 0.61);
-    bed('waves', 0.05 + see.sea * 0.3 * surf); bed('wind', (see.winter ? 0.13 : 0.05) * gust); bed('river', see.quiet ? 0 : see.river * 0.09); bed('fire', see.quiet ? 0 : (see.fire?.near || 0) * 0.16);
+    bed('waves', 0.05 + see.sea * 0.3 * surf); bed('wind', (see.winter ? 0.13 : 0.05) * gust); bed('river', see.quiet ? 0 : see.river * 0.035); bed('fire', see.quiet ? 0 : (see.fire?.near || 0) * 0.16);
     if (see.quiet) return;   // the menu is open
     if (see.fire && due('crackle', 0.12, 0.7)) play('crackle', { gain: see.fire.near * 0.4, pan: see.fire.pan });
     if (!see.winter && see.night && due('cricket', 0.5, 1.6)) play('cricket', { gain: 0.8, pan: rnd(-0.7, 0.7) });
@@ -104,6 +122,6 @@ const Sound = (() => {
   }
   // Something was written in the Chronicle. The most important of several is the one heard.
   function news(entries) { const of = l => l.type === 'animal' ? (/\b(dog|cat)\b/.exec(l.text)?.[1] || (/horse|sheep|goat|boar|fowl/.exec(l.text)?.[0])) : NEWS[l.type], l = entries.filter(of), first = ['era', 'war', 'death', 'birth', 'contact', 'discovery'].map(k => l.find(x => x.type === k)).find(Boolean) || l[0]; if (first && now() - last > 1.5) { last = now(); play(of(first), { gain: 0.6 }); } }
-  return { EFFECTS, NEWS, work, play, hear, news, start, wake, get on() { return on; }, get volume() { return volume; }, set(v) { volume = Math.max(0, Math.min(100, Math.round(v))); on = volume > 0; apply(); }, toggle() { on = !on; if (on && !volume) volume = 50; apply(); return on; }, get running() { return c?.state === 'running'; } };
+  return { EFFECTS, NEWS, work, play, answer, hear, news, start, wake, get on() { return on; }, get volume() { return volume; }, set(v) { volume = Math.max(0, Math.min(100, Math.round(v))); on = volume > 0; apply(); }, toggle() { on = !on; if (on && !volume) volume = 50; apply(); return on; }, get running() { return c?.state === 'running'; } };
 })();
 if (typeof module !== 'undefined') module.exports = Sound;

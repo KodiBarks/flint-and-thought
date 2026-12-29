@@ -281,8 +281,8 @@ $('panel').addEventListener('click', e => { const b = e.target.closest('[data-eq
 // What is affecting them, what it does and where it came from.
 function conditionList(v) {
   if (!v.conditions.length) return '';
-  const does = c => Object.entries(c.effects).map(([k, n]) => `<span class="cut">${k} ${typeof n === 'number' ? signed(n) : esc(n.replace('-', '−'))}</span>`).join('');
-  return `<ul class="conds">${v.conditions.map(c => `<li>${pic(c.food || c.key)}<div><b>${esc(c.name)}</b> ${does(c)}<small>${/^caught/.test(c.from) ? '' : 'From '}${names(c.from)}${c.day != null ? `, since day ${c.day}` : ''}${c.dressed ? '. Bandaged, and on the mend' : ''}</small></div></li>`).join('')}</ul><p class="soft hourly">Changes to needs and health are for each hour.</p>`;
+  const does = c => Object.entries(c.effects).map(([k, n]) => `<span class="cut${n > 0 ? ' lift' : ''}">${k} ${typeof n === 'number' ? signed(n) : esc(n.replace('-', '−'))}</span>`).join('');
+  return `<ul class="conds">${v.conditions.map(c => `<li>${pic(c.food || c.key)}<div><b>${esc(c.name)}</b> ${does(c)}<small>${/^caught/.test(c.from) ? '' : 'From '}${names(c.from)}${c.day != null ? `, since day ${c.day}` : ''}${c.dressed ? '. Bandaged, and on the mend' : ''}${c.hours ? `. Wears off in ${c.hours} hour${c.hours > 1 ? 's' : ''}` : ''}</small></div></li>`).join('')}</ul><p class="soft hourly">Changes to needs and health are for each hour.</p>`;
 }
 function personPanel() {
   const v = S.villagers.find(v => v.id === selected);
@@ -877,7 +877,7 @@ function person(v, p, now) {
   // Whatever they're carrying goes in front of them.
   const held = !v.asleep && Object.keys({ ...v.bag })[0]; if (held) art(held, x - 6 * s, y + 4 * s, 13 * s);
   if (v.origin && v.origin !== S.name && !lying) art(v.origin, x - 11 * s, y - 13 * s, 11);   // settlers and visitors fly their own island's flag
-  const mark = /^Going to have it out/.test(v.doing) ? 'strife' : v.asleep ? 'sleep' : v.sick ? 'ill' : v.conditions?.some(c => c.key === 'wet') && !v.wading ? 'wet' : /^Experiment/.test(v.doing) ? 'test' : /^Ponder/.test(v.doing) ? 'think' : '';
+  const mark = /^Going to have it out/.test(v.doing) ? 'strife' : v.asleep ? 'sleep' : v.sick ? 'ill' : v.conditions?.some(c => c.key === 'wet') && !v.wading ? 'wet' : /^Experiment/.test(v.doing) ? 'test' : /^Ponder/.test(v.doing) ? 'think' : v.conditions?.some(c => c.strong) ? 'inspired' : '';
   if (mark) moodMark(mark, x + (lying ? side * 13 : 11) * s, y - (lying ? 7 : 18) * s, now);
 }
 let said = [];   // where names and speech were last drawn on the map, and whose they are
@@ -1007,6 +1007,9 @@ document.addEventListener('focusin', showItem); document.addEventListener('focus
 document.addEventListener('keydown', e => { if (e.key === 'Tab') mouse = null; if (e.key === 'Escape') { mouse = null; document.activeElement?.blur?.(); showItem(); } });
 document.addEventListener('scroll', showItem, true);
 setInterval(showItem, 400);
+// Whoever is clicked says something in their own voice, or snores on.
+function greet(id) { const v = S?.villagers.find(v => v.id === +id); if (v) Sound.answer(v.asleep ? 'snore' : 'voice', { gain: .6, who: v }); }
+$('people').addEventListener('click', e => { const b = e.target.closest('[data-who]'); if (b) greet(b.dataset.who); });
 let drag = null;
 canvas.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, moved: false }; canvas.setPointerCapture(e.pointerId); });
 canvas.addEventListener('pointermove', e => { if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (Math.hypot(dx, dy) > 4) drag.moved = true; if (drag.moved) { view.x = drag.vx + dx; view.y = drag.vy + dy; } });
@@ -1015,14 +1018,17 @@ canvas.addEventListener('pointerup', e => {
     const b = canvas.getBoundingClientRect(), x = (e.clientX - b.left - view.x) / view.z, y = (e.clientY - b.top - view.y) / view.z;
     unpin();
     const cx = e.clientX - b.left, cy = e.clientY - b.top, words = said.find(([l, t, w, h]) => cx >= l && cx <= l + w && cy >= t && cy <= t + h);
-    if (words) { drag = null; return choose(words[4]); }
+    if (words) { drag = null; greet(words[4]); return choose(words[4]); }
     let best = null, bd = Math.max(16, 20 / view.z);
     for (const v of S.villagers) { const p = seen.get(v.id); if (p && v.inside == null) { const d = Math.hypot(p.x - x, p.y - 4 - y); if (d < bd) { bd = d; best = v; } } }
+    // An animal nearer than any person answers for itself.
+    let animal = null; for (const a of S.animals) { const p = beasts.get(a[0]); if (p) { const d = Math.hypot(p.x - x, p.y - y); if (d < bd) { bd = d; animal = a; } } }
+    if (animal) { Sound.answer(animal[1], { gain: .6, pan: (cx / canvas.clientWidth - .5) * 1.4 }); drag = null; return; }
     if (!best) {
       const s = S.structures.map(s => [Math.hypot((s.x + .5) * P - x, (s.y + .5) * P - y), s]).filter(([d]) => d < Math.max(18, 14 / view.z)).sort((a, b) => a[0] - b[0])[0]?.[1];
       if (s) { showTip(); pinned = s.id; $('tip').hidden = false; $('tip').classList.add('pinned'); showTip(); }
     }
-    if (best) choose(best.id);
+    if (best) { greet(best.id); choose(best.id); }
   }
   drag = null;
 });

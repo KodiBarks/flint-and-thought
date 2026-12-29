@@ -12,7 +12,7 @@ function page(cookie = '') {
 test('people sound like the work they are doing', () => {
   const { sound } = page();
   for (const [doing, name] of [['Gathering log', 'chop'], ['Gathering clay', 'dig'], ['Gathering stone', 'pick'], ['Gathering iron ore', 'pick'], ['Gathering fish', 'splash'], ['Fishing with raw fish as bait', 'splash'], ['Gathering berries', 'rustle'], ['Building hut', 'hammer'], ['Making stone axe', 'tap'], ['Cooking meat', 'sizzle'], ['Entertaining the village', 'song'], ['Sleeping', null], ['Hunting with raw fish as bait', null], ['Chatting with Una', null]]) assert.equal(sound.work(doing), name, doing);
-  for (const name of [...Object.values(sound.NEWS), 'dog', 'cat', 'sheep', 'goat', 'boar', 'fowl', 'horse']) assert.equal(typeof sound.EFFECTS[name], 'function', name);
+  for (const name of [...Object.values(sound.NEWS), 'voice', 'snore', 'deer', 'dog', 'cat', 'sheep', 'goat', 'boar', 'fowl', 'horse']) assert.equal(typeof sound.EFFECTS[name], 'function', name);
 });
 
 test('the volume and the switch are remembered, and nothing breaks without sound', () => {
@@ -20,7 +20,7 @@ test('the volume and the switch are remembered, and nothing breaks without sound
   sound.set(80); assert.match(document.cookie, /^sound=80-1;/); sound.toggle(); assert.match(document.cookie, /^sound=80-0;/);
   const again = page('other=1; sound=80-0').sound; assert.equal(again.volume, 80); assert.equal(again.on, false); assert.equal(again.toggle(), true);
   again.set(0); assert.equal(again.on, false); again.toggle(); assert.equal(again.volume, 50);
-  again.start(); again.news([{ type: 'discovery', text: 'x' }]); again.hear({}); assert.equal(again.running, false);
+  again.start(); again.news([{ type: 'discovery', text: 'x' }]); again.hear({}); again.answer('voice', { who: { id: 1, age: 30, sex: 'f' } }); assert.equal(again.running, false);
 });
 
 test('the page loads its sounds from the game itself', () => {

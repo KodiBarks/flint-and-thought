@@ -1,4 +1,9 @@
 [
+  { "version": "1.0.15", "items": [
+    "Click a villager or an animal and it answers. Everyone has a voice of their own, and sleepers snore.",
+    "Discovering something leaves a villager inspired, which lifts their mood for a day. Coming close to a discovery lifts it a little.",
+    "The river is quieter."
+  ] },
   { "version": "1.0.14", "items": [
     "The game has sound: waves, wind, birds, crickets, people at work, animals, and a chime for big news. Zoom in to hear the village more clearly.",
     "Turn sound off and on with the button on the map, and set the volume in the main menu.",

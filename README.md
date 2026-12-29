@@ -90,7 +90,7 @@ Every pair shares a bond, and each of the two has their own view of it, so one c
 
 Everything is kept somewhere. Food goes into the finder's own larder until it holds about two days' worth, and the rest goes to the market. Tools and materials stay with the trade that uses them, at its place of work or, before one is built, at that person's home. Villages can invent a work yard, workshop, cookhouse, healing hut and market. People walk to fetch what a job needs and are limited in what they can carry (a grown adult 8, heavy things count double, baskets, horses and carts add more). Builders lay roads along the routes people walk most, which doubles the pace, and unused roads grow over. Families cook at home, and swap spare food at the market. Neighbours share with anyone going hungry.
 
-Whatever is affecting a villager, such as being wet, cold, too warm, ill or tired of the same food, is listed on their page with what it does and where it came from. People planning their day know about it too. Warm clothes are uncomfortable in the heat, so people take them home in summer and put them back on when it cools.
+Whatever is affecting a villager, such as being wet, cold, too warm, ill or tired of the same food, is listed on their page with what it does and where it came from. People planning their day know about it too. Discovering something leaves a villager inspired, which lifts their mood for a day, and coming close to a discovery does the same more weakly for half a day. Warm clothes are uncomfortable in the heat, so people take them home in summer and put them back on when it cools.
 
 Rivers can be waded, and so can the shallow sea, but it is slow, tiring and cold, and a river's current sometimes knocks people over and carries off part of what they hold. People go round when that isn't much further. Hills and mountains are slow to climb without a road. New roads branch off existing ones, and roads that end near each other get joined up. A road goes round a field, widens into a yard around a building in its way, runs right up to a bridge, and fills in any square it closes. Where two routes run side by side, the spare road is taken up. Once somebody works out how to build a bridge, builders put one where people cross most.
 
@@ -114,7 +114,7 @@ Herds roam, breed and are hunted. With a lasso and a pen, people tame goats, she
 
 Stray cats and dogs wander near the village. Anybody of six or older can win one over with a little meat or fish, with no pen or lasso needed. It gets a name, belongs to that one person for good and follows them everywhere, giving them company and fun. A dog brings down more on each hunt, and a cat keeps mice from the larder at home, so food there keeps longer. When its person dies, family takes it in.
 
-The game has sound: waves, wind, the river, a crackling fire, birds by day and crickets at night, people at work, animals, and a chime for news such as a discovery. Zoom in to hear the village more clearly. The button on the map turns sound off and on, and the main menu has the volume. It is all made in the browser by `public/sound.js`, with no sound files.
+The game has sound: waves, wind, the river, a crackling fire, birds by day and crickets at night, people at work, animals, and a chime for news such as a discovery. Zoom in to hear the village more clearly. Click a villager or an animal and it answers; everyone has a voice of their own. The button on the map turns sound off and on, and the main menu has the volume. It is all made in the browser by `public/sound.js`, with no sound files.
 
 ## Settings
 
@@ -171,7 +171,7 @@ The game reports to the address in `"heartbeat"` in `package.json`, which ends i
 | `src/tasks.js` | Seeing a job through: setting materials aside and fetching what's missing |
 | `src/climate.js` | Temperature and warmth |
 | `src/roads.js` | Counting trips and laying roads |
-| `src/conditions.js` | Being wet, cold, ill or tired of a food: what it does and why |
+| `src/conditions.js` | Being wet, cold, ill, tired of a food or inspired: what it does and why |
 | `src/wardrobe.js` | Putting warm clothes away in the heat and fetching them again |
 | `src/boats.js` | What each boat carries, how fast it is and what it burns |
 | `src/feelings.js` | What each person thinks of the others |
